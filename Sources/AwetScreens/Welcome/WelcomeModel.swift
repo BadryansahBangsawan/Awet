@@ -115,21 +115,33 @@ final class WelcomeModel {
 
     // MARK: Limit
 
-    var limit: Int { services.battery.settings.limit }
-    var resume: Int { services.battery.settings.resume }
+    /// The rule that decides right now, for someone who comes back with a schedule. It wins over the general limit.
+    private var ruleInForce: ChargeRule? {
+        (services.battery.status?.reading.date).flatMap { services.battery.rules.active(at: $0) }
+    }
+    var limit: Int { ruleInForce?.limit ?? services.battery.settings.limit }
+    var resume: Int { ruleInForce?.resume ?? services.battery.settings.resume }
 
+    /// Writes the general limit, and the rule in force too, so the limit that was picked is the one that counts.
     func set(limit: Int? = nil, resume: Int? = nil) async {
-        var settings = services.battery.settings
-        settings.limit = limit ?? settings.limit
-        settings.resume = min(resume ?? settings.resume, settings.limit - 2)
-        await services.battery.apply(settings)
-        limitError = services.battery.lastError
+        let battery = services.battery
+        var settings = battery.settings
+        settings.limit = limit ?? self.limit
+        settings.resume = min(resume ?? self.resume, settings.limit - 2)
+        await battery.apply(settings)
+        var error = battery.lastError
+        if ruleInForce != nil {
+            await battery.changeLimit(to: settings.limit, resume: settings.resume)
+            error = error ?? battery.lastError
+        }
+        limitError = error
     }
 
     /// Saves the limit on screen, also when nobody touched it. A second try after a failure goes on without saving,
     /// so a full disk cannot lock anyone out of the app.
     func confirmLimit() async -> Bool {
-        guard limitError == nil else { return true }
+        // A rule in force that was not touched already holds the limit on screen.
+        guard limitError == nil, ruleInForce == nil else { return true }
         await set()
         return limitError == nil
     }

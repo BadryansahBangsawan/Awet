@@ -6,6 +6,7 @@ import Testing
 @MainActor
 struct WelcomeModelTests {
     /// Keeps what `fix` was asked and lets the test decide what System Settings answers.
+    @MainActor
     private struct Mac {
         let battery: WelcomeDemoBattery
         let system = DemoSystem()
@@ -148,5 +149,17 @@ struct WelcomeModelTests {
         mac.battery.applyError = nil
         await model.set(limit: 80)
         #expect(model.limitError == nil)
+    }
+
+    @Test func thePickedLimitCountsWhenARuleIsInForce() async throws {
+        let mac = try Mac()
+        mac.battery.rules = [ChargeRule(place: .home, days: Set(1...7), startMinute: 0, endMinute: 1439, limit: 60, resume: 50)]
+        let model = mac.model()
+        #expect(model.limit == 60, "the screen shows the limit that counts now")
+        #expect(await model.confirmLimit())
+        #expect(mac.battery.settings.limit == 80, "leaving the rule as it is keeps the general limit")
+        await model.set(limit: 90, resume: 80)
+        #expect(model.limit == 90 && mac.battery.rules.map(\.limit) == [90] && mac.battery.rules.map(\.resume) == [80])
+        #expect(mac.battery.settings.limit == 90)
     }
 }

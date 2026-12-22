@@ -102,7 +102,11 @@ final class WelcomeDemoBattery: BatteryService {
         }
     }
     func setMode(_ mode: PowerMode) async {}
-    func save(rule: ChargeRule) async {}
+    func save(rule: ChargeRule) async {
+        rules.removeAll { $0.id == rule.id }
+        rules.append(rule)
+        lastError = applyError
+    }
     func delete(ruleID: UUID) async {}
     func setLowPowerMode(below level: Int?) async {}
     func samples(since: Date) async -> [BatterySample] { [] }
