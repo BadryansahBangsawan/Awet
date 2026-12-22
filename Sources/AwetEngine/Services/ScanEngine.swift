@@ -1,3 +1,4 @@
+import AwetCore
 import Foundation
 
 actor ScanEngine {
@@ -253,7 +254,7 @@ actor ScanEngine {
             maxDepth: 1,
             excluding: excludedRootPaths
         )
-        items.append(contentsOf: scanned)
+        items.append(contentsOf: scanned.map(Self.leavingSystemAndUserDataUnticked))
 
         // Also scan for npm/pip/yarn caches
         let devCaches = [
@@ -312,14 +313,14 @@ actor ScanEngine {
                 let isRunning = !isAppleOwned && isAppRunning(owner)
                 let note: String?
                 if isRunning {
-                    note = String(localized: "Quit the app to clean this cache.")
+                    note = t("Tutup aplikasinya dulu supaya cache ini bisa dibersihkan.")
                 } else if isAppleOwned {
-                    note = String(localized: "macOS system cache — not selected by default")
+                    note = t("Cache punya macOS, jadi nggak dicentang otomatis.")
                 } else {
                     note = nil
                 }
                 if let item = makeCleanupItem(
-                    name: "\(container) (sandbox cache)",
+                    name: container,
                     path: cachePath,
                     category: .userCache,
                     isSelected: !isAppleOwned && !isRunning,
@@ -348,6 +349,22 @@ actor ScanEngine {
         let uniqueItems = deduplicatedItems(items)
         let totalSize = uniqueItems.reduce(0) { $0 + $1.size }
         return CategoryResult(category: .userCache, items: uniqueItems, totalSize: totalSize)
+    }
+
+    /// Same rule as for sandbox containers: what macOS itself uses is not
+    /// ticked. JetBrains keeps Local History, the undo of the user's source
+    /// code, in its cache folder.
+    nonisolated private static func leavingSystemAndUserDataUnticked(_ item: CleanableItem) -> CleanableItem {
+        var item = item
+        if isAppleOwnedContainerIdentifier(item.name) {
+            item.isSelected = false
+            item.note = t("Cache punya macOS, jadi nggak dicentang otomatis.")
+        } else if item.name == "JetBrains" {
+            item.isSelected = false
+            item.movesToTrash = true
+            item.note = t("Ada riwayat lokal kode kamu di sini, jadi nggak dicentang otomatis.")
+        }
+        return item
     }
 
     /// The bundle identifier that owns a sandbox container: a UUID-named app
@@ -402,7 +419,7 @@ actor ScanEngine {
             if let bundleID = spec.requiresQuitBundleID, isAppRunning(bundleID) {
                 // Still offered (it is opt-in either way) but says why it is
                 // currently skipped; the cleaner re-checks the guard.
-                note = String(localized: "Quit Claude to remove this.")
+                note = t("Tutup Claude dulu supaya ini bisa dihapus.")
             }
             guard let item = makeCleanupItem(
                 name: spec.name,
@@ -579,7 +596,8 @@ actor ScanEngine {
                     items.append(CleanableItem(
                         name: fileURL.lastPathComponent,
                         path: fileURL.path,
-                        size: size,
+                        // Clones and holes give nothing back.
+                        size: FileSizeCalculator.privateFileSize(atPath: fileURL.path) ?? size,
                         category: .largeFiles,
                         isSelected: false, // Don't auto-select large files
                         lastModified: modDate,
@@ -658,7 +676,7 @@ actor ScanEngine {
                 items.append(CleanableItem(
                     name: fileURL.lastPathComponent,
                     path: fileURL.path,
-                    size: size,
+                    size: FileSizeCalculator.privateFileSize(atPath: fileURL.path) ?? size,
                     category: .installers,
                     isSelected: false,
                     lastModified: modDate,
@@ -784,17 +802,19 @@ actor ScanEngine {
                 let size = directorySize(path: path)
                 if size > 0 {
                     let isArchives = path == archivesPath
+                    // Its settings and package fingerprints cannot be downloaded again.
+                    let isSwiftSettings = path == "\(home)/Library/org.swift.swiftpm"
                     items.append(CleanableItem(
                         name: URL(fileURLWithPath: path).lastPathComponent,
                         path: path,
                         size: size,
                         category: .xcodeJunk,
-                        isSelected: !isArchives,
+                        isSelected: !isArchives && !isSwiftSettings,
                         lastModified: fileModDate(path: path),
                         note: isArchives
-                            ? String(localized: "Shipped builds and dSYMs — not selected by default")
-                            : nil,
-                        movesToTrash: isArchives
+                            ? t("Hasil build yang pernah kamu rilis, jadi nggak dicentang otomatis.")
+                            : isSwiftSettings ? t("Ada pengaturan Swift di dalamnya, jadi nggak dicentang otomatis.") : nil,
+                        movesToTrash: isArchives || isSwiftSettings
                     ))
                 }
             }
@@ -955,12 +975,12 @@ actor ScanEngine {
 
         let managers: [ManagerCache] = [
             ManagerCache(
-                name: String(localized: "npm cache"),
+                name: t("Cache npm"),
                 manager: .npm,
                 detectionCommand: (cli: "npm", args: ["config", "get", "cache"])
             ),
             ManagerCache(
-                name: String(localized: "yarn classic cache"),
+                name: t("Cache Yarn"),
                 manager: .yarn,
                 detectionCommand: (cli: "yarn", args: ["cache", "dir"])
             ),
@@ -969,7 +989,7 @@ actor ScanEngine {
             // touched by a system cleaner. The classic cache above remains the
             // global, safe-to-clean location.
             ManagerCache(
-                name: String(localized: "pnpm content-addressable store"),
+                name: t("Simpanan paket pnpm"),
                 manager: .pnpm,
                 detectionCommand: (cli: "pnpm", args: ["store", "path"])
             ),
@@ -1090,7 +1110,7 @@ actor ScanEngine {
         manager: NodeCacheManager
     ) -> String? {
         guard !isPreselectedNodeCacheRoot(path, manager: manager) else { return nil }
-        return String(localized: "Deleting the store forces every project to re-download packages. Run `pnpm store prune` to remove only unreferenced ones — not selected by default")
+        return t("Semua proyek harus download paketnya lagi, jadi nggak dicentang otomatis.")
     }
 
     /// A detected cache path may be the parent of the approved roots: npm
@@ -1551,44 +1571,7 @@ actor ScanEngine {
     }
 
     private func directorySize(path: String) -> Int64 {
-        var totalSize: Int64 = 0
-
-        // errorHandler returns true so unreadable entries are skipped
-        // instead of aborting the walk partway through the tree.
-        //
-        // Hidden entries are counted. This size is what the cleaner reports
-        // as freed after removing the whole subtree — hidden files included —
-        // so skipping them under-reported every directory item. The Settings
-        // "Skip hidden files during scan" toggle only governs which files
-        // scanLargeFiles surfaces, where each row is a single undeletable-by-
-        // subtree file.
-        guard let enumerator = fileManager.enumerator(
-            at: URL(fileURLWithPath: path),
-            includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .fileSizeKey, .isRegularFileKey],
-            options: [],
-            errorHandler: { _, _ in true }
-        ) else { return 0 }
-
-        // No entry cap. A 10k cap was here previously and made huge trees
-        // like Xcode DerivedData (millions of files) report a fraction of
-        // their real size. report() is throttled, so display stays cheap.
-        // A DerivedData/DeviceSupport walk can hold this loop for minutes,
-        // so honor task cancellation to let an aborted scan stop promptly.
-        for case let fileURL as URL in enumerator {
-            if Task.isCancelled { break }
-            report(fileURL.path)
-            guard let values = try? fileURL.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]),
-                  let isFile = values.isRegularFile, isFile, values.isSymbolicLink != true else { continue }
-            // Private size excludes blocks shared with an APFS clone, so a
-            // cloned app or cache never reports space that would not be freed.
-            if let privateSize = FileSizeCalculator.privateFileSize(atPath: fileURL.path) {
-                totalSize = totalSize.saturatedSum(privateSize)
-            } else if let size = values.totalFileAllocatedSize ?? values.fileSize {
-                totalSize = totalSize.saturatedSum(Int64(size))
-            }
-        }
-
-        return totalSize
+        FileSizeCalculator.directorySize(of: URL(fileURLWithPath: path)) { report($0) }
     }
 
     private func fileModDate(path: String) -> Date? {

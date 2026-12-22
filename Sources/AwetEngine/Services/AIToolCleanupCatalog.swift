@@ -1,3 +1,4 @@
+import AwetCore
 import Foundation
 
 /// Every path the "AI tools" category may offer and remove.
@@ -91,55 +92,55 @@ enum AIToolCleanupCatalog {
         }
 
         let claudeDesktop = "Library/Application Support/Claude"
-        add("\(claudeDesktop)/Cache", String(localized: "Claude Desktop Cache"), tool: .claudeDesktop)
-        add("\(claudeDesktop)/Code Cache", String(localized: "Claude Desktop Code Cache"), tool: .claudeDesktop)
-        add("\(claudeDesktop)/GPUCache", String(localized: "Claude Desktop GPU Cache"), tool: .claudeDesktop)
-        add("\(claudeDesktop)/DawnWebGPUCache", String(localized: "Claude Desktop Dawn WebGPU Cache"), tool: .claudeDesktop)
-        add("\(claudeDesktop)/DawnGraphiteCache", String(localized: "Claude Desktop Dawn Graphite Cache"), tool: .claudeDesktop)
-        add("\(claudeDesktop)/GraphiteDawnCache", String(localized: "Claude Desktop Graphite Dawn Cache"), tool: .claudeDesktop)
+        add("\(claudeDesktop)/Cache", t("Cache Claude Desktop"), tool: .claudeDesktop)
+        add("\(claudeDesktop)/Code Cache", t("Cache kode Claude Desktop"), tool: .claudeDesktop)
+        add("\(claudeDesktop)/GPUCache", t("Cache GPU Claude Desktop"), tool: .claudeDesktop)
+        add("\(claudeDesktop)/DawnWebGPUCache", t("Cache WebGPU Claude Desktop"), tool: .claudeDesktop)
+        add("\(claudeDesktop)/DawnGraphiteCache", t("Cache Dawn Graphite Claude Desktop"), tool: .claudeDesktop)
+        add("\(claudeDesktop)/GraphiteDawnCache", t("Cache Graphite Dawn Claude Desktop"), tool: .claudeDesktop)
         add(
             "\(claudeDesktop)/vm_bundles",
-            String(localized: "Claude VM image (re-downloads when needed)"),
+            t("Mesin virtual Claude"),
             tool: .claudeDesktop,
             isOptIn: true,
-            note: String(localized: "Re-downloads when needed. Quit Claude to remove it."),
+            note: t("Bakal didownload lagi kalau dibutuhin. Tutup Claude dulu sebelum dihapus."),
             requiresQuit: true
         )
-        add("Library/Logs/Claude", String(localized: "Claude Logs"), tool: .claudeDesktop)
+        add("Library/Logs/Claude", t("Log Claude"), tool: .claudeDesktop)
         add(
             "Library/Caches/com.anthropic.claudefordesktop",
-            String(localized: "Claude Desktop Web Cache"),
+            t("Cache web Claude Desktop"),
             tool: .claudeDesktop
         )
 
         add(
             "Library/Caches/claude-cli-nodejs",
-            String(localized: "Claude Code CLI Cache"),
+            t("Cache Claude Code CLI"),
             tool: .claudeCode
         )
-        add(".claude/shell-snapshots", String(localized: "Claude Code Shell Snapshots"), tool: .claudeCode)
-        add(".claude/paste-cache", String(localized: "Claude Code Paste Cache"), tool: .claudeCode)
-        add(".claude/telemetry", String(localized: "Claude Code Telemetry"), tool: .claudeCode)
-        add(".claude/cache", String(localized: "Claude Code Cache"), tool: .claudeCode)
-        add(".claude/debug", String(localized: "Claude Code Debug Logs"), tool: .claudeCode)
+        add(".claude/shell-snapshots", t("Salinan shell Claude Code"), tool: .claudeCode)
+        add(".claude/paste-cache", t("Cache tempelan Claude Code"), tool: .claudeCode)
+        add(".claude/telemetry", t("Telemetri Claude Code"), tool: .claudeCode)
+        add(".claude/cache", t("Cache Claude Code"), tool: .claudeCode)
+        add(".claude/debug", t("Log debug Claude Code"), tool: .claudeCode)
         add(
             ".claude/file-history",
-            String(localized: "Claude Code Rewind History (Optional)"),
+            t("Riwayat rewind Claude Code"),
             tool: .claudeCode,
             isOptIn: true,
-            note: String(localized: "Recoverable rewind data — not selected by default")
+            note: t("Buat balik ke versi file sebelumnya, jadi nggak dicentang otomatis.")
         )
         add(
             ".claude/history.jsonl",
-            String(localized: "Claude Code Prompt History (Optional)"),
+            t("Riwayat prompt Claude Code"),
             tool: .claudeCode,
             isOptIn: true,
-            note: String(localized: "Prompt history — not selected by default")
+            note: t("Riwayat prompt kamu, jadi nggak dicentang otomatis.")
         )
 
-        add(".omp/logs", String(localized: "omp Logs"), tool: .omp)
+        add(".omp/logs", t("Log omp"), tool: .omp)
 
-        add("Library/Caches/com.openai.chat", String(localized: "ChatGPT Cache"), tool: .chatGPT)
+        add("Library/Caches/com.openai.chat", t("Cache ChatGPT"), tool: .chatGPT)
 
         // Editors in the VS Code family share the same regenerable cache
         // folder names. Only the ones that exist become items.
@@ -148,67 +149,63 @@ enum AIToolCleanupCatalog {
             ("Windsurf", .windsurf, "Library/Application Support/Windsurf"),
             ("VS Code", .vscode, "Library/Application Support/Code"),
         ]
-        let editorCaches: [(folder: String, namePattern: String)] = [
-            ("Cache", "%@ Cache"),
-            ("CachedData", "%@ Cached Data"),
-            ("Code Cache", "%@ Code Cache"),
-            ("GPUCache", "%@ GPU Cache"),
-            ("logs", "%@ Logs"),
-        ]
         for editor in editors {
-            for cache in editorCaches {
-                add(
-                    "\(editor.root)/\(cache.folder)",
-                    String(format: NSLocalizedString(cache.namePattern, comment: ""), editor.name),
-                    tool: editor.tool
-                )
+            let caches: [(folder: String, name: String)] = [
+                ("Cache", t("Cache %@", editor.name)),
+                ("CachedData", t("Data cache %@", editor.name)),
+                ("Code Cache", t("Cache kode %@", editor.name)),
+                ("GPUCache", t("Cache GPU %@", editor.name)),
+                ("logs", t("Log %@", editor.name)),
+            ]
+            for cache in caches {
+                add("\(editor.root)/\(cache.folder)", cache.name, tool: editor.tool)
             }
         }
 
-        add(".codex/log", String(localized: "Codex Logs"), tool: .codex)
+        add(".codex/log", t("Log Codex"), tool: .codex)
         add(
             ".codex/sessions",
-            String(localized: "Codex Sessions (Optional)"),
+            t("Sesi Codex"),
             tool: .codex,
             isOptIn: true,
-            note: String(localized: "Session history — not selected by default")
+            note: t("Riwayat sesi kamu, jadi nggak dicentang otomatis.")
         )
         // Despite "tmp" in the name, Gemini CLI keeps active chat
         // transcripts, `/chat save` checkpoints and logs.json under
         // `~/.gemini/tmp/<hash>/`, so the row is history, not cache.
         add(
             ".gemini/tmp",
-            String(localized: "Gemini CLI Temp Files"),
+            t("File sementara Gemini CLI"),
             tool: .gemini,
             isOptIn: true,
-            note: String(localized: "Chat transcripts and /chat save checkpoints live here — not selected by default")
+            note: t("Ada chat yang kamu simpan di sini, jadi nggak dicentang otomatis.")
         )
 
         // Ollama and LM Studio keep the targets and names they had before this
         // category grew, so existing cleanup history and exclusions still map.
-        add(".ollama/logs", String(localized: "Ollama Logs"), tool: .ollama)
-        add("Library/Caches/ollama", String(localized: "Ollama Cache"), tool: .ollama)
-        add("Library/Caches/com.electron.ollama", String(localized: "Ollama Electron Cache"), tool: .ollama)
-        add("Library/WebKit/com.electron.ollama", String(localized: "Ollama WebKit Data"), tool: .ollama)
+        add(".ollama/logs", t("Log Ollama"), tool: .ollama)
+        add("Library/Caches/ollama", t("Cache Ollama"), tool: .ollama)
+        add("Library/Caches/com.electron.ollama", t("Cache aplikasi Ollama"), tool: .ollama)
+        add("Library/WebKit/com.electron.ollama", t("Data web Ollama"), tool: .ollama)
         add(
             "Library/Saved Application State/com.electron.ollama.savedState",
-            String(localized: "Ollama Saved State"),
+            t("Posisi jendela Ollama"),
             tool: .ollama
         )
         add(
             ".ollama/history",
-            String(localized: "Ollama CLI Prompt History (Optional)"),
+            t("Riwayat prompt Ollama"),
             tool: .ollama,
             isOptIn: true,
-            note: String(localized: "Prompt history — not selected by default")
+            note: t("Riwayat prompt kamu, jadi nggak dicentang otomatis.")
         )
-        add(".lmstudio/server-logs", String(localized: "LM Studio Server Logs"), tool: .lmStudio)
+        add(".lmstudio/server-logs", t("Log server LM Studio"), tool: .lmStudio)
         add(
             ".lmstudio/conversations",
-            String(localized: "LM Studio Conversations (Optional)"),
+            t("Obrolan LM Studio"),
             tool: .lmStudio,
             isOptIn: true,
-            note: String(localized: "Chat history — not selected by default")
+            note: t("Riwayat chat kamu, jadi nggak dicentang otomatis.")
         )
 
         return specs
@@ -221,13 +218,13 @@ enum AIToolCleanupCatalog {
             SessionLocation(
                 root: "\(home)/.claude/projects",
                 tool: .claudeCode,
-                note: String(localized: "Session history — not selected by default"),
+                note: t("Riwayat sesi kamu, jadi nggak dicentang otomatis."),
                 hasTimestampPrefix: false
             ),
             SessionLocation(
                 root: "\(home)/.omp/agent/sessions",
                 tool: .omp,
-                note: String(localized: "Session history — not selected by default"),
+                note: t("Riwayat sesi kamu, jadi nggak dicentang otomatis."),
                 hasTimestampPrefix: true
             ),
         ]
