@@ -42,27 +42,29 @@ final class HelperDaemon {
         watch = DispatchSource.makeTimerSource(queue: .global(qos: .userInitiated))
     }
 
+    /// The handlers hold the daemon on purpose: nothing else does while `dispatchMain` runs, and an optimised build
+    /// may let go of it there. It would stay alive without a timer, and with charging stopped.
     func run() -> Never {
         for number in [SIGTERM, SIGINT, SIGHUP] {
             signal(number, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: number, queue: .global(qos: .userInitiated))
-            source.setEventHandler { [weak self] in self?.leave() }
+            source.setEventHandler { self.leave() }
             source.resume()
             stopSignals.append(source)
         }
         sleep = SleepWatcher(
             queue: queue,
-            willSleep: { [weak self] in self?.beforeSleep() },
-            didWake: { [weak self] in self?.tick(.didWake) })
+            willSleep: { self.beforeSleep() },
+            didWake: { self.tick(.didWake) })
         if sleep == nil { Self.giveUp("macOS does not report sleep") }
-        timer.setEventHandler { [weak self] in self?.tick() }
+        timer.setEventHandler { self.tick() }
         timer.schedule(deadline: .now())
         timer.resume()
         watch.setEventHandler { [heartbeat] in heartbeat.check() }
         watch.schedule(deadline: .now() + 5, repeating: 5)
         watch.resume()
-        notifications = BatteryNotifications(queue: queue) { [weak self] in self?.tick() }
-        server = HelperServer(queue: queue, core: core) { [weak self] in self?.schedule(1) }
+        notifications = BatteryNotifications(queue: queue) { self.tick() }
+        server = HelperServer(queue: queue, core: core) { self.schedule(1) }
         server?.start()
         dispatchMain()
     }
