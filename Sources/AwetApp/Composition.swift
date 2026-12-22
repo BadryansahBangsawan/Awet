@@ -4,6 +4,7 @@ import AwetBattery
 import AwetCore
 import AwetMonitor
 import AwetScreens
+import AwetStorage
 import AwetUI
 import SwiftUI
 
@@ -21,6 +22,7 @@ enum Composition {
             // Not wired yet: replace each stand-in with the real service when its module is merged.
             cleanup: EmptyCleanup(), duplicates: EmptyDuplicates(), spaceMap: EmptySpaceMap(), apps: EmptyApps(),
             system: LiveSystemService(), agents: LiveAgentService(),
+            storage: LiveStorageService.live(folder: URL.applicationSupportDirectory.appendingPathComponent("Awet", isDirectory: true)),
             updater: LiveUpdater(), preferences: Preferences())
     }
 
@@ -32,6 +34,16 @@ enum Composition {
     /// The helper keeps the limit by itself, so stopping never touches charging.
     static func stop(_ services: AppServices) {
         (services.battery as? LiveBatteryService)?.stop()
+        (services.storage as? LiveStorageService)?.flush()
+    }
+
+    /// Sends what the storage engine reports through the app's notifications. The one place that decides:
+    /// the switches in Setelan are asked here.
+    static func followStorage(_ services: AppServices, sender: any NoticeSender) {
+        services.storage.onNotice = { notice in
+            guard StorageNoticeSwitches().allows(notice.kind, master: services.preferences.notifications) else { return }
+            sender.send(Notice(kind: NoticeKind(notice.kind), title: notice.title, body: notice.body))
+        }
     }
 
     /// What Setelan asks of the app itself. A demo never touches the real login item, and only a real Awet.app can

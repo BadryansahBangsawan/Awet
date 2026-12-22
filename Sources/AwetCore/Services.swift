@@ -11,13 +11,14 @@ public struct AppServices {
     public var apps: any AppsService
     public var system: any SystemService
     public var agents: any AgentService
+    public var storage: any StorageService
     public var updater: any UpdaterService
     public var preferences: Preferences
 
     public init(
         battery: any BatteryService, cleanup: any CleanupService, duplicates: any DuplicateService,
         spaceMap: any SpaceMapService, apps: any AppsService, system: any SystemService, agents: any AgentService,
-        updater: any UpdaterService, preferences: Preferences
+        storage: any StorageService, updater: any UpdaterService, preferences: Preferences
     ) {
         self.battery = battery
         self.cleanup = cleanup
@@ -26,6 +27,7 @@ public struct AppServices {
         self.apps = apps
         self.system = system
         self.agents = agents
+        self.storage = storage
         self.updater = updater
         self.preferences = preferences
     }

@@ -4,6 +4,17 @@ import Foundation
 
 enum NoticeKind: String, CaseIterable, Sendable {
     case cutoffFailed, helperLost, limitReached, chargedToFull, heatPaused, conflict, update, diskFull
+    case ssdBudget, ssdWriting, ssdSpace, ssdKeptMounted, ssdRemount
+
+    init(_ storage: StorageNotice.Kind) {
+        self = switch storage {
+        case .budget: .ssdBudget
+        case .unusualWriting: .ssdWriting
+        case .lowSpace: .ssdSpace
+        case .keptMounted: .ssdKeptMounted
+        case .remountFailed: .ssdRemount
+        }
+    }
 
     /// Where a click on the notification goes.
     var place: (room: Room, page: String?) {
@@ -11,6 +22,7 @@ enum NoticeKind: String, CaseIterable, Sendable {
         case .cutoffFailed, .helperLost, .limitReached, .chargedToFull, .heatPaused, .conflict: (.battery, "now")
         case .update: (.settings, nil)
         case .diskFull: (.cleanup, "clean")
+        case .ssdBudget, .ssdWriting, .ssdSpace, .ssdKeptMounted, .ssdRemount: (.mac, "ssd")
         }
     }
 }
