@@ -37,6 +37,8 @@ public protocol UpdaterService: AnyObject, Observable {
     /// nil when up to date or not checked yet.
     var availableVersion: String? { get }
     var lastChecked: Date? { get }
+    /// False in a build without an update server; `check()` then does nothing.
+    var canCheck: Bool { get }
     func check()
 }
 
@@ -44,7 +46,9 @@ public enum IslandPage: String, Codable, Sendable, CaseIterable, Identifiable {
     case agent, monitor, battery, cleaning, music, notifications, calendar, timer, downloads, sound
     case clipboard, notes, camera, capture, files, controls, tools, watch
     public var id: String { rawValue }
-    public static let initial: Set<IslandPage> = [.agent, .monitor, .battery, .cleaning, .music, .timer]
+    public static let initial: Set<IslandPage> = [
+        .agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound,
+    ]
 }
 
 public enum CompanionPlacement: String, Codable, Sendable, CaseIterable { case both, island, desktop, off }

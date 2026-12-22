@@ -1,0 +1,59 @@
+import AwetCore
+import Foundation
+import Testing
+@testable import AwetScreens
+
+@MainActor
+struct DuplicateModelTests {
+    private let service = DemoDuplicates()
+    private var found: [DuplicateSet] { service.files.value ?? [] }
+
+    @Test func oneCopyOfEverySetStaysUnticked() {
+        let model = DuplicateModel()
+        let sets = model.sets(found)
+        #expect(model.selected(sets).count == 5)
+        for set in sets {
+            #expect(!model.isOn(set.keep, in: set))
+            model.toggle(set.keep, in: set)
+            #expect(!model.isOn(set.keep, in: set))
+        }
+        #expect(model.bytes(sets) == 9_000_000_000 && model.removable(sets) == 9_000_000_000)
+    }
+
+    @Test func choosingAnotherKeeperTicksTheOldOne() {
+        let model = DuplicateModel()
+        let first = model.sets(found)[0]
+        model.keep(first.files[2], in: first)
+        let changed = model.sets(found)[0]
+        #expect(changed.keep == first.files[2])
+        #expect(model.isOn(first.files[0], in: changed) && !model.isOn(first.files[2], in: changed))
+    }
+
+    @Test func trashedCopiesLeaveTheListAndTheKeeperRemains() async {
+        let model = DuplicateModel()
+        let sets = model.sets(found)
+        model.toggle(sets[0].files[1], in: sets[0])
+        await model.trash(sets, service)
+        let left = model.sets(found)
+        #expect(left.count == 1)
+        #expect(left.first?.files == [sets[0].files[0], sets[0].files[1]])
+    }
+
+    @Test func similarPhotosStartUnticked() {
+        let model = DuplicateModel()
+        model.kind = .photos
+        let sets = model.sets(service.photos.value ?? [])
+        #expect(sets.count == 3 && model.selected(sets).isEmpty && model.bytes(sets) == 0)
+        model.toggle(sets[0].files[1], in: sets[0])
+        #expect(model.selected(sets) == [sets[0].files[1]])
+    }
+
+    @Test func choosingAnotherStarTicksNoPhoto() {
+        let model = DuplicateModel()
+        model.kind = .photos
+        let first = model.sets(service.photos.value ?? [])[0]
+        model.keep(first.files[2], in: first)
+        let changed = model.sets(service.photos.value ?? [])
+        #expect(changed[0].keep == first.files[2] && model.selected(changed).isEmpty)
+    }
+}
