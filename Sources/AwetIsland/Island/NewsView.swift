@@ -76,7 +76,7 @@ struct NewsView: View {
                 Text(s.project)
                 Text(Fmt.duration(worked))
             case .quotaLow(_, _, let resets):
-                if let resets {
+                if let resets, resets > model.now() {
                     IconView(icon: .clock, size: 14)
                     Text(t("Keisi lagi %@", Fmt.duration(resets.timeIntervalSince(model.now()))))
                 }

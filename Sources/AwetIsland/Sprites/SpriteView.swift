@@ -7,7 +7,7 @@ struct SpriteView: View {
     let quota: Double?
     /// Points per art pixel.
     var pixel: CGFloat = 1
-    /// Head only, for the closed island.
+    /// Head only, for the closed island. Always the standing head: other poses move it out of the crop.
     var headOnly = false
     var animated = true
     @Environment(\.isStill) private var isStill
@@ -20,12 +20,14 @@ struct SpriteView: View {
         let head = sheet?.head ?? CGRect(x: 17, y: 12, width: 46, height: 36)
         let size = headOnly ? head.size : Self.figure
         Group {
-            if let sheet, let row = sheet.info.row(state) {
+            if headOnly, let sheet {
+                picture(sheet, .santai, 0)
+            } else if let sheet, let row = sheet.info.row(state) {
                 let player = SpritePlayer(state: state, row: row, at: 0)
-                if animated, !isStill, !reduceMotion, !headOnly {
-                    TimelineView(SpriteSchedule(player: player)) { picture(sheet, player.frame(at: $0.date.timeIntervalSinceReferenceDate)) }
+                if animated, !isStill, !reduceMotion {
+                    TimelineView(SpriteSchedule(player: player)) { picture(sheet, state, player.frame(at: $0.date.timeIntervalSinceReferenceDate)) }
                 } else {
-                    picture(sheet, 0)
+                    picture(sheet, state, 0)
                 }
             } else {
                 Vessel(kind: .jar, size: size.height * pixel * 0.9, level: quota ?? 0, color: (quota ?? 1) <= Quota.low ? Ink.float : Ink.water)
@@ -37,7 +39,7 @@ struct SpriteView: View {
     }
 
     @ViewBuilder
-    private func picture(_ sheet: SpriteSheet, _ frame: Int) -> some View {
+    private func picture(_ sheet: SpriteSheet, _ state: SpriteState, _ frame: Int) -> some View {
         if let image = sheet.image(state, frame: frame, quota: quota) {
             let info = sheet.info
             let below = CGFloat(info.height - info.baseline) * pixel

@@ -154,7 +154,7 @@ private struct QuotaTank: View {
 
     @ViewBuilder
     private var reset: some View {
-        if let resets = quota?.shown?.resetsAt {
+        if let resets = quota?.shown?.resetsAt, resets > model.now() {
             VStack {
                 Spacer()
                 HStack(spacing: 7) {
