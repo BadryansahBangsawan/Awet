@@ -86,4 +86,19 @@ struct DuplicateModelTests {
         #expect(service.kept == Set(sets.map(\.keep)) && service.kept.contains(first.files[2]))
         #expect(service.asked.contains(first.files[0]) && !service.asked.contains(first.files[2]))
     }
+
+    @Test func aPhotoScanKeepsTheChoicesForFiles() {
+        let model = DuplicateModel()
+        let first = model.sets(found)[0]
+        model.keep(first.files[2], in: first)
+        model.toggle(first.files[1], in: model.sets(found)[0])
+        let chosen = model.selected(model.sets(found))
+        model.kind = .photos
+        model.forget()
+        model.kind = .files
+        #expect(model.sets(found)[0].keep == first.files[2])
+        #expect(model.selected(model.sets(found)) == chosen)
+        model.forget()
+        #expect(model.sets(found)[0].keep == first.files[0])
+    }
 }
