@@ -6,9 +6,12 @@ import Testing
 private final class FakeInstaller: HelperInstalling, @unchecked Sendable {
     var isInstalled = false
     var failure: HelperInstallError?
+    /// Runs while the script is still busy, the helper already started.
+    var during: (@MainActor () async -> Void)?
     func install(prompt: String) async throws {
         if let failure { throw failure }
         isInstalled = true
+        await during?()
     }
     func remove(prompt: String) async throws {
         if let failure { throw failure }
@@ -106,10 +109,41 @@ private final class FakeLink: HelperLink, @unchecked Sendable {
         #expect(service.settings.limit == 65)
         await service.installHelper()
         #expect(service.lastError == nil)
-        #expect(bench.core.snapshot().settings.limit == 65)
+        #expect(bench.core.snapshot().settings?.limit == 65)
         #expect(service.status?.phase == .charging(to: 65))
         await service.setMode(.adapterOnly)
         #expect(bench.core.snapshot().status?.mode == .adapterOnly)
+    }
+
+    @Test func aRefreshDuringTheInstallKeepsTheChoices() async {
+        let service = service()
+        var settings = ChargeSettings()
+        settings.limit = 60
+        settings.resume = 55
+        let rule = ChargeRule(place: .home, days: [1], startMinute: 0, endMinute: 60, limit: 90, resume: 80)
+        await service.apply(settings)
+        await service.save(rule: rule)
+        installer.during = { await service.refresh() }
+        await service.installHelper()
+        #expect(service.settings == settings && service.rules == [rule])
+        #expect(bench.core.snapshot().settings == settings && bench.core.snapshot().rules == [rule])
+    }
+
+    @Test func aHelperThatLostItsFileGetsTheChoicesAgain() async throws {
+        installer.isInstalled = true
+        let service = service()
+        await service.refresh()
+        var settings = ChargeSettings()
+        settings.limit = 60
+        settings.resume = 55
+        await service.apply(settings)
+        try Data("x".utf8).write(to: bench.folder.appendingPathComponent("state.json"))
+        bench.restart()
+        await service.refresh()
+        #expect(service.settings == settings)
+        #expect(bench.core.snapshot().settings == settings)
+        // The settings come last: with them the control starts.
+        #expect(link.sent.suffix(3) == [.saveRules([]), .setLowPowerMode(below: nil), .apply(settings)])
     }
 
     @Test func aCancelledPasswordIsNotAnError() async {

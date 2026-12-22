@@ -3,7 +3,8 @@ import Foundation
 
 /// What the helper must remember when it is restarted.
 package struct HelperState: Codable, Sendable, Equatable {
-    package var settings = ChargeSettings()
+    /// nil until the app has sent the user's choice. Until then nothing is controlled.
+    package var settings: ChargeSettings?
     package var mode = PowerMode.normal
     package var rules: [ChargeRule] = []
     package var lowPowerModeBelow: Int?
@@ -11,6 +12,10 @@ package struct HelperState: Codable, Sendable, Equatable {
     package var wakeRecord: WakeRecord?
     /// The most power this battery ever took.
     package var highestWatts: Double?
+    package var engine: EngineMemory?
+    /// Where Awet.app was when it last talked to the helper.
+    package var appPath: String?
+    package var appIsGone: Bool?
     package init() {}
 }
 
@@ -51,7 +56,7 @@ package final class HelperStore {
     package func load() -> HelperState {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent("state.json")),
               var state = try? JSONDecoder().decode(HelperState.self, from: data) else { return HelperState() }
-        state.settings = state.settings.checked
+        state.settings = state.settings?.checked
         state.rules = state.rules.filter(\.isSound)
         return state
     }

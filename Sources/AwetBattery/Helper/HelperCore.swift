@@ -13,6 +13,7 @@ package struct HelperSurroundings {
     package var cancelWake: () -> Void
     package var wokenByTimer: () -> Bool
     package var system: String
+    package var findApp: (String) -> AppPresence
     package var now: () -> Date
     package var uptime: () -> TimeInterval
 
@@ -20,7 +21,7 @@ package struct HelperSurroundings {
         conflicts: @escaping () -> [String], macOSWantsFull: @escaping () -> Bool,
         isLowPowerModeOn: @escaping () -> Bool, setLowPowerMode: @escaping (Bool) -> Void,
         setKeepAwake: @escaping (Bool) -> Void, scheduleWake: @escaping (Date) -> Bool, cancelWake: @escaping () -> Void,
-        wokenByTimer: @escaping () -> Bool, system: String,
+        wokenByTimer: @escaping () -> Bool, system: String, findApp: @escaping (String) -> AppPresence = AppPresence.look,
         now: @escaping () -> Date = Date.init, uptime: @escaping () -> TimeInterval = { Uptime.now }
     ) {
         self.conflicts = conflicts
@@ -32,6 +33,7 @@ package struct HelperSurroundings {
         self.cancelWake = cancelWake
         self.wokenByTimer = wokenByTimer
         self.system = system
+        self.findApp = findApp
         self.now = now
         self.uptime = uptime
     }
@@ -42,6 +44,9 @@ package final class HelperCore {
     private static let conflictInterval: TimeInterval = 30
     private static let removalWindow: TimeInterval = 120
     private static let longestSleepProof = 10
+    /// The app must be missing at this many looks in a row. An update replaces it within seconds.
+    private static let looksBeforeGone = 10
+    private static let appInterval: TimeInterval = 60
     /// Longest stretch of history sent in one answer.
     private static let historyWindow: TimeInterval = 31 * 86_400
 
@@ -50,7 +55,7 @@ package final class HelperCore {
     private let store: HelperStore
     private let history: HistoryStore
     private let around: HelperSurroundings
-    private var engine = HoldEngine()
+    private var engine: HoldEngine
     private var state: HelperState
     private var lowPower: LowPowerPolicy
     private var status: BatteryStatus?
@@ -60,6 +65,12 @@ package final class HelperCore {
     private var sleepCharging: SleepCharging
     private var wantedCharge = false
     private var keepsAwake = false
+    /// The next wake booked to look at a charge that began below the floor.
+    private var floorWake: Date?
+    private var missingLooks = 0
+    private var nextAppLook = -TimeInterval.infinity
+    /// Awet was deleted, so nobody can change the limit any more. The process should shut down and stay down.
+    package private(set) var shouldLeave = false
 
     /// `controller` is nil on a Mac whose firmware offers no control Awet knows.
     package init(
@@ -75,7 +86,8 @@ package final class HelperCore {
         lowPower = LowPowerPolicy(owned: state.ownsLowPowerMode)
         sleepCharging = SleepCharging(record: state.wakeRecord)
         // The last run may have ended in the middle of a stop.
-        controller?.restore()
+        let restored = controller?.restore() ?? true
+        engine = HoldEngine(memory: state.engine ?? EngineMemory(), restored: restored)
         around.cancelWake()
     }
 
@@ -83,25 +95,27 @@ package final class HelperCore {
     @discardableResult
     package func tick(_ event: EngineEvent = .tick) -> TimeInterval {
         let sample = source.sample()
-        guard let controller, !isBeingRemoved else {
-            keepAwake(false)
-            if let reading = sample?.reading { publish(reading, phase: controller == nil ? .unsupported : .helperMissing) }
-            return 10
+        lookForApp()
+        guard let controller else { return handsOff(sample, .unsupported) }
+        guard let settings = state.settings, !isBeingRemoved, state.appIsGone != true else {
+            engine.letGo(controller.observe(), canCutAdapter: canCutAdapter).forEach { controller.run($0) }
+            return min(handsOff(sample, .helperMissing), engine.wanted == ControlState() ? 10 : 2)
         }
         let others = look()
         let out = engine.step(EngineInput(
-            now: around.now(), uptime: around.uptime(), sample: sample, settings: state.settings, mode: state.mode,
-            rules: state.rules, observed: controller.observe(), canCutAdapter: controller.hardware.adapter != nil,
+            now: around.now(), uptime: around.uptime(), sample: sample, settings: settings, mode: state.mode,
+            rules: state.rules, observed: controller.observe(), canCutAdapter: canCutAdapter,
             conflicts: others.names, macOSWantsFull: others.wantsFull,
-            mayChargeAsleep: sample.map { mayChargeAsleep($0, event) } ?? false, event: event))
+            mayChargeAsleep: sample.map { mayChargeAsleep($0, settings, event) } ?? false, event: event))
         wantedCharge = out.wantsCharge
         keepAwake(out.keepsAwake)
         for command in out.commands {
             controller.run(command)
             if command != .ledSystem, command != .ledGreen { lastCommand = command }
         }
-        if out.mode != state.mode {
+        if out.mode != state.mode || engine.memory != state.engine {
             state.mode = out.mode
+            state.engine = engine.memory
             store.save(state)
         }
         if let reading = sample?.reading ?? status?.reading { publish(reading, out) }
@@ -112,15 +126,43 @@ package final class HelperCore {
             }
             updateLowPowerMode(reading)
         }
+        bookFloorWake(sample?.reading, floor: settings.safeFloor)
         return out.nextCheck
     }
 
-    /// Stops the charge and waits, for at most ten seconds, until the current shows it.
+    /// Below the floor charging is allowed whatever happens, so also when macOS refuses the wake or it never comes.
+    private func bookFloorWake(_ reading: BatteryReading?, floor: Int) {
+        guard engine.chargesFromFloorAsleep, reading?.adapterConnected != false else {
+            floorWake = nil
+            return
+        }
+        guard around.now() >= floorWake ?? .distantPast else { return }
+        // Without a reading the wake comes soon, to look again.
+        let enough = reading.flatMap {
+            SleepCharging.secondsToLimit(
+                $0, level: Double(floor) + HoldEngine.floorRelease, highestWatts: state.highestWatts ?? 0)
+        }
+        let date = around.now().addingTimeInterval(min(max(enough ?? 0, 120), 900))
+        if around.scheduleWake(date) { floorWake = date }
+    }
+
+    private func handsOff(_ sample: HardwareSample?, _ phase: ChargePhase) -> TimeInterval {
+        keepAwake(false)
+        if let reading = sample?.reading { publish(reading, phase: phase) }
+        return 10
+    }
+
+    /// Makes the keys safe for sleep and waits, for at most ten seconds, until they and the current show it. A refused
+    /// write is repeated here, because nobody can repeat it once the Mac sleeps.
     package func prepareForSleep(wait: (TimeInterval) -> Void) {
         tick(.willSleep)
         for _ in 0..<Self.longestSleepProof {
-            guard controller?.observe().chargingAllowed == false,
-                  (source.sample()?.reading.currentMA ?? 0) > CutoffProof.noiseMA else { return }
+            guard let now = controller?.observe() else { return }
+            let wanted = engine.wanted
+            let isSet = (wanted.chargingAllowed == nil || now.chargingAllowed == wanted.chargingAllowed)
+                && (wanted.adapterConnected == nil || now.adapterConnected == wanted.adapterConnected || !canCutAdapter)
+            let flows = wanted.chargingAllowed == false && (source.sample()?.reading.currentMA ?? 0) > CutoffProof.noiseMA
+            if isSet, !flows { return }
             wait(1)
             tick()
         }
@@ -135,8 +177,7 @@ package final class HelperCore {
         case .retry: tick(.retry)
         case .prepareForRemoval:
             removalUntil = around.uptime() + Self.removalWindow
-            engine = HoldEngine()
-            shutDown()
+            engine = HoldEngine(memory: engine.memory, restored: shutDown())
         }
         store.save(state)
         if command != .retry { tick() }
@@ -167,6 +208,34 @@ package final class HelperCore {
         return HistoryPage(samples: history.samples(since: start), events: history.events(since: start))
     }
 
+    /// Awet.app itself is talking to the helper from this place.
+    package func appIsHere(_ path: String) {
+        guard AppPresence.isLasting(path) else { return }
+        missingLooks = 0
+        guard state.appPath != path || state.appIsGone == true else { return }
+        state.appPath = path
+        state.appIsGone = nil
+        store.save(state)
+    }
+
+    private func lookForApp() {
+        guard let path = state.appPath, around.uptime() >= nextAppLook else { return }
+        nextAppLook = around.uptime() + Self.appInterval
+        switch around.findApp(path) {
+        case .unknown: missingLooks = 0
+        case .present: appIsHere(path)
+        case .missing:
+            missingLooks += 1
+            guard missingLooks >= Self.looksBeforeGone else { return }
+            shouldLeave = true
+            guard state.appIsGone != true else { return }
+            state.appIsGone = true
+            store.save(state)
+        }
+    }
+
+    private var canCutAdapter: Bool { controller?.hardware.adapter != nil }
+
     private var isBeingRemoved: Bool {
         guard let until = removalUntil else { return false }
         if around.uptime() < until { return true }
@@ -189,11 +258,13 @@ package final class HelperCore {
     private func publish(
         _ reading: BatteryReading, phase: ChargePhase, limit: Int? = nil, resume: Int? = nil, average: Double? = nil
     ) {
-        let limit = limit ?? state.settings.limit
+        let settings = state.settings ?? ChargeSettings()
+        let limit = limit ?? settings.limit
         var next = BatteryStatus(
             reading: reading, phase: phase, mode: state.mode, effectiveLimit: limit,
-            effectiveResume: resume ?? state.settings.resume, averageBatteryWatts: average)
+            effectiveResume: resume ?? settings.resume, averageBatteryWatts: average)
         next.limitReachedAt = LimitForecast.date(for: next)
+        next.shownPercentIsBehind = reading.percent > limit && reading.level < Double(limit) ? true : nil
         status = next
         store.note(RunState(
             phase: phase.logName, command: lastCommand?.rawValue ?? "", limit: limit, mode: state.mode, keepsAwake: keepsAwake,
@@ -209,15 +280,15 @@ package final class HelperCore {
         around.setKeepAwake(on)
     }
 
-    private func mayChargeAsleep(_ sample: HardwareSample, _ event: EngineEvent) -> Bool {
+    private func mayChargeAsleep(_ sample: HardwareSample, _ settings: ChargeSettings, _ event: EngineEvent) -> Bool {
         let reading = sample.reading
         if reading.batteryWatts > (state.highestWatts ?? 0) + 1 {
             state.highestWatts = reading.batteryWatts
             store.save(state)
         }
         let rule = RuleSchedule.active(state.rules, at: around.now(), calendar: .current)
-        // The engine stops up to 1.5% early, so a step must end there too.
-        let level = Double(RuleSchedule.effective(state.settings, rule: rule).limit) - HoldEngine.widestMargin
+        // The engine stops up to 2% early, so a step must end there too.
+        let level = Double(RuleSchedule.effective(settings, rule: rule).limit) - HoldEngine.widestMargin
         let may = sleepCharging.mayCharge(
             SleepCharging.Situation(
                 now: around.now(), isAsleep: event == .willSleep || !sample.isFullyAwake || (engine.isAsleep && event != .didWake),
