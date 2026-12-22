@@ -81,6 +81,27 @@ import AwetCore
         #expect(left == ["Sparkle.app"], "\(left)")
     }
 
+    /// The new version fails its last check and the folder no longer takes the old one back.
+    @Test(arguments: [true, false]) func oldVersionThatCannotGoBackIsKept(trashWorks: Bool) async throws {
+        let ran = try await run { fixture, app in
+            let normal = fixture.runner.handler
+            let folder = app.url.deletingLastPathComponent().path
+            fixture.runner.handler = { tool, words in
+                guard words.contains("--verify"), words.last == app.url.path else { return normal(tool, words) }
+                try? FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+                return ProcessResult(status: 1, stdout: "", stderr: "invalid signature")
+            }
+            if !trashWorks { fixture.env.trash = { _ in throw CocoaError(.fileWriteUnknown) } }
+        }
+        let (fixture, app, service) = ran
+        defer { withExtendedLifetime((fixture, app)) {} }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fixture.url("Applications").path)
+        guard case .failed(let text) = service.updates.value?.first?.state else { Issue.record("not failed"); return }
+        let path = try #require(text.range(of: "/").map { String(text[$0.lowerBound...]) })
+        #expect(BundleMetadataReader.read(at: URL(fileURLWithPath: path))?.version == "1.0", "\(text)")
+        if !trashWorks { try? FileManager.default.removeItem(at: URL(fileURLWithPath: path).deletingLastPathComponent()) }
+    }
+
     @Test func teamIsProvenByAppleNotByALabel() async throws {
         let (fixture, _, _) = try await run()
         let checks = fixture.runner.calls.filter { $0.arguments.contains("--verify") }

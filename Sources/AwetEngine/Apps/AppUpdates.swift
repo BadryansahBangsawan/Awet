@@ -192,6 +192,8 @@ enum UpdateInstallError: LocalizedError, Equatable {
     case wrongApp
     case needsNewerSystem
     case replaceFailed
+    /// The old version could not go back to its place and is at this path.
+    case oldVersionMoved(String)
 
     var errorDescription: String? {
         switch self {
@@ -206,6 +208,7 @@ enum UpdateInstallError: LocalizedError, Equatable {
         case .wrongApp: t("Isi unduhannya bukan versi baru app ini, jadi nggak dipasang.")
         case .needsNewerSystem: t("Versi barunya butuh macOS yang lebih baru.")
         case .replaceFailed: t("App-nya nggak bisa diganti. Versi lamanya tetap aman.")
+        case .oldVersionMoved(let path): t("Versi barunya nggak lolos cek, jadi jangan dibuka. Versi lamanya aman di %@", path)
         }
     }
 }
@@ -254,7 +257,12 @@ struct UpdateInstaller {
         do {
             try checkSignature(of: installed, team: team)
         } catch {
-            try swap(new, installed)
+            guard (try? swap(new, installed)) != nil else {
+                // `new` is the old version now, in a folder that is about to be deleted.
+                if let trashed = try? env.trash(new) { throw UpdateInstallError.oldVersionMoved(trashed.path) }
+                temporary.removeAll { $0 == staging }
+                throw UpdateInstallError.oldVersionMoved(new.path)
+            }
             throw error
         }
     }
