@@ -44,6 +44,8 @@ package final class HelperCore {
     private static let conflictInterval: TimeInterval = 30
     private static let removalWindow: TimeInterval = 120
     private static let longestSleepProof = 10
+    /// Asleep with the adapter cut the battery drains. macOS sleeps after 30 s, answer or not.
+    private static let longestSleepProofWhileCut = 25
     /// The app must be missing at this many looks in a row. An update replaces it within seconds.
     private static let looksBeforeGone = 10
     private static let appInterval: TimeInterval = 60
@@ -179,14 +181,15 @@ package final class HelperCore {
         return 10
     }
 
-    /// Makes the keys safe for sleep and waits, for at most ten seconds, until they and the current show it. A refused
+    /// Makes the keys safe for sleep and waits until they and the current show it. A refused
     /// write is repeated here, because nobody can repeat it once the Mac sleeps. Returns the seconds to wait before the
     /// next look: the clock of a timer stands still in sleep, and a wake may last only two seconds.
     @discardableResult
     package func prepareForSleep(wait: (TimeInterval) -> Void) -> TimeInterval {
         tick(.willSleep)
-        for _ in 0..<Self.longestSleepProof {
+        for waited in 0..<Self.longestSleepProofWhileCut {
             guard let now = controller?.observe() else { break }
+            if waited >= Self.longestSleepProof, now.adapterConnected != false { break }
             let wanted = engine.wanted
             let isSet = (wanted.chargingAllowed == nil || now.chargingAllowed == wanted.chargingAllowed)
                 && (wanted.adapterConnected == nil || now.adapterConnected == wanted.adapterConnected || !canCutAdapter)

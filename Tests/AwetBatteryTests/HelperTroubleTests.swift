@@ -145,6 +145,32 @@ import Testing
         #expect(bench.mac.level <= 81)
     }
 
+    // MARK: Refused at the moment of sleep
+
+    @Test func sleepWaitsLongerWhileTheAdapterIsStillCut() {
+        let bench = HelperBench(level: 95)
+        bench.run(30)
+        #expect(bench.mac.adapterKeySet)
+        bench.mac.refusesWrites = true
+        bench.mac.lidClosed = true
+        var waited = 0.0
+        bench.core.prepareForSleep {
+            waited += $0
+            bench.mac.advance($0)
+            if waited == 20 { bench.mac.refusesWrites = false }
+        }
+        #expect(!bench.mac.adapterKeySet)
+        // macOS sleeps after 30 s, answer or not.
+        bench.wakeUp()
+        bench.run(30)
+        #expect(bench.mac.adapterKeySet)
+        bench.mac.refusesWrites = true
+        bench.mac.lidClosed = true
+        waited = 0
+        bench.core.prepareForSleep { waited += $0; bench.mac.advance($0) }
+        #expect(waited == 25)
+    }
+
     // MARK: A sudden end
 
     /// The process dies right after its n-th write, in every phase of a day. Then launchd starts it again, or the
