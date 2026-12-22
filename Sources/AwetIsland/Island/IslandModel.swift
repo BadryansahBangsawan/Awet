@@ -7,7 +7,7 @@ import Observation
 @Observable
 final class IslandModel {
     /// Pages that exist. A page that is not built is absent everywhere instead of being an empty page.
-    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard, .notes, .camera, .capture, .files]
+    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard, .notes, .camera, .capture, .files, .tools]
 
     let services: AppServices
     let models: PageModels
@@ -213,6 +213,15 @@ final class IslandModel {
             models.shelf.isInviting = false
             models.shelf.add(urls)
         }
+    }
+
+    /// The magnifier of macOS needs the screen; the island comes back with the colour.
+    func pickColor() {
+        Task {
+            let found = await models.tools.pickColor()
+            if found, pages.contains(.tools) { open(.page(.tools)) }
+        }
+        close()
     }
 
     /// The island steps aside for the picture and comes back with it.

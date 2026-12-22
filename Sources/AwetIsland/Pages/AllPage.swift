@@ -63,6 +63,7 @@ struct AllPage: View {
         case .camera: .camera
         case .capture: .scan
         case .files: .folder
+        case .tools: .wrench
         default: .bot
         }
     }

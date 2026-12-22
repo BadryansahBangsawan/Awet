@@ -19,7 +19,8 @@ extension PageModels {
             downloads: DownloadsModel(source: FakeDownloads(), pause: .milliseconds(5)), sound: SoundModel(source: FakeSound()),
             control: ControlModel(source: FakeControls()), clipboard: ClipboardModel(source: FakeClipboard(), pause: .milliseconds(5)),
             note: NoteModel(file: SavedFile(nil)), camera: CameraModel(source: FakeCamera()),
-            capture: CaptureModel(source: FakeCapture()), shelf: ShelfModel(saved: SavedFile(nil))) }
+            capture: CaptureModel(source: FakeCapture()), shelf: ShelfModel(saved: SavedFile(nil)),
+            tools: ToolsModel(source: FakeTools())) }
 }
 
 struct SilentMusic: MusicSource {

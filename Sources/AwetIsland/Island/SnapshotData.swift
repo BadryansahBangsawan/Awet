@@ -20,6 +20,7 @@ enum SnapshotData {
         models.camera = CameraModel(fixed: camera(name))
         models.capture = capture(name)
         models.shelf = shelf(name)
+        models.tools = ToolsModel(fixed: tools(name))
         return models
     }
 
@@ -146,6 +147,16 @@ enum SnapshotData {
         let shelf = ShelfModel(saved: SavedFile(nil), fixed: name == "files" ? files : [])
         shelf.isInviting = name == "files-drop"
         return shelf
+    }
+
+    private static func tools(_ name: String) -> ToolsModel.Result? {
+        switch name {
+        case "tools-color": .color(PickedColor(red: 0.23, green: 0.48, blue: 0.84))
+        case "tools-plain": .plain
+        case "tools-code": .code("https://example.com/katalog/semen-putih-40kg?cabang=serui&halaman=2&urut=termurah")
+        case "tools-nothing": .nothingCopied
+        default: nil
+        }
     }
 
     private static func fill(_ log: NewsLog) {

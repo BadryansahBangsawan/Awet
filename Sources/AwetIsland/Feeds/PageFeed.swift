@@ -24,6 +24,7 @@ struct PageModels {
     var camera = CameraModel()
     var capture = CaptureModel()
     var shelf = ShelfModel()
+    var tools = ToolsModel()
 
     func feed(_ page: IslandPage) -> (any PageFeed)? {
         switch page {

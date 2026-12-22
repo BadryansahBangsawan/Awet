@@ -14,7 +14,8 @@ extension CompanionController {
         "notes", "notes-empty", "notes-unsaved", "notes-unreadable",
         "camera", "camera-ask", "camera-denied", "camera-failed",
         "capture", "capture-empty", "capture-ask", "capture-denied", "capture-failed",
-        "files", "files-empty", "files-drop", "all", "all-pages", "mascot-bubble",
+        "files", "files-empty", "files-drop",
+        "tools", "tools-color", "tools-plain", "tools-code", "tools-nothing", "all", "all-pages", "mascot-bubble",
     ]
 
     public static func snapshot(name: String) -> NSImage {

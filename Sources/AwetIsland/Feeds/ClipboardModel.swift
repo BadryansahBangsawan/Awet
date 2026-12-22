@@ -154,6 +154,12 @@ struct MacClipboard: ClipboardSource {
         return nil
     }
 
+    /// Only the words, unless they are marked as secret.
+    static func words(_ board: NSPasteboard) -> String? {
+        guard Set((board.types ?? []).map(\.rawValue)).isDisjoint(with: secret) else { return nil }
+        return board.string(forType: .string).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
     static func content(of text: String) -> Clip.Content? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
