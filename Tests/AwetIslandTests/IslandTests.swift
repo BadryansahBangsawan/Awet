@@ -10,13 +10,11 @@ private let laptop = NotchGeometry(
 
 @MainActor
 private func model(_ change: (DemoAgents, Preferences) -> Void = { _, _ in }) -> IslandModel {
-    let agents = DemoAgents(), name = "awet.island.\(UUID().uuidString)"
+    let agents = DemoAgents()
     var services = Demo.services(agents: agents)
-    let defaults = UserDefaults(suiteName: name) ?? .standard
-    defaults.removePersistentDomain(forName: name)
+    let defaults = MemoryDefaults()
     services.preferences = Preferences(defaults: defaults)
     change(agents, services.preferences)
-    defaults.removePersistentDomain(forName: name)
     return IslandModel(services: services, notch: laptop, music: MusicModel(fixed: .noApp), timer: TimerModel())
 }
 
