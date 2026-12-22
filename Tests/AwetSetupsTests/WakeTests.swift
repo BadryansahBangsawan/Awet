@@ -23,8 +23,7 @@ struct WakeTests {
             $0.triggers = [SetupTrigger(kind: .schedule(days: Set(1...5), minute: 540), start: .atOnce)]
         }
         await start()
-        mac.send(.willSleep)
-        await settle()
+        await bench.sleepNow()
         mac.holdsSettling = true
         mac.now = date("2026-12-22 09:01")
         mac.send(.didWake)
@@ -46,12 +45,10 @@ struct WakeTests {
         }
         plug(true)
         await start()
-        mac.send(.willSleep)
-        await settle()
+        await bench.sleepNow()
         plug(false)
         mac.now = mac.now.addingTimeInterval(1800)
-        mac.send(.didWake)
-        await settle()
+        await bench.wake()
         mac.now = mac.now.addingTimeInterval(40)
         plug(true)
         await settle()

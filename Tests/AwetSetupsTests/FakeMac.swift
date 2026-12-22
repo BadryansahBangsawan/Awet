@@ -1,6 +1,7 @@
 import AwetCore
 import CoreGraphics
 import Foundation
+import Testing
 @testable import AwetSetups
 
 /// A Mac made of lists. Nothing here opens, quits or moves anything real.
@@ -249,6 +250,16 @@ struct Bench {
             outside: Outside(
                 apps: mac, files: mac, pages: mac, windows: mac, survey: mac, processes: mac, clock: mac, home: "/Users/tes", ownBundleID: "com.awet.app"),
             events: mac, desk: desk, mode: mode, folder: folder)
+    }
+    func sleepNow() async {
+        mac.send(.willSleep)
+        #expect(await eventually { !service.isAwake })
+    }
+    /// Until the Mac has settled and everything was looked at again.
+    func wake() async {
+        mac.send(.didWake)
+        #expect(await eventually { service.isAwake })
+        await service.settling?.value
     }
     func app(_ id: String) -> SetupItem { SetupItem(.app(mac.installed[id] ?? AppReference(bundleID: id, name: id))) }
     @discardableResult func save(_ name: String = "Ngoding", _ items: [SetupItem] = [], change: (inout WorkSetup) -> Void = { _ in }) -> WorkSetup {
