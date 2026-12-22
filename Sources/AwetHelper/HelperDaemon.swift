@@ -90,11 +90,11 @@ final class HelperDaemon {
     }
 
     private func beforeSleep() {
-        core.prepareForSleep { [heartbeat] seconds in
+        let pause = core.prepareForSleep { [heartbeat] seconds in
             heartbeat.beat()
             Thread.sleep(forTimeInterval: seconds)
         }
-        heartbeat.beat()
+        schedule(pause)
     }
 
     private func schedule(_ seconds: TimeInterval) {

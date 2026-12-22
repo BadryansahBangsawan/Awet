@@ -5,6 +5,26 @@ import Testing
 
 /// Sleep, restarts and deleted apps, with everything that goes wrong around them.
 @Suite struct HelperTroubleTests {
+    // MARK: A dark wake may last only seconds
+
+    @Test func aWakeOfFiveSecondsIsLongEnoughForALook() {
+        let bench = HelperBench(level: 40)
+        bench.run(30)
+        bench.mac.pluggedIn = false
+        bench.run(60)
+        bench.mac.lidClosed = true
+        // The timer's clock stands still in sleep, so this is how long the wake must last before the helper looks.
+        let pause = bench.core.prepareForSleep { bench.mac.advance($0) }
+        #expect(!bench.mac.stopKeySet)
+        bench.mac.isFullyAwake = false
+        bench.mac.advance(600)
+        bench.mac.pluggedIn = true
+        bench.mac.advance(min(pause, 5))
+        if pause < 5 { bench.core.tick() }
+        bench.mac.advance(8 * 3600)
+        #expect(bench.mac.level < 41)
+    }
+
     // MARK: A sudden end
 
     /// The process dies right after its n-th write, in every phase of a day. Then launchd starts it again, or the

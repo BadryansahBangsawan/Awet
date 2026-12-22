@@ -153,19 +153,22 @@ package final class HelperCore {
     }
 
     /// Makes the keys safe for sleep and waits, for at most ten seconds, until they and the current show it. A refused
-    /// write is repeated here, because nobody can repeat it once the Mac sleeps.
-    package func prepareForSleep(wait: (TimeInterval) -> Void) {
+    /// write is repeated here, because nobody can repeat it once the Mac sleeps. Returns the seconds to wait before the
+    /// next look: the clock of a timer stands still in sleep, and a wake may last only two seconds.
+    @discardableResult
+    package func prepareForSleep(wait: (TimeInterval) -> Void) -> TimeInterval {
         tick(.willSleep)
         for _ in 0..<Self.longestSleepProof {
-            guard let now = controller?.observe() else { return }
+            guard let now = controller?.observe() else { break }
             let wanted = engine.wanted
             let isSet = (wanted.chargingAllowed == nil || now.chargingAllowed == wanted.chargingAllowed)
                 && (wanted.adapterConnected == nil || now.adapterConnected == wanted.adapterConnected || !canCutAdapter)
             let flows = wanted.chargingAllowed == false && (source.sample()?.reading.currentMA ?? 0) > CutoffProof.noiseMA
-            if isSet, !flows { return }
+            if isSet, !flows { break }
             wait(1)
             tick()
         }
+        return 1
     }
 
     package func run(_ command: HelperCommand) {
