@@ -1,0 +1,176 @@
+import Testing
+import Foundation
+@testable import AwetEngine
+
+/// The Overview headline and disk meter call the total "junk", but Large &
+/// old files and the Trash are the user's own files: they show their own sizes
+/// and stay out of that total.
+@MainActor
+@Suite(.serialized) final class JunkTotalTests {
+    private let fileManager = FileManager.default
+    private var fixtureHome: URL!
+    private var historyStore: CleanupHistoryStore!
+    private var savedExclusions: [String]?
+    private var savedSchedule: Data?
+    private var savedThreshold: Any?
+
+    private let mb: Int64 = 1024 * 1024
+
+    init() throws {
+        savedExclusions = UserDefaults.standard.stringArray(forKey: CleanupExclusions.defaultsKey)
+        savedSchedule = UserDefaults.standard.data(forKey: "PureMac.ScheduleConfig")
+        savedThreshold = UserDefaults.standard.object(forKey: "settings.cleaning.largeFileThreshold")
+        UserDefaults.standard.set(1, forKey: "settings.cleaning.largeFileThreshold")
+        UserDefaults.standard.set([], forKey: CleanupExclusions.defaultsKey)
+        fixtureHome = fileManager.temporaryDirectory
+            .appendingPathComponent("JunkTotalTests-\(UUID().uuidString)", isDirectory: true)
+            .resolvingSymlinksInPath()
+        try fileManager.createDirectory(at: fixtureHome, withIntermediateDirectories: true)
+        historyStore = CleanupHistoryStore(fileURL: fixtureHome.appendingPathComponent("history.json"))
+    }
+
+    deinit {
+        if let fixtureHome { try? fileManager.removeItem(at: fixtureHome) }
+        if let savedExclusions {
+            UserDefaults.standard.set(savedExclusions, forKey: CleanupExclusions.defaultsKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: CleanupExclusions.defaultsKey)
+        }
+        if let savedSchedule {
+            UserDefaults.standard.set(savedSchedule, forKey: "PureMac.ScheduleConfig")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "PureMac.ScheduleConfig")
+        }
+        if let savedThreshold {
+            UserDefaults.standard.set(savedThreshold, forKey: "settings.cleaning.largeFileThreshold")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "settings.cleaning.largeFileThreshold")
+        }
+    }
+
+    @Test func theJunkTotalCountsOnlyJunkCategories() {
+        let state = makeState()
+        state.categoryResults = [
+            .systemJunk: result(.systemJunk, 10 * mb),
+            .largeFiles: result(.largeFiles, 200 * mb),
+            .trash: result(.trash, 50 * mb),
+        ]
+
+        // Any recompute path: excluding a row goes through the same total.
+        state.excludeFromCleanup(item("dummy", category: .systemJunk, size: 0))
+
+        #expect((state.totalJunkSize) == (10 * mb))
+    }
+
+    @Test func personalFilesAreReviewableButNeverJunk() {
+        let state = makeState()
+        state.categoryResults = [
+            .largeFiles: result(.largeFiles, 200 * mb),
+            .trash: result(.trash, 50 * mb),
+        ]
+        state.recomputeTotalJunkSize()
+
+        #expect((state.totalJunkSize) == (0), "Neither category is junk")
+        #expect((state.personalFilesSize) == (250 * mb))
+        #expect(!(state.categoryResults.isEmpty), "The dashboard still has rows to show")
+    }
+
+    @Test func cleaningALargeFileKeepsItOutOfTheJunkTotal() async throws {
+        let video = try createFile("Downloads/holiday.mov", size: 2_000_000)
+        let state = makeState()
+        let scan = await ScanEngine(homeDirectory: fixtureHome).scanCategory(.largeFiles)
+        state.categoryResults[.systemJunk] = result(.systemJunk, 10 * mb)
+        state.categoryResults[.largeFiles] = scan
+        state.recomputeTotalJunkSize()
+        #expect((state.totalJunkSize) == (10 * mb))
+
+        let item = try #require(scan.items.first { $0.name == video.lastPathComponent })
+        state.toggleItem(item)
+        state.scanState = .completed
+        state.cleanCategory(.largeFiles)
+        for _ in 0..<200 where state.scanState != .cleaned {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        #expect((state.scanState) == (.cleaned))
+        #expect((state.categoryResults[.largeFiles]?.items.count) == (0))
+        #expect((state.totalJunkSize) == (10 * mb))
+        #expect((state.personalFilesSize) == (0))
+        try? removeTrashedItems()
+    }
+
+    @Test func theTrashStaysOutOfTheJunkTotalWithoutBeingEmptied() async throws {
+        let trash = fixtureHome.appendingPathComponent(".Trash", isDirectory: true)
+        try fileManager.createDirectory(at: trash, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 8_192).write(to: trash.appendingPathComponent("old.bin"))
+
+        let state = makeState()
+        state.categoryResults[.systemJunk] = result(.systemJunk, 10 * mb)
+        state.categoryResults[.trash] = await ScanEngine(homeDirectory: fixtureHome).scanCategory(.trash)
+        state.recomputeTotalJunkSize()
+
+        #expect((state.totalJunkSize) == (10 * mb))
+        #expect((state.personalFilesSize) > (0), "The Trash shows its own size, not junk")
+        #expect(fileManager.fileExists(atPath: trash.appendingPathComponent("old.bin").path), "Sift leaves the Trash alone")
+    }
+
+    @Test func aScheduledScanKeepsPersonalFilesOutOfTheJunkTotal() async throws {
+        try createFile("Downloads/holiday.mov", size: 2_000_000)
+        let state = makeState()
+        var config = state.scheduler.config
+        config.categoriesToScan = [.largeFiles]
+        config.autoClean = false
+        config.notifyOnCompletion = false
+        state.scheduler.config = config
+
+        await state.runScheduledScan(isAppActive: false)
+
+        #expect((state.categoryResults[.largeFiles]?.items.count) == (1))
+        #expect((state.totalJunkSize) == (0))
+        #expect((state.personalFilesSize) > (0))
+    }
+
+    // MARK: - Fixtures
+
+    private func makeState() -> AppState {
+        AppState(
+            performStartupTasks: false,
+            scanEngine: ScanEngine(homeDirectory: fixtureHome),
+            cleaningEngine: CleaningEngine(homeDirectory: fixtureHome),
+            historyStore: historyStore
+        )
+    }
+
+    @discardableResult
+    private func createFile(_ relative: String, size: Int) throws -> URL {
+        let url = fixtureHome.appendingPathComponent(relative)
+        try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0x41, count: size).write(to: url)
+        return url
+    }
+
+    /// `CleaningEngine` trashes into the real user Trash; remove the fixture
+    /// file so the test leaves nothing behind.
+    private func removeTrashedItems() throws {
+        let trash = fileManager.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")
+        let entries = (try? fileManager.contentsOfDirectory(at: trash, includingPropertiesForKeys: nil)) ?? []
+        for entry in entries where entry.lastPathComponent.hasPrefix("holiday") {
+            try? fileManager.removeItem(at: entry)
+        }
+    }
+
+    private func item(_ name: String, category: CleaningCategory, size: Int64) -> CleanableItem {
+        CleanableItem(
+            name: name,
+            path: "/fixtures/\(name)-\(UUID().uuidString)",
+            size: size,
+            category: category,
+            isSelected: true,
+            lastModified: nil
+        )
+    }
+
+    private func result(_ category: CleaningCategory, _ size: Int64) -> CategoryResult {
+        CategoryResult(category: category, items: [item("row", category: category, size: size)], totalSize: size)
+    }
+}
