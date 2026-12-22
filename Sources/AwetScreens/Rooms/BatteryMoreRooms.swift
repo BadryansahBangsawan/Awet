@@ -13,12 +13,20 @@ enum BatteryMoreRooms {
             HistoryPage()
         }
         registry.add(.battery, id: "saver", title: t("Hemat daya"), icon: .leaf, order: 3) {
-            PlaceholderPage(title: t("Hemat daya"))
+            SaverPage()
         }
         window(registry, "riwayat", page: "history") { DemoBattery() }
         window(registry, "riwayat-7", page: "history", request: "history.7") { DemoBattery() }
         window(registry, "riwayat-30", page: "history", request: "history.30") { DemoBattery() }
         window(registry, "riwayat-semua", page: "history", request: "history.0") { DemoBattery() }
+        window(registry, "hemat", page: "saver") { DemoBattery() }
+        window(registry, "hemat-mati", page: "saver") {
+            let battery = DemoBattery()
+            battery.lowPowerModeBelow = nil
+            return battery
+        }
+        window(registry, "batas-watt", page: "saver", request: "wattcap") { capped() }
+        window(registry, "batas-watt-mati", page: "saver", request: "wattcap") { DemoBattery() }
         schedule(registry, "jadwal") { design() }
         schedule(registry, "jadwal-kosong") {
             let battery = design()
@@ -46,6 +54,16 @@ enum BatteryMoreRooms {
             battery.rules.append(ChargeRule(place: .pin, days: [2], startMinute: 480, endMinute: 600, limit: 90, resume: 80))
             return battery
         }
+    }
+
+    private static func capped() -> DemoBattery {
+        let battery = DemoBattery(watts: 20, phase: .pacing(watts: 20))
+        var settings = battery.settings
+        settings.maxBatteryWatts = 20
+        // The demo takes settings at once; the card reads them back from the service.
+        Task { await battery.apply(settings) }
+        battery.status?.averageBatteryWatts = 19
+        return battery
     }
 
     /// The rules of the approved design: office, home across midnight, and a trip on Tuesday.
