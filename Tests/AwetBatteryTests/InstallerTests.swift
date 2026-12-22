@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import AwetBattery
@@ -42,11 +43,12 @@ import Testing
             "/bin/cp -X '/Applications/Awet.app/Contents/MacOS/awet-helper' /Library/PrivilegedHelperTools/com.awet.helper.new",
             "/usr/sbin/chown root:wheel /Library/PrivilegedHelperTools/com.awet.helper.new",
             "/bin/chmod 755 /Library/PrivilegedHelperTools/com.awet.helper.new",
-            "!= '\(digest)'",
+            "= '\(digest)'",
             "/usr/sbin/chown root:wheel /Library/LaunchDaemons/com.awet.helper.plist",
             "/bin/chmod 644 /Library/LaunchDaemons/com.awet.helper.plist",
             "/bin/launchctl bootout system/com.awet.helper",
             "/bin/mv -f /Library/PrivilegedHelperTools/com.awet.helper.new /Library/PrivilegedHelperTools/com.awet.helper",
+            "/Library/PrivilegedHelperTools/com.awet.helper --restore",
             "/bin/launchctl bootstrap system /Library/LaunchDaemons/com.awet.helper.plist",
         ]
         var from = script.startIndex
@@ -82,7 +84,89 @@ import Testing
         #expect(plist?["Label"] as? String == HelperInfo.label)
         #expect(plist?["ProgramArguments"] as? [String] == [HelperScript.program])
         #expect((plist?["MachServices"] as? [String: Bool]) == [HelperInfo.label: true])
-        #expect(plist?["KeepAlive"] as? Bool == true)
+        // Started again after every end but the one after Awet was deleted.
+        #expect(plist?["KeepAlive"] as? [String: Bool] == ["SuccessfulExit": false])
+        #expect(plist?["RunAtLoad"] as? Bool == true)
+    }
+
+    // MARK: The real script on harmless paths
+
+    /// A temporary folder with a fake launchctl that notes its calls; `answer` is its exit rule.
+    private func room(launchctl answer: String = "exit 0") throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("awet-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try tool("echo \"launchctl $*\" >> '\(folder.path)/log'\n\(answer)", folder.appendingPathComponent("launchctl"))
+        return folder
+    }
+
+    private func tool(_ body: String, _ file: URL) throws {
+        try Data("#!/bin/sh\n\(body)\n".utf8).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+    }
+
+    private func run(_ script: String, in folder: URL) throws -> Int32 {
+        let harmless = script.replacingOccurrences(of: "/Library/PrivilegedHelperTools", with: folder.path + "/tools")
+            .replacingOccurrences(of: "/Library/LaunchDaemons", with: folder.path)
+            .replacingOccurrences(of: "/usr/sbin/chown root:wheel", with: "/usr/bin/true")
+            .replacingOccurrences(of: "/bin/launchctl", with: folder.path + "/launchctl")
+            .replacingOccurrences(of: "/bin/sleep", with: "/usr/bin/true")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", harmless]
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        return process.terminationStatus
+    }
+
+    private func hash(_ file: URL) throws -> String {
+        SHA256.hash(data: try Data(contentsOf: file)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    @Test func aBadlySignedFileIsRefusedEvenWithTheRightHash() throws {
+        let folder = try room()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("awet-helper"), installed = folder.appendingPathComponent("tools/com.awet.helper")
+        // Swapped after the app's own signature check: the hash is of the bad file.
+        try tool("echo evil", file)
+        let bad = try #require(HelperScript.install(from: file.path, sha256: try hash(file), signature: "anchor apple"))
+        #expect(try run(bad, in: folder) == Int32(HelperScript.changedFile))
+        #expect(!FileManager.default.fileExists(atPath: installed.path))
+        #expect(!FileManager.default.fileExists(atPath: folder.path + "/log"))
+
+        let good = URL(fileURLWithPath: "/bin/ls")
+        let script = try #require(HelperScript.install(from: good.path, sha256: try hash(good), signature: "anchor apple"))
+        #expect(try run(script, in: folder) == 0)
+        #expect(try Data(contentsOf: installed) == Data(contentsOf: good))
+    }
+
+    @Test func aHelperThatDoesNotStartLeavesNormalCharging() throws {
+        let folder = try room(launchctl: "[ \"$1\" != bootstrap ]")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("awet-helper")
+        try tool("echo \"helper $*\" >> '\(folder.path)/log'", file)
+        let script = try #require(HelperScript.install(from: file.path, sha256: try hash(file)))
+        #expect(try run(script, in: folder) == Int32(HelperScript.notStarted))
+        let log = try String(contentsOfFile: folder.path + "/log", encoding: .utf8).split(separator: "\n")
+        #expect(Array(log.prefix(2)) == ["launchctl bootout system/com.awet.helper", "helper --restore"])
+    }
+
+    @Test func aDebugHelperNeedsTheDeveloperSwitch() throws {
+        let list = URL(fileURLWithPath: "/bin/ls")
+        func error(_ requirement: CallerRequirement, debug: Bool, developer: Bool) -> HelperInstallError? {
+            let installer = HelperInstaller(
+                bundled: list, requirement: requirement, isDebugBuild: debug, hasDeveloperSwitch: developer)
+            do { _ = try installer.installScript() } catch { return error as? HelperInstallError }
+            return nil
+        }
+        let apple = CallerRequirement.signed("anchor apple")
+        #expect(error(.anyone, debug: true, developer: false) == .developmentBuild)
+        #expect(error(apple, debug: true, developer: false) == .developmentBuild)
+        #expect(error(.anyone, debug: true, developer: true) == nil)
+        #expect(error(.nobody, debug: false, developer: true) == .notSigned)
+        #expect(error(apple, debug: false, developer: false) == nil)
+        #expect(try HelperInstaller(bundled: list, requirement: apple, isDebugBuild: false).installScript()
+            .contains("/usr/bin/codesign --verify --strict -R='anchor apple'"))
     }
 
     /// `osacompile` parses the statement and writes a file; nothing is executed.

@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-enum HelperInstallError: Error, Equatable { case cancelled, notBundled, notSigned, changedFile, notStarted, notRestored, failed }
+enum HelperInstallError: Error, Equatable { case cancelled, notBundled, notSigned, developmentBuild, changedFile, notStarted, notRestored, failed }
 
 protocol HelperInstalling: Sendable {
     var isInstalled: Bool { get }
@@ -13,6 +13,18 @@ protocol HelperInstalling: Sendable {
 struct HelperInstaller: HelperInstalling {
     /// `awet-helper` inside the app. nil when the app was not packaged with it.
     let bundled: URL?
+    var requirement = CallerRequirement.forCallers(of: HelperInfo.label)
+    var isDebugBuild = Self.isDebug
+    /// Set by a developer in the terminal, never by the app.
+    var hasDeveloperSwitch = ProcessInfo.processInfo.environment["AWET_DEVELOPER_HELPER"] == "1"
+
+    private static var isDebug: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
 
     /// Where scripts/build-app.sh puts it: a standard place for nested code, so the app's signature covers it.
     static let bundledPath = "Contents/Library/LaunchServices/awet-helper"
@@ -25,14 +37,22 @@ struct HelperInstaller: HelperInstalling {
     var isInstalled: Bool { FileManager.default.isExecutableFile(atPath: HelperScript.program) }
 
     func install(prompt: String) async throws {
+        try await Self.runAsAdministrator(try installScript(), prompt: prompt)
+    }
+
+    /// Checks everything that can be checked before the user is asked for a password.
+    func installScript() throws -> String {
         guard let bundled, let program = try? Data(contentsOf: bundled) else { throw HelperInstallError.notBundled }
-        // An unsigned helper would refuse this app, so do not ask for a password to install one.
-        guard CallerRequirement.forCallers(of: HelperInfo.label).accepts(fileAt: bundled) else {
-            throw HelperInstallError.notSigned
-        }
+        // Without a certificate a debug helper obeys every program on this Mac.
+        guard !isDebugBuild || hasDeveloperSwitch else { throw HelperInstallError.developmentBuild }
+        guard requirement.accepts(fileAt: bundled) else { throw HelperInstallError.notSigned }
+        var signature: String?
+        if case .signed(let text) = requirement { signature = text }
         let digest = SHA256.hash(data: program).map { String(format: "%02x", $0) }.joined()
-        guard let script = HelperScript.install(from: bundled.path, sha256: digest) else { throw HelperInstallError.failed }
-        try await Self.runAsAdministrator(script, prompt: prompt)
+        guard let script = HelperScript.install(from: bundled.path, sha256: digest, signature: signature) else {
+            throw HelperInstallError.failed
+        }
+        return script
     }
 
     func remove(prompt: String) async throws {
