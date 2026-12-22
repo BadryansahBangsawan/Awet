@@ -76,6 +76,8 @@ final class FakeMac: AppControl, FileLooking, PageReading, WindowControl, Survey
         try? FileManager.default.removeItem(at: script.deletingLastPathComponent().appendingPathComponent("command"))
         return true
     }
+    var terminals: Set<String> = ["com.apple.Terminal"]
+    func isTerminal(_ app: AppReference) async -> Bool { locked { terminals.contains(app.bundleID) } }
     func run(script: URL, in terminal: URL) async throws -> Bool {
         note("script")
         return locked { self.terminal }(script)

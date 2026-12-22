@@ -197,6 +197,19 @@ struct SwitchTests {
         #expect(mac.isOpen("com.apple.Terminal"))
     }
 
+    @Test func `a terminal Awet cannot look into is asked about`() async throws {
+        defer { bench.clean() }
+        mac.install("test.newterm", running: true)
+        mac.terminals = ["test.newterm"]
+        let setup = bench.save("Ngoding", [bench.app("test.editor")])
+        let plan = try #require(await bench.service.plan(for: setup.id))
+        #expect(plan.closes.isEmpty && plan.questions == [.runningWork(mac.installed["test.newterm"]!, [])])
+        _ = await bench.service.open(plan)
+        #expect(mac.isOpen("test.newterm"))
+        _ = await bench.service.open(plan, answers: SwitchAnswers(closeRunningWork: ["test.newterm"]))
+        #expect(!mac.isOpen("test.newterm"))
+    }
+
     // MARK: Windows and code from a file
 
     @Test func `window places come back after opening, or the report says the permission is missing`() async throws {

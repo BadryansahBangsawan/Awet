@@ -28,6 +28,8 @@ protocol AppControl: Sendable {
     /// Asks the app to quit, like Command-Q. Never forces it.
     func quit(_ pid: Int32) async
     func open(_ items: [URL], with app: URL?) async throws
+    /// The app says of itself that it runs shell scripts.
+    func isTerminal(_ app: AppReference) async -> Bool
     /// False when the app has no way to be handed a script.
     func run(script: URL, in terminal: URL) async throws -> Bool
 }

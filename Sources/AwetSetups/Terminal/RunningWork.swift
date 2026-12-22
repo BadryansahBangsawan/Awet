@@ -21,15 +21,19 @@ struct RunningWork: Equatable {
 
     static func isKnownTerminal(_ app: AppReference) -> Bool { terminals.contains(app.bundleID.lowercased()) }
 
-    /// - Parameter isTerminal: the app says of itself that it runs shells, or is the user's default terminal.
+    /// - Parameter isTerminal: the app says of itself that it runs shell scripts.
     static func inspect(_ running: RunningApp, isTerminal: Bool, processes: [ProcessEntry]?) -> RunningWork {
         guard let processes, processes.contains(where: { $0.pid == running.pid }) else { return RunningWork(unsure: true) }
         let tree = ProcessTree(processes)
         let own = tree.descendants(of: running.pid)
         var work = RunningWork()
 
-        // Shells kept alive by a server of the app itself, outside its own tree.
-        let servers = tree.servers(outside: own.union([running.pid])) { belongs($0, to: running.app) }
+        // Shells kept alive by a server outside the app's own tree: it carries the app's name, or it is the same program
+        // as a helper of the app, which then only passes the text on.
+        let helpers = own.compactMap { tree.entry[$0] }.filter { $0.terminal == nil && !isShell($0) }
+        let servers = tree.servers(outside: own.union([running.pid])) { server in
+            belongs(server, to: running.app) || (server.terminal == nil && helpers.contains { $0.user == server.user && isSameProgram($0, server) })
+        }
         for root in [running.pid] + servers { work.add(jobs(under: root, tree: tree)) }
 
         // Left running after its shell ended, still tied to one of these terminal windows.

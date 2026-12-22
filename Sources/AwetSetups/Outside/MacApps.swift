@@ -68,8 +68,7 @@ struct MacApps: AppControl {
     }
 
     func run(script: URL, in terminal: URL) async throws -> Bool {
-        let path = terminal.resolvingSymlinksInPath().path
-        if NSWorkspace.shared.urlsForApplications(toOpen: script).contains(where: { $0.resolvingSymlinksInPath().path == path }) {
+        if Self.runsShells(terminal, script: script) {
             try await open([script], with: terminal)
             return true
         }
@@ -81,6 +80,19 @@ struct MacApps: AppControl {
         configuration.createsNewApplicationInstance = true
         _ = try await NSWorkspace.shared.openApplication(at: terminal, configuration: configuration)
         return true
+    }
+
+    /// Editors open script files too, but only to show them. The Shell role means the app runs them.
+    private static func runsShells(_ app: URL, script: URL) -> Bool {
+        var accepts = DarwinBoolean(false)
+        return LSCanURLAcceptURL(script as CFURL, app as CFURL, .shell, [], &accepts) == noErr && accepts.boolValue
+    }
+    func isTerminal(_ app: AppReference) async -> Bool {
+        guard let url = await locate(app) else { return false }
+        // macOS answers only for a file that exists. This one is empty.
+        let sample = FileManager.default.temporaryDirectory.appendingPathComponent("awet-sample.command")
+        if !FileManager.default.fileExists(atPath: sample.path) { try? Data().write(to: sample) }
+        return Self.runsShells(url, script: sample)
     }
 
     /// Terminals that open no documents but take a program to run. Passed as separate arguments, never as one line.

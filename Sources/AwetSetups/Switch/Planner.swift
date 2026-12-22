@@ -47,15 +47,15 @@ struct Planner: Sendable {
     /// By lowercase bundle id, because one app can run twice.
     func work(in apps: [RunningApp]) async -> [String: RunningWork] {
         guard !apps.isEmpty else { return [:] }
-        let usual = await outside.apps.defaultApp(for: .terminal)
-        let terminal = if let usual { await outside.apps.describe(usual) } else { AppReference?.none }
+        var terminals = Set<String>()
+        for app in apps where await outside.apps.isTerminal(app.app) { terminals.insert(app.app.bundleID) }
         var found: [String: RunningWork] = [:]
         // A loop in a shell has moments between two programs, so look twice.
         for look in 0..<2 {
             if look > 0 { await outside.clock.sleep(0.15) }
             let processes = await outside.processes.processes()
             for app in apps {
-                let one = RunningWork.inspect(app, isTerminal: terminal?.isSameApp(as: app.app) ?? false, processes: processes)
+                let one = RunningWork.inspect(app, isTerminal: terminals.contains(app.app.bundleID), processes: processes)
                 var all = found[app.app.bundleID.lowercased()] ?? RunningWork()
                 all.jobs += one.jobs.filter { job in !all.jobs.contains { $0.id == job.id } }
                 all.unsure = all.unsure || one.unsure

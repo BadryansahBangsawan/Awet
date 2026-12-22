@@ -59,13 +59,30 @@ struct RunningWorkTests {
         #expect(Self.work("com.googlecode.iterm2", name: "iTerm", [app] + server).isIdle)
         #expect(Self.work("com.googlecode.iterm2", name: "iTerm", [app] + server + [Self.p(62, 61, "node", 9)]).jobs.map(\.name) == ["node"])
         #expect(Self.work("com.googlecode.iterm2", name: "iTerm", [app]).unsure)
-        #expect(Self.work("test.unknown", name: "Baru", isTerminal: true, [app]).unsure, "the user's default terminal")
+        #expect(Self.work("test.unknown", name: "Baru", isTerminal: true, [app]).unsure, "a terminal Awet does not know by name")
+    }
+
+    @Test func `a window app without terminals of its own is followed to the server its helper talks to`() {
+        let app = [Self.p(10, 1, "Layar"), Self.p(20, 10, "sesi", path: "/opt/sesi")]
+        let server = [
+            Self.p(70, 1, "sesi", path: "/opt/sesi"), Self.p(71, 70, "sesi-inti", path: "/opt/lain/sesi-inti"), Self.p(72, 71, "zsh", 6, ["zsh"]),
+            Self.p(73, 72, "agent", 6), Self.p(74, 71, "zsh", 7, ["zsh"]),
+        ]
+        #expect(Self.work("test.layar", name: "Layar", app + server).jobs.map(\.name) == ["agent"])
+        #expect(Self.work("test.layar", name: "Layar", app + server.filter { $0.pid != 73 }).isIdle)
+        #expect(Self.work("test.other", name: "Lain", [Self.p(10, 1, "Lain")] + server).isIdle, "another app has nothing to do with it")
     }
 
     @Test func `an editor's built-in terminal counts, its other helpers do not`() {
         let editor = [Self.p(10, 1, "Editor"), Self.p(20, 10, "Editor Helper"), Self.p(21, 20, "language-server"), Self.p(22, 20, "zsh", 5, ["zsh", "-l"])]
         #expect(Self.work("test.editor", name: "Editor", editor).isIdle)
         #expect(Self.work("test.editor", name: "Editor", editor + [Self.p(23, 22, "node", 5)]).jobs.map(\.name) == ["node"])
+    }
+
+    /// Reads what macOS knows about two of its own apps; opens nothing.
+    @Test func `macOS tells which apps run scripts, and an editor is not one`() async {
+        #expect(await MacApps().isTerminal(AppReference(bundleID: "com.apple.Terminal", name: "")))
+        #expect(await !MacApps().isTerminal(AppReference(bundleID: "com.apple.TextEdit", name: "")))
     }
 
     @Test func `without a process list every app counts as busy`() {
