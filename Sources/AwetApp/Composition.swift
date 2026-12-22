@@ -2,6 +2,7 @@ import AppKit
 import AwetBattery
 import AwetCore
 import AwetScreens
+import AwetUI
 import SwiftUI
 
 /// Chooses the services behind the screens. This is the only place that knows which ones are real.
@@ -33,6 +34,11 @@ enum Composition {
 
     /// The menu bar popover.
     static func panel(_ services: AppServices) -> PanelContent {
-        { open in NSHostingController(rootView: PanelStandIn(open: open).services(services)) }
+        { open in
+            let host = NSHostingController(rootView: AwetRoot(hugsContent: true) { PanelView { open($0) } }.services(services))
+            // The popover follows the panel when a row or a message comes or goes.
+            host.sizingOptions = .preferredContentSize
+            return host
+        }
     }
 }
