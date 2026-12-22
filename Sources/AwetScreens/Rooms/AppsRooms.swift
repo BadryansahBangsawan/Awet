@@ -6,9 +6,7 @@ import SwiftUI
 @MainActor
 enum AppsRooms {
     static func register(in registry: RoomRegistry) {
-        registry.add(.apps, id: "installed", title: t("Terpasang"), icon: .layoutGrid, order: 0) {
-            PlaceholderPage(title: t("Terpasang"))
-        }
+        registry.add(.apps, id: "installed", title: t("Terpasang"), icon: .layoutGrid, order: 0) { InstalledPage() }
         registry.add(.apps, id: "updates", title: t("Update"), icon: .refreshCw, order: 1) {
             PlaceholderPage(title: t("Update"))
         }
