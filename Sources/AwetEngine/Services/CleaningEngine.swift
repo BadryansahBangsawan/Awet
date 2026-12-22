@@ -65,8 +65,7 @@ actor CleaningEngine {
         /// so the public cleanup service can restore it with `putBack`.
         var trashedDestinations: [String: String] = [:]
         // Items that user-level FileManager.removeItem refused with EACCES /
-        // EPERM. These are root-owned and need an admin-privileged second
-        // pass via cleanWithAdminPrivileges(items:).
+        // EPERM. These are root-owned and stay where they are.
         var requiresAdmin: [CleanableItem] = []
         // Paths skipped because they are SIP-protected or immutable (see
         // FileProtection). Deleting these fails even as root, so they are

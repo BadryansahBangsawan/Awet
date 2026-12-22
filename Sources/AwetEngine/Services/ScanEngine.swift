@@ -91,7 +91,7 @@ actor ScanEngine {
         let systemPaths = systemRoots + ["\(home)/Library/Logs"]
 
         // AI tool log folders under ~/Library/Logs are rows in the AI tools
-        // category. Listing them here as well made the dashboard count the
+        // category. Listing them here as well made the totals count the
         // same bytes twice and offered the same folder for deletion twice.
         let excludedHomeLogs = Self.rootsClaimedByAITools(home: home, under: "\(home)/Library/Logs")
 
@@ -154,7 +154,7 @@ actor ScanEngine {
         // Two of those roots (com.apple.dt.Xcode and org.swift.swiftpm) belong
         // to Xcode Junk, and every AI tool cache under ~/Library/Caches is
         // already a row in the AI tools category. Without them here the same
-        // bytes were counted twice on the dashboard and cleaned twice.
+        // bytes were counted twice in the totals and cleaned twice.
         let cachesRoot = "\(home)/Library/Caches"
         let dedicatedCacheRoots = [
             "\(cachesRoot)/Homebrew",
@@ -1114,8 +1114,7 @@ actor ScanEngine {
         // virtual entry. Cleaning it runs `docker system prune -f` (see
         // CleaningEngine.pruneDockerSystem) — stopped containers, dangling
         // images, unused networks, and build cache; running containers and
-        // tagged images are untouched. The empty path mirrors the purgeable-
-        // space convention: this is an action, not a file unlink, so the UI
+        // tagged images are untouched. The empty path says this is an action, not a file unlink, so the UI
         // must not offer reveal-in-Finder or attempt removeItem on it.
         // Works for both Docker Desktop and OrbStack (both ship a docker CLI
         // at these locations).

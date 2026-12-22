@@ -78,7 +78,7 @@ enum SimulatorRuntimeSupport {
     }
 
     /// Build opt-in cleanable rows. Runtime downloads are recoverable only by
-    /// downloading them again, so Smart Scan must never preselect them.
+    /// downloading them again, so a scan must never preselect them.
     static func makeCleanableItems(from runtimes: [RuntimeInfo]) -> [CleanableItem] {
         runtimes.compactMap { runtime in
             guard runtime.sizeBytes > 0 else { return nil }
