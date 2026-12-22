@@ -14,7 +14,7 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 
 ## 2. Look (parallel with 1)
 
-- [ ] H Design system, window shell, Ringkas, Baterai/Sekarang, snapshots
+- [x] H Design system, window shell, Ringkas, Baterai/Sekarang, snapshots (a float drag with a real mouse is still to be tried)
 - [ ] I Island and mascot windows
 - [x] J Mascot sprite sheets (14 mascots x 16 states; checker passes; motion still to be watched live)
 

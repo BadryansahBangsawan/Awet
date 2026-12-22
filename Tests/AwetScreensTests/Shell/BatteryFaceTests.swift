@@ -39,7 +39,7 @@ struct BatteryFaceTests {
         let battery = DemoBattery()
         let before = battery.settings
         await LimitEditor(battery: battery).set(limit: 65)
-        let rule = try #require(LimitEditor.active(battery.rules, at: Demo.now))
+        let rule = try #require(battery.rules.active(at: Demo.now))
         #expect(rule.limit == 65 && rule.resume == 63 && battery.settings == before)
     }
 
@@ -76,5 +76,17 @@ struct BatteryFaceTests {
         while motion.step(1.0 / 60), frames < 1200 { frames += 1 }
         #expect(frames > 300 && frames < 480)
         #expect(motion.pipes[0].head == 0 && motion.pipes[0].valve.value == 0 && motion.pipes[1].head == 1 && motion.pipes[1].shift == 0)
+    }
+
+    /// Two rules overlap: the shorter one is in force, so it is the one a drag changes, wherever it is in the list.
+    @Test func aDragChangesTheRuleThatIsInForce() async {
+        let battery = DemoBattery()
+        let short = ChargeRule(place: .work, days: Set(1...7), startMinute: 0, endMinute: 1439, limit: 70, resume: 60)
+        let long = ChargeRule(place: .home, days: Set(1...7), startMinute: 0, endMinute: 0, limit: 90, resume: 80)
+        battery.rules = [short, long]
+        await LimitEditor(battery: battery).set(limit: 65)
+        #expect(battery.rules.first?.limit == 65)
+        #expect(battery.rules.last?.limit == 90)
+        #expect(battery.status?.effectiveLimit == 65)
     }
 }

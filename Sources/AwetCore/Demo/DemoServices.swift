@@ -65,8 +65,17 @@ public final class DemoBattery: BatteryService {
     }
     public func save(rule: ChargeRule) async {
         if let i = rules.firstIndex(where: { $0.id == rule.id }) { rules[i] = rule } else { rules.append(rule) }
+        followRules()
     }
-    public func delete(ruleID: UUID) async { rules.removeAll { $0.id == ruleID } }
+    public func delete(ruleID: UUID) async {
+        rules.removeAll { $0.id == ruleID }
+        followRules()
+    }
+    private func followRules() {
+        let rule = status.flatMap { rules.active(at: $0.reading.date) }
+        status?.effectiveLimit = rule?.limit ?? settings.limit
+        status?.effectiveResume = rule?.resume ?? settings.resume
+    }
     public func setLowPowerMode(below level: Int?) async { lowPowerModeBelow = level }
     public func samples(since: Date) async -> [BatterySample] {
         let points: [(Double, Double)] = [(0, 60), (2.6, 60), (4, 100), (6.6, 60), (7, 60), (8, 80), (9, 70), (10, 80), (11, 80), (13, 60), (13.6, 64)]
@@ -90,7 +99,7 @@ public final class DemoBattery: BatteryService {
 
 @MainActor @Observable
 public final class DemoCleanup: CleanupService {
-    public var disk = DiskSpace(totalBytes: 227 * Demo.gb, freeBytes: Demo.bytes(17.8))
+    public var disk = DiskSpace(totalBytes: 245 * Demo.gb, freeBytes: Demo.bytes(17.8))
     public var groups: [JunkGroup]
     public var isScanning = false
     public var isCleaning = false

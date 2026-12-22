@@ -56,7 +56,7 @@ enum AttentionItem: Equatable, Identifiable {
             return nil
         }
         if let next = coming.min(by: { $0.1 < $1.1 })?.0 { return .rule(next, isActive: false) }
-        return rules.last { $0.applies(at: date) }.map { .rule($0, isActive: true) }
+        return rules.active(at: date).map { .rule($0, isActive: true) }
     }
 }
 

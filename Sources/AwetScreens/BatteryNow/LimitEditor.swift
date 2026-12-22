@@ -21,7 +21,7 @@ public struct LimitEditor {
         // Moving the limit by hand ends "100% once".
         if battery.status?.mode == .chargeToFull, limit != nil { await battery.setMode(.normal) }
         // A rule in force wins over the general setting, so the change belongs to the rule.
-        if let date = battery.status?.reading.date, var rule = Self.active(battery.rules, at: date) {
+        if let date = battery.status?.reading.date, var rule = battery.rules.active(at: date) {
             rule.limit = limit ?? rule.limit
             rule.resume = min(resume ?? rule.resume, rule.limit - 2)
             await battery.save(rule: rule)
@@ -32,8 +32,6 @@ public struct LimitEditor {
             await battery.apply(settings)
         }
     }
-
-    public static func active(_ rules: [ChargeRule], at date: Date) -> ChargeRule? { rules.last { $0.applies(at: date) } }
 }
 
 extension ChargeRule {
@@ -42,13 +40,5 @@ extension ChargeRule {
 
     static func minute(_ date: Date) -> Int {
         Calendar.current.component(.hour, from: date) * 60 + Calendar.current.component(.minute, from: date)
-    }
-
-    func applies(at date: Date) -> Bool {
-        guard enabled else { return false }
-        let day = Self.weekday(date), now = Self.minute(date)
-        if startMinute <= endMinute { return days.contains(day) && now >= startMinute && now < endMinute }
-        let yesterday = day == 1 ? 7 : day - 1
-        return (days.contains(day) && now >= startMinute) || (days.contains(yesterday) && now < endMinute)
     }
 }
