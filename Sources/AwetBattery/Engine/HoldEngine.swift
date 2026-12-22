@@ -6,15 +6,30 @@ import Foundation
 package struct HoldEngine: Sendable {
     /// Above the limit by more than this, the battery is drained back. Less is left alone to save wear.
     private static let deadBand = 1.0
-    static let widestMargin = 1.5
-    /// Repeats of the stop command, about 40 s, before the adapter is cut.
-    private static let attemptsBeforeCut = 5
+    /// The early stop, in percent: at least room for one late look, at most what is worth giving up.
+    private static let smallestMargin = 0.3
+    static let widestMargin = 2.0
+    /// Assumed until this Mac has shown how long a stop takes. Too long only means a first stop that is early.
+    private static let unknownStopSeconds = 45.0
+    private static let longestStopSeconds = 90.0
+    /// The engine looks every two seconds near the limit.
+    private static let lookSeconds = 3.0
+    /// Repeats of the stop command, about 80 s, before it counts as failed. A healthy stop can take 56 s.
+    private static let attemptsBeforeFailure = 6
+    /// About 20 s, for a battery that is already past the limit by `urgentExcess`.
+    private static let attemptsBeforeUrgentCut = 4
+    private static let urgentExcess = 0.5
     private static let brokenStopRange = 5
+    /// Seconds of failed reads before control goes back to macOS. A dark wake is over before the longer one.
     private static let unreadableAfter: TimeInterval = 10
+    private static let unreadableAfterAsleep: TimeInterval = 60
+    private static let trickleSeconds: TimeInterval = 60
+    private static let longestResend: TimeInterval = 300
     /// The plug can look absent for a moment after the adapter is connected again.
     private static let reconnectGrace: TimeInterval = 10
     private static let cutPause: TimeInterval = 600
-    private static let floorRelease = 5.0
+    static let floorRelease = 5.0
+    private static let stillFull = 98.0
 
     private enum Goal: Equatable { case charge(to: Int), hold, heat, pace, adapterOnly, batteryOnly, drain, unplugged }
     private struct Target: Equatable { var charging: Bool; var adapter: Bool }
@@ -39,20 +54,52 @@ package struct HoldEngine: Sendable {
     private var led: ChargeCommand?
     private var reconnectedAt = -Double.infinity
     private var noCutBefore = -Double.infinity
-    private var unreadableSince: TimeInterval?
+    /// Seconds of failed reads in a row, counted only while the engine runs.
+    private var unreadableFor: TimeInterval?
     private var lastUptime: TimeInterval?
     private var foreignChanges: [TimeInterval] = []
-    /// Stop this far below the limit, so the charge that still flows in lands on the limit. Learned from each stop.
-    private var margin = 0.5
-    private var levelAtStop: Double?
+    /// The keys were seen as wanted, so a difference now is somebody else's doing and not a refused write.
+    private var targetWasSeen = false
+    /// The next time a key with an unknown value is written again.
+    private var unknownRetry: (at: TimeInterval, gap: TimeInterval)?
+    /// Seconds from a stop until no current flows, learned from each stop. nil until the first one.
+    private var stopSeconds: Double?
+    private var stopSentAt: TimeInterval?
+    /// Percent per second at the last charging current.
+    private var chargeRate = 0.0
+    /// The percentage of macOS is above the limit, but the battery went down to the resume level: only the raw level counts.
+    private var ignoresShown = false
+    /// Since when nothing holds the charge back.
+    private var allowedSince: TimeInterval?
+    /// The keys may still hold a stop or a cut that must be taken back.
+    private var owesNormal: Bool
     private var lastGoal: Goal?
     private var limitPending = false
     /// Since when this charge has kept the Mac awake, and for how long it may.
     private var vigil: (since: TimeInterval, seconds: TimeInterval)?
 
     package var isAsleep: Bool { sleepingSince != nil }
+    /// A nearly empty battery charges during sleep, and only a wake can end that at the limit.
+    package var chargesFromFloorAsleep: Bool { isAsleep && belowFloor && target?.charging == true }
 
-    package init() {}
+    /// `restored` is false when the keys could not be put back to normal before this engine started.
+    package init(memory: EngineMemory = EngineMemory(), restored: Bool = true) {
+        stopSeconds = memory.stopSeconds.map { min(max($0, 0), Self.longestStopSeconds) }
+        restingAtFull = memory.restingAtFull
+        filling = memory.filling
+        lastLimit = memory.limit
+        owesNormal = !restored
+    }
+
+    package var memory: EngineMemory {
+        EngineMemory(stopSeconds: stopSeconds, restingAtFull: restingAtFull, filling: filling, limit: lastLimit)
+    }
+
+    /// What the keys should say now. nil where the engine has no wish.
+    package var wanted: ControlState {
+        if let target { return ControlState(chargingAllowed: target.charging, adapterConnected: target.adapter) }
+        return owesNormal ? ControlState(chargingAllowed: true, adapterConnected: true) : ControlState()
+    }
 
     package mutating func step(_ input: EngineInput) -> EngineOutput {
         let rule = RuleSchedule.active(input.rules, at: input.now, calendar: input.calendar)
@@ -64,21 +111,21 @@ package struct HoldEngine: Sendable {
         let dt = lastUptime.map { max(0, input.uptime - $0) } ?? 0
         lastUptime = input.uptime
 
+        note(input.event, at: input.uptime, isFullyAwake: input.sample?.isFullyAwake)
         if !input.conflicts.isEmpty {
-            out.commands = release()
+            vigil = nil
+            out.commands = letGo(input.observed, canCutAdapter: input.canCutAdapter)
             out.phase = .conflict(input.conflicts)
+            if owesNormal { out.nextCheck = 2 }
             return out
         }
         guard let sample = input.sample else {
-            let since = unreadableSince ?? input.uptime
-            unreadableSince = since
-            if input.uptime - since >= Self.unreadableAfter { out.commands = release() }
-            vigil = nil
+            out.commands = withoutReading(input, dt: dt)
             out.nextCheck = 2
             return out
         }
-        unreadableSince = nil
-        note(input.event, at: input.uptime, isFullyAwake: sample.isFullyAwake)
+        unreadableFor = nil
+        noteCharge(input, sample.reading)
 
         let goal = decide(input, sample.reading, settings, dt: dt, &out)
         out.averageWatts = budget?.averageWatts
@@ -91,11 +138,13 @@ package struct HoldEngine: Sendable {
 
     // MARK: What should happen
 
-    private mutating func note(_ event: EngineEvent, at uptime: TimeInterval, isFullyAwake: Bool) {
+    /// `isFullyAwake` is nil when it could not be read. Then a sleep goes on.
+    private mutating func note(_ event: EngineEvent, at uptime: TimeInterval, isFullyAwake: Bool?) {
         switch event {
         case .willSleep: sleepingSince = uptime
         case .didWake:
-            sleepingSince = isFullyAwake ? nil : uptime
+            if let isFullyAwake { sleepingSince = isFullyAwake ? nil : uptime }
+            unreadableFor = nil
             proof = nil
             stopIsBroken = false
         case .retry:
@@ -105,10 +154,35 @@ package struct HoldEngine: Sendable {
             noCutBefore = -.infinity
         case .tick:
             // A dark wake ends without a warning, so it counts as sleep: nothing may start that needs watching.
-            if !isFullyAwake { sleepingSince = sleepingSince ?? uptime }
+            if isFullyAwake == false { sleepingSince = sleepingSince ?? uptime }
             // Fully awake a minute after "will sleep": the sleep never came, or its wake message was lost.
-            if isFullyAwake, let since = sleepingSince, uptime - since > 60 { sleepingSince = nil }
+            if isFullyAwake == true, let since = sleepingSince, uptime - since > 60 { sleepingSince = nil }
         }
+    }
+
+    private mutating func noteCharge(_ input: EngineInput, _ reading: BatteryReading) {
+        if reading.currentMA > CutoffProof.noiseMA {
+            chargeRate = Double(reading.currentMA) / Double(max(1, reading.rawMaxMAh)) / 36
+        }
+        let flowsFreely = input.observed.chargingAllowed == true && input.observed.adapterConnected != false
+            && reading.adapterConnected
+        allowedSince = flowsFreely ? allowedSince ?? input.uptime : nil
+    }
+
+    /// Nothing can be decided without a reading. A short gap changes nothing; a long one gives control back. Only sleep
+    /// does not wait: the charge stops unless it was free to run to full or the battery was nearly empty.
+    private mutating func withoutReading(_ input: EngineInput, dt: TimeInterval) -> [ChargeCommand] {
+        let seconds = unreadableFor.map { $0 + min(dt, 5) } ?? 0
+        unreadableFor = seconds
+        guard seconds < (isAsleep ? Self.unreadableAfterAsleep : Self.unreadableAfter) else {
+            return letGo(input.observed, canCutAdapter: input.canCutAdapter)
+        }
+        guard isAsleep else { return [] }
+        let next = lastGoal.map { controls(for: $0, input) } ?? Target(charging: belowFloor, adapter: true)
+        let list = commands(input, to: next, resend: false, led: .ledSystem)
+        if target != next { proof = nil }
+        target = next
+        return list
     }
 
     private mutating func decide(
@@ -118,16 +192,18 @@ package struct HoldEngine: Sendable {
         let level = reading.level
         let limit = settings.limit
         let pluggedIn = reading.adapterConnected || input.uptime - reconnectedAt < Self.reconnectGrace
+        let isFirstLook = wasPluggedIn == nil
         if let before = wasPluggedIn, before != pluggedIn { out.events.append(pluggedIn ? .plugged : .unplugged) }
         if pluggedIn, wasPluggedIn == false { stopIsBroken = false }
         wasPluggedIn = pluggedIn
 
         if level < Double(settings.safeFloor) { belowFloor = true }
         if level >= Double(settings.safeFloor) + Self.floorRelease { belowFloor = false }
-        updateFilling(level: level, settings: settings, reading: reading)
+        updateFilling(settings: settings, reading: reading, input.uptime)
         updateHeat(reading.temperatureC, settings)
         updateBudget(reading, settings, input, dt: dt, pluggedIn: pluggedIn)
-        if level <= Double(limit) { restingAtFull = false }
+        // Clearly below full at the first look: it was unplugged while no helper was running.
+        if level <= Double(limit) || (isFirstLook && level < Self.stillFull) { restingAtFull = false }
 
         if belowFloor {
             if out.mode == .batteryOnly { out.mode = .normal }
@@ -146,7 +222,7 @@ package struct HoldEngine: Sendable {
         }
         if out.mode == .adapterOnly { return .adapterOnly }
         if out.mode == .chargeToFull {
-            guard Self.isFull(reading) else { return hot ? .heat : budget?.isResting == true ? .pace : .charge(to: 100) }
+            guard isFull(reading, input.uptime) else { return hot ? .heat : budget?.isResting == true ? .pace : .charge(to: 100) }
             out.mode = .normal
             out.events.append(.chargedToFull)
             restingAtFull = true
@@ -194,10 +270,21 @@ package struct HoldEngine: Sendable {
             && !input.macOSWantsFull
     }
 
-    private mutating func updateFilling(level: Double, settings: ChargeSettings, reading: BatteryReading) {
-        let limit = settings.limit
-        let atLimit = limit == 100 ? Self.isFull(reading) : level >= Double(limit) - margin
-        if atLimit {
+    /// Stop this far below the limit, so the charge that still flows in lands on it.
+    private func margin(limit: Int, resume: Int) -> Double {
+        let late = chargeRate * ((stopSeconds ?? Self.unknownStopSeconds) + Self.lookSeconds)
+        return min(max(late, Self.smallestMargin), Self.widestMargin, Double(limit - resume) - 0.2)
+    }
+
+    private mutating func updateFilling(settings: ChargeSettings, reading: BatteryReading, _ uptime: TimeInterval) {
+        let limit = settings.limit, level = reading.level
+        // macOS may show an old, higher number. Then stop as well, so it does not climb past the limit on screen, but
+        // never let it keep the battery from refilling.
+        if limit != lastLimit || reading.percent <= limit { ignoresShown = false }
+        if level <= Double(settings.resume) { ignoresShown = true }
+        let showsMore = limit < 100 && reading.percent > limit && !ignoresShown
+        let atLimit = limit == 100 ? isFull(reading, uptime) : level >= Double(limit) - margin(limit: limit, resume: settings.resume)
+        if atLimit || showsMore {
             filling = false
         } else if filling == nil || level <= Double(settings.resume) || limit > (lastLimit ?? limit) {
             filling = true
@@ -231,9 +318,12 @@ package struct HoldEngine: Sendable {
         budget = next
     }
 
-    /// macOS shows 100 from about 99.0 on, so a taper to nothing is needed as well.
-    private static func isFull(_ reading: BatteryReading) -> Bool {
-        reading.level >= 99.9 || (reading.percent >= 100 && reading.currentMA <= CutoffProof.noiseMA)
+    /// macOS shows 100 from about 99.0 on, and longer after a sleep, so a taper to nothing is needed as well. Far from
+    /// full, no current counts only after the charge was free to flow for a while.
+    private func isFull(_ reading: BatteryReading, _ uptime: TimeInterval) -> Bool {
+        if reading.level >= 99.9 { return true }
+        guard reading.percent >= 100, reading.currentMA <= CutoffProof.noiseMA else { return false }
+        return reading.level >= 99 || allowedSince.map { uptime - $0 >= Self.trickleSeconds } ?? false
     }
 
     // MARK: Making it so, and checking that it is
@@ -242,32 +332,48 @@ package struct HoldEngine: Sendable {
         var goal = wanted
         var next = controls(for: goal, input)
         watchForeignChanges(input)
-        var resend = track(next, sample, input.uptime)
+        let isFirstStop = stopSeconds == nil
+        var resend = track(next, input, sample)
 
-        if case .hold = goal, let proof, proof.isFlowing, proof.attempts >= (stopIsBroken ? 1 : Self.attemptsBeforeCut),
-           sample.reading.level >= Double(out.limit) - margin, mayCut(input) {
+        let level = sample.reading.level, early = margin(limit: out.limit, resume: out.resume)
+        if case .hold = goal, let proof, proof.isFlowing, proof.attempts >= attemptsBeforeCut(level: level, limit: out.limit),
+           level >= Double(out.limit) - early, mayCut(input) {
             stopIsBroken = true
             // The adapter is the only control left, so go down a few percent instead of switching it every minute.
             drainEnd = Double(max(out.resume, out.limit - Self.brokenStopRange))
             goal = .drain
             next = controls(for: goal, input)
-            resend = track(next, sample, input.uptime)
+            resend = track(next, input, sample)
+        }
+        // The first stop is early because its delay was a guess. Now it is known, so fill the rest.
+        if goal == .hold, isFirstStop, stopSeconds != nil, !restingAtFull, level < Double(out.limit) - early - 0.5 {
+            filling = true
         }
         out.phase = phase(for: goal, input, out)
-        let failed = out.phase == .stillCharging && (proof?.attempts ?? 0) >= Self.attemptsBeforeCut
+        let failed = out.phase == .stillCharging && (proof?.attempts ?? 0) >= Self.attemptsBeforeFailure
         if failed, !reportedFailure { out.events.append(.cutoffFailed) }
         if failed { reportedFailure = true }
         report(goal, sample.reading, &out)
-        out.commands = commands(from: input.observed, to: next, resend: resend, led: isGreen(goal) ? .ledGreen : .ledSystem)
+        out.commands = commands(input, to: next, resend: resend, led: isGreen(goal) ? .ledGreen : .ledSystem)
         if target?.adapter == false, next.adapter { reconnectedAt = input.uptime }
         target = next
+    }
+
+    private func attemptsBeforeCut(level: Double, limit: Int) -> Int {
+        if stopIsBroken { return 1 }
+        return level > Double(limit) + Self.urgentExcess ? Self.attemptsBeforeUrgentCut : Self.attemptsBeforeFailure
     }
 
     private func controls(for goal: Goal, _ input: EngineInput) -> Target {
         if sleepingSince != nil {
             // Nobody watches while the Mac sleeps: only a charge that may run to full goes on, and the adapter stays in.
-            guard case .charge(let to) = goal else { return Target(charging: goal == .unplugged, adapter: true) }
-            return Target(charging: belowFloor || to == 100 || (input.mayChargeAsleep && budget == nil), adapter: true)
+            switch goal {
+            case .charge(let to):
+                return Target(charging: belowFloor || (budget == nil && (to == 100 || input.mayChargeAsleep)), adapter: true)
+            // A plug that does not wake the Mac must not start a charge from just below the limit.
+            case .unplugged: break
+            default: return Target(charging: false, adapter: true)
+            }
         }
         switch goal {
         case .charge: return Target(charging: true, adapter: true)
@@ -280,16 +386,21 @@ package struct HoldEngine: Sendable {
     }
 
     /// Starts, continues or ends the proof that a stop works. True when the command must be repeated.
-    private mutating func track(_ next: Target, _ sample: HardwareSample, _ uptime: TimeInterval) -> Bool {
+    private mutating func track(_ next: Target, _ input: EngineInput, _ sample: HardwareSample) -> Bool {
+        let uptime = input.uptime
         guard !next.charging else {
             proof = nil
             wasHeld = false
             reportedFailure = false
-            levelAtStop = nil
+            stopSentAt = nil
             return false
         }
+        if target?.charging == true, sample.reading.currentMA > CutoffProof.noiseMA { stopSentAt = uptime }
+        // The delay counts from the write that took, not from a refused one.
+        if stopSentAt != nil, input.observed.chargingAllowed != false { stopSentAt = uptime }
+        // Sleep stretches the time, and without the plug the current ends by itself.
+        if isAsleep || !sample.reading.adapterConnected { stopSentAt = nil }
         if target != next || proof == nil {
-            if target?.charging == true, sample.reading.currentMA > CutoffProof.noiseMA { levelAtStop = sample.reading.level }
             proof = CutoffProof(at: uptime)
             return target == next
         }
@@ -299,12 +410,16 @@ package struct HoldEngine: Sendable {
             wasHeld = true
             reportedFailure = false
             if next.adapter { stopIsBroken = false }
-            if let start = levelAtStop {
-                margin = min(max(sample.reading.level - start + 0.3, 0.3), Self.widestMargin)
-                levelAtStop = nil
-            }
+            if let sent = stopSentAt, next.adapter, let quiet = proof?.quietSince { learn(max(0, quiet - sent)) }
+            stopSentAt = nil
         }
         return resend
+    }
+
+    /// A slower stop counts at once, a faster one only halfway: one quick stop says little about the next.
+    private mutating func learn(_ seconds: Double) {
+        let known = stopSeconds ?? seconds
+        stopSeconds = min(max(seconds, (known + seconds) / 2).rounded(.up), Self.longestStopSeconds)
     }
 
     private func phase(for goal: Goal, _ input: EngineInput, _ out: EngineOutput) -> ChargePhase {
@@ -313,7 +428,7 @@ package struct HoldEngine: Sendable {
             || (proof?.isHeld != true && (reading?.currentMA ?? 0) > CutoffProof.noiseMA)
         if goal != .unplugged, proof != nil, flowing {
             if input.macOSWantsFull, (proof?.attempts ?? 0) > 0 { return .calibrating }
-            let settling = !wasHeld && (proof?.attempts ?? 0) < Self.attemptsBeforeCut && !stopIsBroken
+            let settling = !wasHeld && (proof?.attempts ?? 0) < Self.attemptsBeforeFailure && !stopIsBroken
             return settling ? .charging(to: out.limit) : .stillCharging
         }
         if foreignChanges.count >= 3 { return .conflict(["Aplikasi lain"]) }
@@ -336,10 +451,12 @@ package struct HoldEngine: Sendable {
         reportedCalibration = out.phase == .calibrating
         if goal != lastGoal {
             if goal == .heat { out.events.append(.heatPaused) }
-            if case .charge = goal, lastGoal == .hold || lastGoal == .drain { out.events.append(.resumed) }
+            if case .charge = goal, lastGoal == .hold || lastGoal == .drain, !limitPending { out.events.append(.resumed) }
         }
         lastGoal = goal
-        let held = goal == .hold && proof?.isHeld == true && !restingAtFull
+        // A hold far below the limit is not the limit: the charge waits for the percentage of macOS.
+        let isAtLimit = reading.level >= Double(out.limit) - Self.widestMargin - 0.5
+        let held = goal == .hold && isAtLimit && filling != true && proof?.isHeld == true && !restingAtFull
         if held, limitPending { out.events.append(.limitReached) }
         limitPending = held ? false : filling == true ? true : limitPending
     }
@@ -349,21 +466,27 @@ package struct HoldEngine: Sendable {
 
     private mutating func watchForeignChanges(_ input: EngineInput) {
         foreignChanges.removeAll { input.uptime - $0 > 600 }
-        guard let target, input.event != .didWake, sleepingSince == nil else { return }
+        guard let target else { return }
         let changed = (input.observed.chargingAllowed.map { $0 != target.charging } ?? false)
             || (input.observed.adapterConnected.map { $0 != target.adapter } ?? false)
-        if changed { foreignChanges.append(input.uptime) }
+        if changed, targetWasSeen, input.event != .didWake, sleepingSince == nil { foreignChanges.append(input.uptime) }
+        targetWasSeen = !changed && input.observed.chargingAllowed != nil
     }
 
     private mutating func commands(
-        from observed: ControlState, to next: Target, resend: Bool, led wantedLED: ChargeCommand
+        _ input: EngineInput, to next: Target, resend: Bool, led wantedLED: ChargeCommand
     ) -> [ChargeCommand] {
+        let observed = input.observed
         var list: [ChargeCommand] = []
+        if next != target { targetWasSeen = false }
+        let adapterUnknown = observed.adapterConnected == nil && input.canCutAdapter
+        let unknown = isDue(unknown: adapterUnknown || observed.chargingAllowed == nil, input.uptime)
         // The adapter goes back in before charging changes, so a refused write never leaves the Mac without power.
-        if next.adapter != (observed.adapterConnected ?? target?.adapter) || (resend && !next.adapter) {
+        if next.adapter != (observed.adapterConnected ?? target?.adapter) || (resend && !next.adapter) || (unknown && adapterUnknown) {
             list.append(next.adapter ? .connectAdapter : .cutAdapter)
         }
-        if next.charging != (observed.chargingAllowed ?? target?.charging) || (resend && !next.charging) {
+        if next.charging != (observed.chargingAllowed ?? target?.charging) || (resend && !next.charging)
+            || (unknown && observed.chargingAllowed == nil) {
             list.append(next.charging ? .allowCharging : .stopCharging)
         }
         if led != wantedLED {
@@ -373,17 +496,33 @@ package struct HoldEngine: Sendable {
         return list
     }
 
-    /// Gives control back to macOS once, then stays out of the way.
-    private mutating func release() -> [ChargeCommand] {
-        guard target != nil || led != nil else { return [] }
+    /// True when a key that holds a value nobody knows should be written again: at once, then with growing gaps.
+    private mutating func isDue(unknown: Bool, _ uptime: TimeInterval) -> Bool {
+        guard unknown else {
+            unknownRetry = nil
+            return false
+        }
+        if let unknownRetry, uptime < unknownRetry.at { return false }
+        let gap = min((unknownRetry?.gap ?? 1) * 2, Self.longestResend)
+        unknownRetry = (uptime + gap, gap)
+        return true
+    }
+
+    /// Gives control back to macOS, again and again until the keys show it, then stays out of the way.
+    package mutating func letGo(_ observed: ControlState, canCutAdapter: Bool) -> [ChargeCommand] {
+        let hadLED = led != nil
+        if target != nil { owesNormal = true }
         target = nil
         led = nil
         proof = nil
         drainEnd = nil
         filling = nil
-        vigil = nil
+        allowedSince = nil
+        stopSentAt = nil
         foreignChanges = []
-        return [.connectAdapter, .allowCharging, .ledSystem]
+        if observed.chargingAllowed == true, !canCutAdapter || observed.adapterConnected == true { owesNormal = false }
+        guard owesNormal else { return hadLED ? [.ledSystem] : [] }
+        return (canCutAdapter ? [.connectAdapter] : []) + [.allowCharging, .ledSystem]
     }
 
     private func pause(_ goal: Goal, _ reading: BatteryReading, limit: Int) -> TimeInterval {

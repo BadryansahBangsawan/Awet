@@ -127,10 +127,17 @@ public struct BatteryStatus: Codable, Sendable, Equatable {
     public var averageBatteryWatts: Double?
     /// When charging reaches the limit, at the present rate.
     public var limitReachedAt: Date?
+    /// True while the percentage macOS shows is above the limit although the real level is below it: macOS is late with
+    /// its number, for example after a sleep. The limit works; charging waits so the number does not climb further.
+    public var shownPercentIsBehind: Bool?
+    /// When the Mac last woke above the limit after a charge in sleep that nobody asked for. It stays after the battery
+    /// is back at the limit, so tell the user once for each date.
+    public var passedLimitAsleepAt: Date?
 
     public init(
         reading: BatteryReading, phase: ChargePhase, mode: PowerMode = .normal, effectiveLimit: Int = 80,
-        effectiveResume: Int = 70, averageBatteryWatts: Double? = nil, limitReachedAt: Date? = nil
+        effectiveResume: Int = 70, averageBatteryWatts: Double? = nil, limitReachedAt: Date? = nil,
+        shownPercentIsBehind: Bool? = nil, passedLimitAsleepAt: Date? = nil
     ) {
         self.reading = reading
         self.phase = phase
@@ -139,6 +146,8 @@ public struct BatteryStatus: Codable, Sendable, Equatable {
         self.effectiveResume = effectiveResume
         self.averageBatteryWatts = averageBatteryWatts
         self.limitReachedAt = limitReachedAt
+        self.shownPercentIsBehind = shownPercentIsBehind
+        self.passedLimitAsleepAt = passedLimitAsleepAt
     }
 }
 
@@ -215,6 +224,8 @@ public protocol BatteryService: AnyObject, Observable {
     var lastError: String? { get }
     /// The app carries a newer helper than the installed one; `installHelper()` replaces it.
     var helperUpdateAvailable: Bool { get }
+    /// The helper's files are on this Mac, also when it does not answer. The phase tells only whether it answers.
+    var isHelperInstalled: Bool { get }
 
     func apply(_ settings: ChargeSettings) async
     func setMode(_ mode: PowerMode) async
@@ -229,4 +240,14 @@ public protocol BatteryService: AnyObject, Observable {
     func retryCutoff() async
     /// Text the user can send when the cutoff fails. Holds no personal data.
     func diagnosticReport() async -> String
+}
+
+extension BatteryService {
+    /// For services without real files.
+    public var isHelperInstalled: Bool {
+        switch status?.phase {
+        case nil, .helperMissing, .unsupported: false
+        default: true
+        }
+    }
 }

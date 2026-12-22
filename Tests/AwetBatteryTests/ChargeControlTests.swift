@@ -32,6 +32,20 @@ import Testing
         #expect(ChargeSupport.probe(nil) == .unsupported(.noSMC))
     }
 
+    @Test(arguments: ["CHTE", "CHIE"])
+    func aKeyThatDoesNotAnswerIsNotTakenForAbsent(key: String) {
+        let mac = SimulatedMac(level: 50)
+        mac.silent = [key]
+        #expect(ChargeSupport.probe(mac) == .unsupported(.noSMC))
+    }
+
+    @Test func thisMacTellsAnAbsentKeyFromAPresentOne() {
+        guard let smc = AppleSMC() else { return }
+        #expect(smc.lacks("ZZZZ") && smc.info("ZZZZ") == nil)
+        #expect(!smc.lacks("B0RM"))
+        #expect(ChargeSupport.probe(smc) != .unsupported(.noSMC))
+    }
+
     @Test func onlySevenKeysCanEverBeWritten() {
         #expect(Set(ChargeWrite.allCases.map(\.key)) == ["CHTE", "CH0B", "CH0C", "CHIE", "CH0I", "CH0J", "ACLC"])
         #expect(ChargeWrite.stopCHTE.bytes == [1, 0, 0, 0])
