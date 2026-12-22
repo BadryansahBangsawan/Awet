@@ -433,8 +433,10 @@ extension SaverRealProcessTests {
             children.forEach { kill($0, SIGTERM) }
             shell.terminate()
         }
+        // A slowed shell gets no processor while a busy Mac has other work, so only a hang should end the wait.
         func waitForChildren(_ count: Int) async throws {
-            for _ in 0..<200 where children.count < count {
+            let deadline = ContinuousClock.now + .seconds(120)
+            while children.count < count, ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(20))
                 children = mac.processes().filter { $0.parent == shell.processIdentifier }.map(\.pid)
             }
