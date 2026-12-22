@@ -82,7 +82,7 @@ import AwetCore
         let fixture = try Fixture()
         fixture.configureCodesign(extensionsOutput: "*\t*\tTEAMX\tcom.example.gone.tunnel (1.0/1.0)\tTunnel\t[activated enabled]")
         try fixture.makeApp(at: "Applications/Other.app", bundleID: "org.other.tool", name: "Other")
-        try fixture.createDirectory("home/Library/Caches/com.example.old")
+        try fixture.createContainer("home/Library/Containers/com.example.old", identifier: "com.example.old", creator: "com.example.old")
         let service = LiveAppsService(environment: fixture.env)
         await service.scanOrphans()
         let groups = try #require(service.orphans.value)
@@ -119,5 +119,60 @@ import AwetCore
         guard case .failed = service.orphans else { Issue.record("orphans: \(service.orphans)"); return }
         #expect(OrphanScanner(env: fixture.env).scan(installedSummaries: []).isEmpty)
         #expect(FileManager.default.fileExists(atPath: cache.path))
+    }
+
+    /// The groups of Apple's Shortcuts app carry the name of the maker Apple bought it from.
+    @Test func appleShortcutsGroupsAreApples() async throws {
+        let fixture = try Fixture()
+        fixture.configureCodesign()
+        try fixture.makeApp(at: "Applications/Other.app", bundleID: "org.other.tool", name: "Other")
+        let shortcuts = [("group.is.workflow.my.app", "com.apple.siriactionsd"), ("group.is.workflow.shortcuts", nil), ("group.org.maker.tool", "com.apple.thing")]
+        for (id, creator) in shortcuts {
+            try fixture.createContainer("home/Library/Group Containers/\(id)", identifier: id, creator: creator)
+        }
+        let service = LiveAppsService(environment: fixture.env)
+        await service.scanOrphans()
+        #expect(offered(service).isEmpty, "offered: \(offered(service).keys.sorted())")
+        let group = fixture.url("home/Library/Group Containers/group.is.workflow.my.app")
+        #expect(PathGuard.refusal(for: group.path, env: fixture.env) != nil)
+    }
+
+    /// Command line tools and parts of an app under another name have no app with their id, and still are in use.
+    @Test func noAppWithThisIDAloneIsNoProof() async throws {
+        let fixture = try Fixture()
+        fixture.configureCodesign()
+        try fixture.makeApp(at: "Applications/Discord.app", bundleID: "com.hnc.Discord", name: "Discord")
+        let caches = "home/Library/Caches"
+        try fixture.createDirectory("\(caches)/com.vercel.cli")
+        try fixture.createDirectory("home/Library/Application Support/com.maker.tool")
+        try fixture.createDirectory("\(caches)/com.discord.libdiscord.storage.discord")
+        let service = LiveAppsService(environment: fixture.env)
+        await service.scanOrphans()
+        let found = offered(service)
+        #expect(Set(found.keys) == ["com.vercel.cli", "com.maker.tool"])
+        for (name, group) in found {
+            #expect(!group.suggested && group.leftovers.allSatisfy { $0.ownership == .unclear }, "\(name)")
+        }
+    }
+
+    @Test func aContainerOrAReceiptOfAGoneAppIsProof() async throws {
+        let fixture = try Fixture()
+        fixture.configureCodesign(pkgutilFiles: [
+            "com.package.gone": ["Applications", "Applications/Gone.app", "Applications/Gone.app/Contents"],
+            "com.package.moved": ["Applications/Renamed.app/Contents"],
+            "com.package.cli": ["usr/local/bin/cli"],
+        ])
+        try fixture.makeApp(at: "Applications/Renamed.app", bundleID: "org.other.tool", name: "Other")
+        for name in ["gone", "moved", "cli"] {
+            try fixture.writeFile("private/var/db/receipts/com.package.\(name).plist")
+            try fixture.createDirectory("home/Library/Caches/com.package.\(name)")
+        }
+        try fixture.createContainer(
+            "home/Library/Group Containers/group.com.example.gone", identifier: "group.com.example.gone", creator: "com.example.gone")
+        try fixture.createDirectory("home/Library/Caches/com.example.gone")
+        let service = LiveAppsService(environment: fixture.env)
+        await service.scanOrphans()
+        let suggested = offered(service).filter(\.value.suggested).keys
+        #expect(Set(suggested) == ["com.package.gone", "group.com.example.gone", "com.example.gone"])
     }
 }

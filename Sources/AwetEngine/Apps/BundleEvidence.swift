@@ -362,6 +362,25 @@ struct BundleEvidenceCollector {
         return map
     }
 
+    /// True when the installer record `id` lists an app that is in none of the Applications folders any more. A record without
+    /// an app belongs to a command line tool, which may well be here.
+    func recordsAGoneApp(_ id: String) -> Bool {
+        guard let packageID = receiptFilesByID().keys.first(where: { $0.lowercased() == id.lowercased() }) else { return false }
+        let listed = env.runner.run(executable: env.runtimeTools.pkgutil, arguments: ["--files", packageID], timeout: 20)
+        guard listed.succeeded else { return false }
+        let apps = Set(listed.stdout.split(whereSeparator: \.isNewline).compactMap { line -> String? in
+            let parts = line.split(separator: "/")
+            guard let end = parts.firstIndex(where: { $0.lowercased().hasSuffix(".app") }) else { return nil }
+            return parts[(parts.first == "Applications" ? 1 : 0)...end].joined(separator: "/")
+        })
+        return !apps.isEmpty && !apps.contains { app in
+            let name = (app as NSString).lastPathComponent
+            return FileIdentity(path: "/" + app) != nil || env.applications.contains { folder in
+                [app, name].contains { FileIdentity(path: folder.appendingPathComponent($0).path) != nil }
+            }
+        }
+    }
+
     private func receipts(for bundleID: String, nested: [String], appURL: URL) -> [PackageReceipt] {
         let filesByID = receiptFilesByID()
         guard !filesByID.isEmpty else { return [] }
