@@ -58,24 +58,22 @@ struct AppDetail: View {
         let cache = model.clearedCache.contains(app.id) ? 0 : min(level, Double(app.cacheBytes ?? 0) / largest * 100)
         let number = total.map(AppsText.size)
         let opened = AppsText.lastOpened(app.lastOpened, now: model.now())
-        return CaughtUpTank(inputs: [level, cache, pouring ? 1 : 0]) { step in
-            Tank(
-                level: level, label: app.name,
-                spoken: [total.map(AppsText.bytes) ?? t("Lagi diukur"), t("Terakhir dibuka: %@", opened)].joined(separator: ", "),
-                number: TankNumber(number?.value ?? "…", unit: number?.unit ?? "", size: 84),
-                status: [TankStatus(.clock, opened)],
-                layers: [TankLayer(id: "cache", percent: cache, color: .sand2), step], flows: pouring)
-                .overlay(alignment: .top) {
-                    HStack(spacing: 10) {
-                        AppIcon(bundleID: app.bundleID, url: app.url, size: 28)
-                        Text(app.name).font(.awet(15)).foregroundStyle(Color.onTank).lineLimit(1).truncationMode(.middle)
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 14)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+        return Tank(
+            level: level, label: app.name,
+            spoken: [total.map(AppsText.bytes) ?? t("Lagi diukur"), t("Terakhir dibuka: %@", opened)].joined(separator: ", "),
+            number: TankNumber(number?.value ?? "…", unit: number?.unit ?? "", size: 84),
+            status: [TankStatus(.clock, opened)],
+            layers: [TankLayer(id: "cache", percent: cache, color: .sand2)], flows: pouring)
+            .overlay(alignment: .top) {
+                HStack(spacing: 10) {
+                    AppIcon(bundleID: app.bundleID, url: app.url, size: 28)
+                    Text(app.name).font(.awet(15)).foregroundStyle(Color.onTank).lineLimit(1).truncationMode(.middle)
                 }
-        }
+                .padding(.horizontal, 20)
+                .padding(.top, 14)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
     }
 
     // MARK: Parts of the app

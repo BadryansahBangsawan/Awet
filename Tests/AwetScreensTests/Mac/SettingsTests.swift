@@ -85,7 +85,7 @@ struct SettingsActionTests {
         let model = SettingsModel()
         await model.removeAwet(DemoBattery(), hooks)
         #expect(model.finishInFinder && hooks.revealed && !hooks.removed)
-        let parts = UninstallPage.parts(canRemoveAwet: false)
+        let parts = RemoveAwetPage.parts(canRemoveAwet: false)
         #expect(!parts.gone.contains { $0.text == "App Awet" } && parts.stays.contains { $0.text == "App Awet" })
     }
 

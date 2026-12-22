@@ -7,6 +7,7 @@ struct FlowPipes: View {
     let motion: FlowMotion
 
     var body: some View {
+        let _ = motion.frame
         // The pipes are captured by value: SwiftUI skips the redraw when the closure only holds the same `motion`.
         Canvas { [pipes = motion.pipes] context, _ in
             for i in 0...1 { draw(i, pipes[i], in: context) }

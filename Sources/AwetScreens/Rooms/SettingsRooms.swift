@@ -16,7 +16,7 @@ enum SettingsRooms {
         add(registry, "battery", 7) { BatteryPermissionPage() }
         add(registry, "update", 8) { UpdatePage() }
         add(registry, "licenses", 9) { LicensesPage() }
-        add(registry, "uninstall", 10) { UninstallPage() }
+        add(registry, "uninstall", 10) { RemoveAwetPage() }
 
         for (name, page) in [
             ("setelan", "main"), ("maskot", "mascot"), ("halaman-island", "island"), ("dilewati", "excluded"),
