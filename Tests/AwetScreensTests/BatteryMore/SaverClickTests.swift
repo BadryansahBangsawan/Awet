@@ -6,9 +6,10 @@ import Testing
 @testable import AwetScreens
 
 /// Clicks through the Hemat daya page in a window off the screen, at the places of the approved design.
+/// Not named "Live": beside the search tests in one process its window disturbed their keys.
 @MainActor
 @Suite(.serialized)
-struct SaverLiveTests {
+struct SaverClickTests {
     private final class KeyWindow: NSWindow {
         override var canBecomeKey: Bool { true }
         override var isKeyWindow: Bool { true }
