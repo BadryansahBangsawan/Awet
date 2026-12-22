@@ -78,7 +78,8 @@ struct SystemTrimLog: TrimSource {
         let output = await Tool.output(
             "/usr/bin/log",
             ["show", "--style", "compact", "--start", "@\(Int(from.timeIntervalSince1970))", "--end", "@\(Int(to.timeIntervalSince1970))",
-             "--predicate", #"senderImagePath CONTAINS[c] "apfs" AND (eventMessage CONTAINS "spaceman_" OR eventMessage CONTAINS "mount")"#],
+             // APFS logs from the kernel; naming the process is twenty times faster than naming the sender.
+             "--predicate", #"process == "kernel" AND (eventMessage CONTAINS "spaceman_" OR eventMessage CONTAINS "mount")"#],
             timeout: 120)
         return output.map { $0.split(separator: "\n").map(String.init) }
     }
