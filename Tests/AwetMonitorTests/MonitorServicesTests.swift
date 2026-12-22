@@ -211,6 +211,20 @@ struct ProtectionTests {
         let pendingCheck = ProtectionParsing.macOSUpdate(plistData: pending, runningVersion: "macOS 26.6.2")
         #expect(pendingCheck.state == .attention)
         #expect(pendingCheck.detail == "macOS 26.7.5")
+        let appOnlyPlist: [String: Any] = ["RecommendedUpdates": [
+            ["Display Name": "Safari", "Display Version": "27.3.1"],
+            ["Display Name": "Command Line Tools for Xcode 26.6", "Display Version": "26.6"]
+        ]]
+        let appOnly = try? PropertyListSerialization.data(fromPropertyList: appOnlyPlist, format: .xml, options: 0)
+        #expect(ProtectionParsing.macOSUpdate(plistData: appOnly, runningVersion: "macOS 26.6.2").state == .good)
+        let mixedPlist: [String: Any] = ["RecommendedUpdates": [
+            ["Display Name": "Safari", "Display Version": "27.3.1"],
+            ["Display Name": "macOS 27.3.1", "MobileSoftwareUpdate": true, "Display Version": "27.3.1"]
+        ]]
+        let mixed = try? PropertyListSerialization.data(fromPropertyList: mixedPlist, format: .xml, options: 0)
+        let mixedCheck = ProtectionParsing.macOSUpdate(plistData: mixed, runningVersion: "macOS 26.6.2")
+        #expect(mixedCheck.state == .attention)
+        #expect(mixedCheck.detail == "macOS 27.3.1")
         #expect(ProtectionParsing.macOSUpdate(plistData: nil, runningVersion: "macOS 26.6.2").state == .unknown)
         #expect(ProtectionParsing.macOSUpdate(plistData: Data("bad".utf8), runningVersion: "macOS 26.6.2").state == .unknown)
         #expect(ProtectionParsing.macOSUpdate(plistData: Data(), runningVersion: "macOS 26.6.2").state == .unknown)

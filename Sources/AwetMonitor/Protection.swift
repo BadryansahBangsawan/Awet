@@ -50,10 +50,14 @@ enum ProtectionParsing {
               let dictionary = plist as? [String: Any],
               let updates = dictionary["RecommendedUpdates"] as? [[String: Any]]
         else { return unknown(.macOSUpdate) }
-        if updates.isEmpty {
+        let systemUpdates = updates.filter { update in
+            update["MobileSoftwareUpdate"] as? Bool == true
+                || (update["Display Name"] as? String)?.hasPrefix("macOS") == true
+        }
+        if systemUpdates.isEmpty {
             return ProtectionCheck(kind: .macOSUpdate, state: .good, detail: runningVersion)
         }
-        let detail = updates.compactMap { update -> String? in
+        let detail = systemUpdates.compactMap { update -> String? in
             if let name = update["Display Name"] as? String, !name.isEmpty { return name }
             if let version = update["Display Version"] as? String, !version.isEmpty { return version }
             return nil
