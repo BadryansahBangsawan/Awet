@@ -37,6 +37,8 @@ public protocol UpdaterService: AnyObject, Observable {
     /// nil when up to date or not checked yet.
     var availableVersion: String? { get }
     var lastChecked: Date? { get }
+    /// False in a build without an update server; `check()` then does nothing.
+    var canCheck: Bool { get }
     func check()
 }
 

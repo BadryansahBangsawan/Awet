@@ -63,6 +63,15 @@ struct MotionTests {
         #expect(motion.surface.isStill && !motion.step(1.0 / 60))
     }
 
+    @MainActor @Test func aStillTankNeverStartsTheClock() {
+        let motion = TankMotion()
+        motion.update(level: 40, layers: [], floats: [], flows: false)
+        motion.isStill = true
+        motion.update(level: 90, layers: [], floats: [], flows: true)
+        motion.wake()
+        #expect(motion.level.value == 90 && !FrameClock.shared.isRunning)
+    }
+
     @MainActor @Test func shelvesLineUpInARow() {
         #expect(ShelfTile<Vessel, Vessel, Vessel>.shelfY(height: 120) == 72)
         #expect(ShelfTile<Vessel, Vessel, Vessel>.shelfY(height: 166) == 106)

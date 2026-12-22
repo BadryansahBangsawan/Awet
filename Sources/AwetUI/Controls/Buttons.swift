@@ -20,6 +20,7 @@ private struct PressBody: View {
     @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled: Bool
     @Environment(\.isFocused) private var isFocused: Bool
+    @Environment(\.showsFocus) private var showsFocus: Bool
     @Environment(\.tipFocus) private var tipFocus: (@MainActor (Bool) -> Void)?
 
     var body: some View {
@@ -33,7 +34,7 @@ private struct PressBody: View {
             .onHover { hovering = $0 }
             .motion(Motion.snap, value: configuration.isPressed)
             .motion(Motion.snap, value: hovering)
-            .onChange(of: isFocused) { tipFocus?(isFocused) }
+            .onChange(of: isFocused && showsFocus) { tipFocus?(isFocused && showsFocus) }
     }
 }
 

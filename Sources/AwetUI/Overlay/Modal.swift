@@ -34,7 +34,8 @@ private struct ModalSource<Card: View>: ViewModifier {
     @State private var id = UUID()
 
     func body(content: Content) -> some View {
-        content.preference(key: ModalKey.self, value: isPresented ? [item] : [])
+        // Adds to what the content already asked for: `preference` would drop the cards of every view inside.
+        content.transformPreference(ModalKey.self) { if isPresented { $0.append(item) } }
     }
 
     private var item: ModalItem {
