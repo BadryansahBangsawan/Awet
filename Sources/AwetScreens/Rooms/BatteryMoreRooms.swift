@@ -10,11 +10,15 @@ enum BatteryMoreRooms {
             SchedulePage()
         }
         registry.add(.battery, id: "history", title: t("Riwayat"), icon: .chartArea, order: 2) {
-            PlaceholderPage(title: t("Riwayat"))
+            HistoryPage()
         }
         registry.add(.battery, id: "saver", title: t("Hemat daya"), icon: .leaf, order: 3) {
             PlaceholderPage(title: t("Hemat daya"))
         }
+        window(registry, "riwayat", page: "history") { DemoBattery() }
+        window(registry, "riwayat-7", page: "history", request: "history.7") { DemoBattery() }
+        window(registry, "riwayat-30", page: "history", request: "history.30") { DemoBattery() }
+        window(registry, "riwayat-semua", page: "history", request: "history.0") { DemoBattery() }
         schedule(registry, "jadwal") { design() }
         schedule(registry, "jadwal-kosong") {
             let battery = design()
