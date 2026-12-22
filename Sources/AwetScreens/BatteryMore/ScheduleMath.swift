@@ -101,11 +101,13 @@ enum ScheduleMath {
     /// Enabled rules that share time with `candidate`, and which one is used there.
     static func overlaps(_ candidate: ChargeRule, in rules: [ChargeRule]) -> [Overlap] {
         let mine = ranges(candidate)
-        return rules.compactMap { rule in
+        // A new rule is saved last; order decides between rules with the same hours.
+        let place = rules.firstIndex { $0.id == candidate.id } ?? rules.count
+        return rules.enumerated().compactMap { index, rule in
             guard rule.id != candidate.id, rule.enabled else { return nil }
             let shared = ranges(rule).flatMap { other in mine.filter { $0.overlaps(other) }.map { max($0.lowerBound, other.lowerBound) } }
             guard let first = shared.min() else { return nil }
-            let used = [candidate, rule].active(at: date(day: first / day + 1, minute: first % day))
+            let used = (index < place ? [rule, candidate] : [candidate, rule]).active(at: date(day: first / day + 1, minute: first % day))
             return Overlap(rule: rule, otherWins: used?.id == rule.id)
         }
     }

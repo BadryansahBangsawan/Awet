@@ -28,7 +28,7 @@ public struct AwetRoot<Content: View>: View {
                 .accessibilityHidden(hasModal)
                 .overlayPreferenceValue(ModalKey.self) { items in
                     ModalLayer(items: items)
-                        .onChange(of: items.isEmpty) { hasModal = !items.isEmpty; tips.hideAll() }
+                        .onChange(of: items.isEmpty, initial: true) { hasModal = !items.isEmpty; tips.hideAll() }
                 }
                 .overlay { TipLayer(center: tips, bounds: proxy.size).animation(still ? nil : Motion.snap, value: tips.tip) }
         }

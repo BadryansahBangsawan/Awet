@@ -20,11 +20,13 @@ extension ChargeRule {
 }
 
 extension [ChargeRule] {
-    /// The rule in force: the shortest one wins, then the one that starts later. The helper and every screen ask here,
+    /// The rule in force: the shortest one wins, then the one that starts later, then the
+    /// one made last. The helper and every screen ask here,
     /// so a limit changed on screen always belongs to the rule that is really running.
     public func active(at date: Date, calendar: Calendar = .current) -> ChargeRule? {
-        filter { $0.applies(at: date, calendar: calendar) }
-            .min { ($0.length, -$0.startMinute, $0.id.uuidString) < ($1.length, -$1.startMinute, $1.id.uuidString) }
+        enumerated().filter { $0.element.applies(at: date, calendar: calendar) }
+            .min { ($0.element.length, -$0.element.startMinute, -$0.offset) < ($1.element.length, -$1.element.startMinute, -$1.offset) }?
+            .element
     }
 }
 
