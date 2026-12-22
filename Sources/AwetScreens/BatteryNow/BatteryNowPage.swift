@@ -32,13 +32,16 @@ private struct BatteryNormal: View {
     @Environment(\.roomSize) private var roomSize: CGSize
     @Environment(Navigator.self) private var navigator: Navigator
     @State private var samples: [BatterySample] = []
+    @State private var asksCap = false
 
     var body: some View {
         let battery = services.battery
         let spare: CGFloat = max(0, roomSize.height - 524)
         let day: Date = Calendar.current.startOfDay(for: status.reading.date)
         BatteryTank(face: face, height: 206 + (spare * 0.6).rounded(), numberSize: 92)
-        PowerFlow(face: face, width: roomSize.width) { await battery.setMode($0) }
+        PowerFlow(
+            face: face, width: roomSize.width, setMode: { await battery.setMode($0) }, cap: battery.settings.maxBatteryWatts,
+            openCap: { asksCap = true })
         BatteryReadings(reading: status.reading)
         DayChart(samples: samples, limit: face.limit, dayStart: day, now: status.reading.date) {
             navigator.open(.battery, page: "history")
@@ -46,6 +49,16 @@ private struct BatteryNormal: View {
         .frame(height: 108 + (spare * 0.4).rounded())
         // A new sample arrives every few minutes at most; reading again each quarter hour is enough.
         .task(id: Int(status.reading.date.timeIntervalSince1970 / 900)) { samples = await battery.samples(since: day) }
+        .modalCard(isPresented: $asksCap, width: WattCapCard.width) { WattCapCard { asksCap = false }.services(services) }
+        .onAppear(perform: takeRequest)
+        .onChange(of: navigator.request) { takeRequest() }
+    }
+
+    /// `wattcap` from elsewhere opens the card.
+    private func takeRequest() {
+        guard navigator.request == "wattcap" else { return }
+        asksCap = true
+        navigator.request = nil
     }
 }
 
