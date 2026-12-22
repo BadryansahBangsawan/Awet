@@ -263,7 +263,7 @@ import Foundation
     // MARK: - Project folders
 
     @Test func projectFoldersDefaultToExistingCandidatesAndCollapseNesting() throws {
-        let defaults = try #require(UserDefaults(suiteName: "sift-project-folders-\(UUID().uuidString)"))
+        let defaults = MemoryDefaults()
         let home = try project("home", files: [:])
         try fileManager.createDirectory(at: home.appendingPathComponent("Code/app"), withIntermediateDirectories: true)
         try fileManager.createDirectory(at: home.appendingPathComponent("Developer"), withIntermediateDirectories: true)

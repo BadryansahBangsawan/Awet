@@ -15,10 +15,14 @@ actor ScanEngine {
     /// Disk capacity and purgeable space. Injected so the Purgeable Space
     /// category can be tested without a disk that reports purgeable space.
     private let diskInfoProvider: @Sendable () -> DiskInfo
+    /// System roots scanned as System Junk. Injected by tests so they never walk
+    /// the host's /Library/Caches or /private/var/log.
+    private let systemRoots: [String]
 
     init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         tmpRoots: [String] = TmpJunkPolicy.roots,
+        systemRoots: [String]? = nil,
         now: @escaping () -> Date = Date.init,
         isAppRunning: @escaping (String) -> Bool = { bundleID in
             RunningAppGuard.systemIsRunning(bundleIdentifier: bundleID, appURL: nil)
@@ -27,6 +31,7 @@ actor ScanEngine {
     ) {
         home = XcodeBuildMCPDerivedDataSupport.canonicalHomeDirectory(homeDirectory).path
         self.tmpRoots = tmpRoots
+        self.systemRoots = systemRoots ?? ["/Library/Caches", "/Library/Logs", "/private/var/log"]
         self.now = now
         self.isAppRunning = isAppRunning
         self.diskInfoProvider = diskInfoProvider
@@ -155,12 +160,7 @@ actor ScanEngine {
         var items: [CleanableItem] = []
         var totalSize: Int64 = 0
 
-        let systemPaths = [
-            "/Library/Caches",
-            "/Library/Logs",
-            "/private/var/log",
-            "\(home)/Library/Logs",
-        ]
+        let systemPaths = systemRoots + ["\(home)/Library/Logs"]
 
         // AI tool log folders under ~/Library/Logs are rows in the AI tools
         // category. Listing them here as well made the dashboard count the
@@ -203,11 +203,12 @@ actor ScanEngine {
             let path = (root as NSString).appendingPathComponent(name)
             report(path)
             let inspection = TmpJunkPolicy.inspect(path: path, now: clock, fileManager: fileManager)
-            guard inspection.isOfferable, inspection.size > 1024 else { continue }
+            let privateSize = FileSizeCalculator.privateSize(of: URL(fileURLWithPath: path)) ?? inspection.size
+            guard inspection.isOfferable, privateSize > 1024 else { continue }
             items.append(CleanableItem(
                 name: name,
                 path: path,
-                size: inspection.size,
+                size: privateSize,
                 category: .systemJunk,
                 isSelected: false,
                 lastModified: inspection.newestModification
@@ -253,7 +254,7 @@ actor ScanEngine {
             maxDepth: 1,
             excluding: excludedRootPaths
         )
-        items.append(contentsOf: scanned)
+        items.append(contentsOf: scanned.map(Self.leavingSystemAndUserDataUnticked))
 
         // Also scan for npm/pip/yarn caches
         let devCaches = [
@@ -319,7 +320,7 @@ actor ScanEngine {
                     note = nil
                 }
                 if let item = makeCleanupItem(
-                    name: "\(container) (sandbox cache)",
+                    name: container,
                     path: cachePath,
                     category: .userCache,
                     isSelected: !isAppleOwned && !isRunning,
@@ -348,6 +349,22 @@ actor ScanEngine {
         let uniqueItems = deduplicatedItems(items)
         let totalSize = uniqueItems.reduce(0) { $0 + $1.size }
         return CategoryResult(category: .userCache, items: uniqueItems, totalSize: totalSize)
+    }
+
+    /// Same rule as for sandbox containers: what macOS itself uses is not
+    /// ticked. JetBrains keeps Local History, the undo of the user's source
+    /// code, in its cache folder.
+    nonisolated private static func leavingSystemAndUserDataUnticked(_ item: CleanableItem) -> CleanableItem {
+        var item = item
+        if isAppleOwnedContainerIdentifier(item.name) {
+            item.isSelected = false
+            item.note = t("Cache punya macOS, jadi nggak dicentang otomatis.")
+        } else if item.name == "JetBrains" {
+            item.isSelected = false
+            item.movesToTrash = true
+            item.note = t("Ada riwayat lokal kode kamu di sini, jadi nggak dicentang otomatis.")
+        }
+        return item
     }
 
     /// The bundle identifier that owns a sandbox container: a UUID-named app
@@ -579,7 +596,8 @@ actor ScanEngine {
                     items.append(CleanableItem(
                         name: fileURL.lastPathComponent,
                         path: fileURL.path,
-                        size: size,
+                        // Clones and holes give nothing back.
+                        size: FileSizeCalculator.privateFileSize(atPath: fileURL.path) ?? size,
                         category: .largeFiles,
                         isSelected: false, // Don't auto-select large files
                         lastModified: modDate,
@@ -658,7 +676,7 @@ actor ScanEngine {
                 items.append(CleanableItem(
                     name: fileURL.lastPathComponent,
                     path: fileURL.path,
-                    size: size,
+                    size: FileSizeCalculator.privateFileSize(atPath: fileURL.path) ?? size,
                     category: .installers,
                     isSelected: false,
                     lastModified: modDate,
@@ -784,17 +802,19 @@ actor ScanEngine {
                 let size = directorySize(path: path)
                 if size > 0 {
                     let isArchives = path == archivesPath
+                    // Its settings and package fingerprints cannot be downloaded again.
+                    let isSwiftSettings = path == "\(home)/Library/org.swift.swiftpm"
                     items.append(CleanableItem(
                         name: URL(fileURLWithPath: path).lastPathComponent,
                         path: path,
                         size: size,
                         category: .xcodeJunk,
-                        isSelected: !isArchives,
+                        isSelected: !isArchives && !isSwiftSettings,
                         lastModified: fileModDate(path: path),
                         note: isArchives
                             ? t("Build yang udah dirilis dan dSYM, nggak dicentang otomatis")
-                            : nil,
-                        movesToTrash: isArchives
+                            : isSwiftSettings ? t("Ada pengaturan Swift di dalamnya, jadi nggak dicentang otomatis.") : nil,
+                        movesToTrash: isArchives || isSwiftSettings
                     ))
                 }
             }
@@ -1463,7 +1483,8 @@ actor ScanEngine {
                     }
                 } else {
                     if let attrs = try? fileManager.attributesOfItem(atPath: fullPath),
-                       let size = attrs[.size] as? Int64, size > 1024 {
+                       let rawSize = attrs[.size] as? Int64, rawSize > 1024 {
+                        let size = FileSizeCalculator.privateFileSize(atPath: fullPath) ?? rawSize
                         items.append(CleanableItem(
                             name: item,
                             path: fullPath,
@@ -1514,8 +1535,9 @@ actor ScanEngine {
         }
 
         guard let attrs = try? fileManager.attributesOfItem(atPath: path),
-              let size = attrs[.size] as? Int64,
-              size > minimumSize else { return nil }
+              let rawSize = attrs[.size] as? Int64,
+              rawSize > minimumSize else { return nil }
+        let size = FileSizeCalculator.privateFileSize(atPath: path) ?? rawSize
 
         return CleanableItem(
             name: name,
@@ -1549,43 +1571,7 @@ actor ScanEngine {
     }
 
     private func directorySize(path: String) -> Int64 {
-        var totalSize: Int64 = 0
-
-        // errorHandler returns true so unreadable entries are skipped
-        // instead of aborting the walk partway through the tree.
-        //
-        // Hidden entries are counted. This size is what the cleaner reports
-        // as freed after removing the whole subtree — hidden files included —
-        // so skipping them under-reported every directory item. The Settings
-        // "Skip hidden files during scan" toggle only governs which files
-        // scanLargeFiles surfaces, where each row is a single undeletable-by-
-        // subtree file.
-        guard let enumerator = fileManager.enumerator(
-            at: URL(fileURLWithPath: path),
-            includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .fileSizeKey, .isRegularFileKey],
-            options: [],
-            errorHandler: { _, _ in true }
-        ) else { return 0 }
-
-        // No entry cap. A 10k cap was here previously and made huge trees
-        // like Xcode DerivedData (millions of files) report a fraction of
-        // their real size. report() is throttled, so display stays cheap.
-        // A DerivedData/DeviceSupport walk can hold this loop for minutes,
-        // so honor task cancellation to let an aborted scan stop promptly.
-        for case let fileURL as URL in enumerator {
-            if Task.isCancelled { break }
-            report(fileURL.path)
-            guard let values = try? fileURL.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey, .isRegularFileKey]),
-                  let isFile = values.isRegularFile, isFile else { continue }
-            // Allocated size counts actual on-disk blocks (accurate for
-            // sparse/cloned files); fall back to logical size when the
-            // volume doesn't report it.
-            if let size = values.totalFileAllocatedSize ?? values.fileSize {
-                totalSize += Int64(size)
-            }
-        }
-
-        return totalSize
+        FileSizeCalculator.directorySize(of: URL(fileURLWithPath: path)) { report($0) }
     }
 
     private func fileModDate(path: String) -> Date? {
@@ -1594,7 +1580,7 @@ actor ScanEngine {
 
     private func fileSize(path: String) -> Int64? {
         guard let size = try? fileManager.attributesOfItem(atPath: path)[.size] as? Int64 else { return nil }
-        return size
+        return FileSizeCalculator.privateFileSize(atPath: path) ?? size
     }
 
 }

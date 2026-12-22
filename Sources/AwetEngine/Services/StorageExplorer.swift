@@ -110,6 +110,16 @@ actor StorageExplorer {
         .ubiquitousItemDownloadingStatusKey
     ]
 
+    /// Other disks, and a second way into the user's own files: what is under
+    /// /System/Volumes/Data is the same as /Users and /Applications.
+    static let mountFolders: Set<String> = ["/Volumes", "/System/Volumes"]
+
+    private let skippedPaths: Set<String>
+
+    init(skippedPaths: Set<String> = StorageExplorer.mountFolders) {
+        self.skippedPaths = skippedPaths
+    }
+
     func scan(
         at selectedURL: URL,
         progress: ProgressHandler? = nil
@@ -154,6 +164,7 @@ actor StorageExplorer {
             throw StorageExplorerError.unavailable(rootURL.path)
         }
 
+        let devices = Self.devices(of: rootMetadata.identity.device)
         var context = ScanContext()
         var entries: [StorageEntry] = []
         let orderedChildren = children.sorted {
@@ -165,6 +176,7 @@ actor StorageExplorer {
             if let entry = try measure(
                 child,
                 rootURL: rootURL,
+                devices: devices,
                 context: &context,
                 progress: progress
             ) {
@@ -204,6 +216,7 @@ actor StorageExplorer {
     private func measure(
         _ topURL: URL,
         rootURL: URL,
+        devices: Set<UInt64>,
         context: inout ScanContext,
         progress: ProgressHandler?
     ) throws -> StorageEntry? {
@@ -212,84 +225,93 @@ actor StorageExplorer {
         var topKind: StorageEntry.Kind?
 
         while let url = stack.popLast() {
-            try Task.checkCancellation()
+            // Listing a folder leaves temporary objects behind. Kept until the
+            // end of the walk they cost gigabytes on a full disk.
+            try autoreleasepool {
+                try Task.checkCancellation()
 
-            let values: URLResourceValues
-            do {
-                values = try url.resourceValues(forKeys: Self.resourceKeys)
-            } catch {
-                context.inaccessibleCount += 1
-                entryMeasure.inaccessibleCount += 1
-                continue
-            }
-
-            if values.isSymbolicLink == true || Self.isUnavailableCloudItem(values) {
-                context.skippedCount += 1
-                entryMeasure.skippedCount += 1
-                continue
-            }
-
-            guard let metadata = Self.metadata(for: url) else {
-                context.inaccessibleCount += 1
-                entryMeasure.inaccessibleCount += 1
-                continue
-            }
-            if metadata.isDataless {
-                context.skippedCount += 1
-                entryMeasure.skippedCount += 1
-                continue
-            }
-
-            if values.isDirectory == true {
-                if url == topURL {
-                    topKind = values.isPackage == true ? .package : .directory
-                }
-                context.allocatedSize = context.allocatedSize.saturatedSum(metadata.allocatedSize)
-                context.directoryCount += 1
-                entryMeasure.allocatedSize = entryMeasure.allocatedSize.saturatedSum(metadata.allocatedSize)
-                entryMeasure.directoryCount += 1
-
+                let values: URLResourceValues
                 do {
-                    let children = try FileManager.default.contentsOfDirectory(
-                        at: url,
-                        includingPropertiesForKeys: Array(Self.resourceKeys),
-                        options: []
-                    )
-                    stack.append(contentsOf: children)
+                    values = try url.resourceValues(forKeys: Self.resourceKeys)
                 } catch {
                     context.inaccessibleCount += 1
                     entryMeasure.inaccessibleCount += 1
+                    return
                 }
-            } else if values.isRegularFile == true {
-                if url == topURL {
-                    topKind = .file
+
+                if values.isSymbolicLink == true || Self.isUnavailableCloudItem(values) {
+                    context.skippedCount += 1
+                    entryMeasure.skippedCount += 1
+                    return
                 }
-                if context.seenFiles.insert(metadata.identity).inserted {
+
+                guard let metadata = Self.metadata(for: url) else {
+                    context.inaccessibleCount += 1
+                    entryMeasure.inaccessibleCount += 1
+                    return
+                }
+                if metadata.isDataless {
+                    context.skippedCount += 1
+                    entryMeasure.skippedCount += 1
+                    return
+                }
+
+                if values.isDirectory == true {
+                    guard !skippedPaths.contains(url.path), devices.contains(metadata.identity.device) else {
+                        context.skippedCount += 1
+                        entryMeasure.skippedCount += 1
+                        return
+                    }
+                    if url == topURL {
+                        topKind = values.isPackage == true ? .package : .directory
+                    }
                     context.allocatedSize = context.allocatedSize.saturatedSum(metadata.allocatedSize)
-                    context.fileCount += 1
+                    context.directoryCount += 1
                     entryMeasure.allocatedSize = entryMeasure.allocatedSize.saturatedSum(metadata.allocatedSize)
-                    entryMeasure.fileCount += 1
+                    entryMeasure.directoryCount += 1
+
+                    do {
+                        let children = try FileManager.default.contentsOfDirectory(
+                            at: url,
+                            includingPropertiesForKeys: Array(Self.resourceKeys),
+                            options: []
+                        )
+                        stack.append(contentsOf: children)
+                    } catch {
+                        context.inaccessibleCount += 1
+                        entryMeasure.inaccessibleCount += 1
+                    }
+                } else if values.isRegularFile == true {
+                    if url == topURL {
+                        topKind = .file
+                    }
+                    if context.seenFiles.insert(metadata.identity).inserted {
+                        context.allocatedSize = context.allocatedSize.saturatedSum(metadata.allocatedSize)
+                        context.fileCount += 1
+                        entryMeasure.allocatedSize = entryMeasure.allocatedSize.saturatedSum(metadata.allocatedSize)
+                        entryMeasure.fileCount += 1
+                    } else {
+                        context.skippedCount += 1
+                        entryMeasure.skippedCount += 1
+                    }
                 } else {
                     context.skippedCount += 1
                     entryMeasure.skippedCount += 1
                 }
-            } else {
-                context.skippedCount += 1
-                entryMeasure.skippedCount += 1
-            }
 
-            let scannedCount = context.fileCount + context.directoryCount
-            if scannedCount > 0 && scannedCount.isMultiple(of: 64) {
-                progress?(
-                    StorageScanProgress(
-                        rootURL: rootURL,
-                        currentURL: url,
-                        allocatedSize: context.allocatedSize,
-                        scannedItemCount: scannedCount,
-                        inaccessibleCount: context.inaccessibleCount,
-                        skippedCount: context.skippedCount
+                let scannedCount = context.fileCount + context.directoryCount
+                if scannedCount > 0 && scannedCount.isMultiple(of: 64) {
+                    progress?(
+                        StorageScanProgress(
+                            rootURL: rootURL,
+                            currentURL: url,
+                            allocatedSize: context.allocatedSize,
+                            scannedItemCount: scannedCount,
+                            inaccessibleCount: context.inaccessibleCount,
+                            skippedCount: context.skippedCount
+                        )
                     )
-                )
+                }
             }
         }
 
@@ -303,6 +325,15 @@ actor StorageExplorer {
             inaccessibleCount: entryMeasure.inaccessibleCount,
             skippedCount: entryMeasure.skippedCount
         )
+    }
+
+    /// The startup disk is two volumes shown as one; other disks stay out.
+    private static func devices(of root: UInt64) -> Set<UInt64> {
+        func device(_ path: String) -> UInt64? {
+            metadata(for: URL(fileURLWithPath: path, isDirectory: true))?.identity.device
+        }
+        let startup = Set(["/", "/System/Volumes/Data"].compactMap(device))
+        return startup.contains(root) ? startup : [root]
     }
 
     private static func isUnavailableCloudItem(_ values: URLResourceValues) -> Bool {
@@ -320,9 +351,11 @@ actor StorageExplorer {
         guard status == 0 else { return nil }
 
         let blocks = max(Int64(0), Int64(fileStat.st_blocks))
+        // Private size excludes blocks shared with an APFS clone or snapshot.
+        let size = FileSizeCalculator.privateFileSize(atPath: url.path) ?? blocks.saturatedProduct(512)
         return FileMetadata(
             identity: FileIdentity(device: UInt64(fileStat.st_dev), inode: UInt64(fileStat.st_ino)),
-            allocatedSize: blocks.saturatedProduct(512),
+            allocatedSize: size,
             isDataless: fileStat.st_flags & UInt32(SF_DATALESS) != 0
         )
     }

@@ -3,26 +3,20 @@ import Foundation
 @testable import AwetEngine
 
 @Suite(.serialized) final class LegacyMigrationTests {
-    private var oldSuite: String!
-    private var newSuite: String!
+    private let old = MemoryDefaults()
+    private let new = MemoryDefaults()
     private var root: URL!
 
     init() throws {
-        oldSuite = "test.legacy.old.\(UUID().uuidString)"
-        newSuite = "test.legacy.new.\(UUID().uuidString)"
         root = FileManager.default.temporaryDirectory.appendingPathComponent("legacy-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
     deinit {
-        UserDefaults().removePersistentDomain(forName: oldSuite)
-        UserDefaults().removePersistentDomain(forName: newSuite)
         try? FileManager.default.removeItem(at: root)
     }
 
     private func migrate() throws {
-        let old = try #require(UserDefaults(suiteName: oldSuite))
-        let new = try #require(UserDefaults(suiteName: newSuite))
         LegacyMigration.run(
             oldDefaults: old,
             newDefaults: new,
@@ -32,11 +26,9 @@ import Foundation
     }
 
     @Test func copiesOldSettingsWithoutOverwritingNewOnes() throws {
-        let old = try #require(UserDefaults(suiteName: oldSuite))
         old.set("dark", forKey: "PureMac.Appearance")
         old.set(true, forKey: "PureMac.OnboardingComplete")
         old.set(250, forKey: "settings.cleaning.largeFileThresholdMB")
-        let new = try #require(UserDefaults(suiteName: newSuite))
         new.set("light", forKey: "PureMac.Appearance")
 
         try migrate()
@@ -48,8 +40,6 @@ import Foundation
     }
 
     @Test func runsOnlyOnce() throws {
-        let old = try #require(UserDefaults(suiteName: oldSuite))
-        let new = try #require(UserDefaults(suiteName: newSuite))
         old.set("blue", forKey: "PureMac.Accent")
         try migrate()
         new.removeObject(forKey: "PureMac.Accent")
@@ -100,8 +90,6 @@ import Foundation
         try Data("not a directory".utf8).write(to: blocker)
         let badNewSupport = blocker.appendingPathComponent("Sift")
 
-        let old = try #require(UserDefaults(suiteName: oldSuite))
-        let new = try #require(UserDefaults(suiteName: newSuite))
         old.set("dark", forKey: "PureMac.Appearance")
 
         LegacyMigration.run(
@@ -121,8 +109,6 @@ import Foundation
         try Data("history".utf8).write(to: oldFolder.appendingPathComponent("cleanup-history.json"))
         let blocker = root.appendingPathComponent("blocker")
         try Data("not a directory".utf8).write(to: blocker)
-        let old = try #require(UserDefaults(suiteName: oldSuite))
-        let new = try #require(UserDefaults(suiteName: newSuite))
 
         LegacyMigration.run(
             oldDefaults: old,
@@ -145,7 +131,6 @@ import Foundation
     }
 
     @Test func nothingToCopyStillMarksDone() throws {
-        let new = try #require(UserDefaults(suiteName: newSuite))
 
         try migrate()
 

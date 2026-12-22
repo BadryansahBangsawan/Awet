@@ -16,8 +16,7 @@ import Foundation
     }
 
     @Test func applyCustomLanguageSetsAppleLanguagesAndPreservesLocale() {
-        let context = makeDefaults()
-        let defaults = context.defaults
+        let defaults = MemoryDefaults()
         defaults.set("pt_BR", forKey: "AppleLocale")
 
         AppLanguagePreferences.apply(.english, defaults: defaults)
@@ -27,8 +26,7 @@ import Foundation
     }
 
     @Test func applyAddedLanguagesSetsAppleLanguages() {
-        let context = makeDefaults()
-        let defaults = context.defaults
+        let defaults = MemoryDefaults()
 
         AppLanguagePreferences.apply(.german, defaults: defaults)
         #expect((defaults.array(forKey: "AppleLanguages") as? [String]) == (["de"]))
@@ -44,21 +42,13 @@ import Foundation
     }
 
     @Test func applySystemLanguageRemovesAppleLanguagesAndPreservesLocale() {
-        let context = makeDefaults()
-        let defaults = context.defaults
+        let defaults = MemoryDefaults()
         defaults.set(["en"], forKey: "AppleLanguages")
         defaults.set("pt_BR", forKey: "AppleLocale")
 
         AppLanguagePreferences.apply(.system, defaults: defaults)
 
-        #expect((defaults.persistentDomain(forName: context.suiteName)?["AppleLanguages"]) == nil)
+        #expect(defaults.object(forKey: "AppleLanguages") == nil)
         #expect((defaults.string(forKey: "AppleLocale")) == ("pt_BR"))
-    }
-
-    private func makeDefaults() -> (defaults: UserDefaults, suiteName: String) {
-        let suiteName = "PureMacTests.AppLanguagePreferences.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defaults.removePersistentDomain(forName: suiteName)
-        return (defaults, suiteName)
     }
 }

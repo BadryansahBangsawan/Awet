@@ -14,6 +14,16 @@ enum CleanupExclusions {
         defaults.set(values.sorted(), forKey: defaultsKey)
     }
 
+    static func remove(_ path: String, in defaults: UserDefaults = .standard) {
+        guard path.hasPrefix("/"), !path.contains("\0") else { return }
+        let target = URL(fileURLWithPath: path).standardizedFileURL.path
+        var values = Set(paths(in: defaults))
+        values.remove(target)
+        // A path may have been stored before standardization.
+        values = values.filter { URL(fileURLWithPath: $0).standardizedFileURL.path != target }
+        defaults.set(values.sorted(), forKey: defaultsKey)
+    }
+
     static func excludes(_ path: String, paths: [String]) -> Bool {
         guard path.hasPrefix("/") else { return false }
         let candidate = URL(fileURLWithPath: path).standardizedFileURL

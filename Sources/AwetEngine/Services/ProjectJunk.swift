@@ -577,21 +577,9 @@ struct ProjectJunkFinder: Sendable {
         return nil
     }
 
-    /// Allocated bytes of files with a single link. Hard-linked files (pnpm's
-    /// store, for example) stay on disk after the folder is removed, so they
-    /// are not counted as space you get back.
+    /// Space you get back. Files that pnpm's store still holds do not count.
     static func reclaimableSize(of folder: URL) -> Int64 {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .linkCountKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
-        guard let enumerator = FileManager().enumerator(at: folder, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true }) else {
-            return 0
-        }
-        var total: Int64 = 0
-        while let url = enumerator.nextObject() as? URL {
-            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
-            if let links = values.linkCount, links > 1 { continue }
-            total += Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
-        }
-        return total
+        FileSizeCalculator.directorySize(of: folder)
     }
 
     private static func modificationDate(of url: URL) -> Date? {

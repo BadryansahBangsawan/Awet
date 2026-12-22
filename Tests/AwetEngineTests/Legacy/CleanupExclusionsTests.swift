@@ -14,9 +14,7 @@ import Foundation
     }
 
     @Test func exclusionsPersistNormalizedUniqueAbsolutePaths() throws {
-        let name = "PureMacTests.Exclusions.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+        let defaults = MemoryDefaults()
         CleanupExclusions.add("/fixtures/data/../keep", in: defaults)
         CleanupExclusions.add("/fixtures/keep", in: defaults)
         CleanupExclusions.add("relative", in: defaults)
