@@ -3,7 +3,7 @@ import AwetScreens
 import Foundation
 
 enum NoticeKind: String, CaseIterable, Sendable {
-    case cutoffFailed, helperLost, limitReached, chargedToFull, heatPaused, conflict, update, diskFull
+    case cutoffFailed, helperLost, helperOutdated, limitReached, chargedToFull, heatPaused, conflict, update, diskFull
     case ssdBudget, ssdWriting, ssdSpace, ssdKeptMounted, ssdRemount, setupOffer, setupTrouble, weeklyClean
 
     init(_ storage: StorageNotice.Kind) {
@@ -20,6 +20,7 @@ enum NoticeKind: String, CaseIterable, Sendable {
     var place: (room: Room, page: String?) {
         switch self {
         case .cutoffFailed, .helperLost, .limitReached, .chargedToFull, .heatPaused, .conflict: (.battery, "now")
+        case .helperOutdated: (.settings, "battery")
         case .update: (.settings, nil)
         case .diskFull, .weeklyClean: (.cleanup, "clean")
         case .ssdBudget, .ssdWriting, .ssdSpace, .ssdKeptMounted, .ssdRemount: (.mac, "ssd")
@@ -50,6 +51,8 @@ struct NotificationFacts: Equatable {
     var phase: ChargePhase?
     var mode: PowerMode = .normal
     var percent: Int = 0
+    /// The app was updated, its helper was not.
+    var isHelperOutdated = false
     var updateVersion: String?
     var freeBytes: Int64?
     /// The user is looking at Awet.
@@ -73,6 +76,7 @@ struct NotificationMemory: Codable, Equatable {
     var updateVersion: String?
     var diskDay: Date?
     /// Optional, so memory saved before them still loads.
+    var saidHelperOutdated: Bool?
     var seenOffers: [UUID]?
     var reportDate: Date?
 }
@@ -138,6 +142,15 @@ struct NotificationRules {
                     kind: .helperLost, title: t("Pembantu baterai berhenti"),
                     body: t("Batas ngecas sekarang nggak dijaga. Buka Awet buat pasang lagi.")))
             }
+        }
+
+        if !facts.isHelperOutdated {
+            memory.saidHelperOutdated = nil
+        } else if memory.saidHelperOutdated != true {
+            memory.saidHelperOutdated = true
+            notices.append(Notice(
+                kind: .helperOutdated, title: t("Izin baterai perlu diperbarui"),
+                body: t("Awet udah versi baru, pembantu baterainya belum. Klik buat perbarui.")))
         }
 
         if case .holding = phase, let before = previous, before.phase?.isFilling == true, facts.mode == .normal,

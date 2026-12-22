@@ -40,6 +40,17 @@ struct NotificationRulesTests {
         #expect(rules.evaluate(at(30, stuck)).map(\.title) == [t("Bersih mingguan belum beres")])
     }
 
+    @Test func anOldHelperIsToldOnceUntilItIsReplaced() {
+        func at(_ seconds: Double, _ outdated: Bool) -> NotificationFacts {
+            var facts = facts(seconds, .holding(at: 80))
+            facts.isHelperOutdated = outdated
+            return facts
+        }
+        var rules = NotificationRules()
+        #expect(kinds(&rules, [at(0, false), at(5, true), at(10, true)]) == [.helperOutdated])
+        #expect(kinds(&rules, [at(20, false), at(30, true)]) == [.helperOutdated])
+    }
+
     @Test func aShortStillChargingSaysNothing() {
         var rules = NotificationRules()
         let list = [facts(0, .stillCharging), facts(30, .holding(at: 80)), facts(70, .stillCharging), facts(100, .stillCharging)]

@@ -59,6 +59,7 @@ final class NotificationWatcher {
         if free.map({ now.timeIntervalSince($0.readAt) >= Self.diskAge }) ?? true { free = (freeBytes(), now) }
         let facts = NotificationFacts(
             now: now, phase: battery?.phase, mode: battery?.mode ?? .normal, percent: battery?.reading.percent ?? 0,
+            isHelperOutdated: services.battery.helperUpdateAvailable,
             updateVersion: services.updater.availableVersion, freeBytes: free?.bytes, isInFront: isInFront(),
             offers: services.setups.offers.filter { $0.expires > now }, isCompanionOff: services.preferences.placement == .off,
             report: services.setups.lastReport, weekly: services.cleanup.lastScheduledClean)
@@ -73,7 +74,7 @@ final class NotificationWatcher {
 
     private func observe() {
         withObservationTracking {
-            _ = (services.battery.status, services.updater.availableVersion, services.preferences.notifications)
+            _ = (services.battery.status, services.battery.helperUpdateAvailable, services.updater.availableVersion, services.preferences.notifications)
             _ = (services.setups.offers, services.setups.lastReport, services.cleanup.lastScheduledClean)
         } onChange: { [weak self] in
             Task { @MainActor in

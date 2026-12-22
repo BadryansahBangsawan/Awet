@@ -39,6 +39,7 @@ private struct BatteryNormal: View {
         let spare: CGFloat = max(0, roomSize.height - 524)
         let day: Date = Calendar.current.startOfDay(for: status.reading.date)
         BatteryTank(face: face, height: 206 + (spare * 0.6).rounded(), numberSize: 92)
+            .overlay(alignment: .topLeading) { if battery.helperUpdateAvailable { HelperUpdateButton() } }
         PowerFlow(
             face: face, width: roomSize.width, setMode: { await battery.setMode($0) }, cap: battery.settings.maxBatteryWatts,
             openCap: { asksCap = true })
@@ -59,6 +60,24 @@ private struct BatteryNormal: View {
         guard navigator.request == "wattcap" else { return }
         asksCap = true
         navigator.request = nil
+    }
+}
+
+/// Awet was updated, the helper that holds the limit was not.
+private struct HelperUpdateButton: View {
+    @Environment(\.services) private var services: AppServices
+    @State private var working = false
+
+    var body: some View {
+        PillButton(t("Perbarui izin baterai"), icon: .refreshCw, look: .card, height: 32, isBusy: working) {
+            working = true
+            Task {
+                await services.battery.installHelper()
+                working = false
+            }
+        }
+        .tip(t("Izin baterai perlu diperbarui"), t("Awet udah versi baru, pembantu baterainya belum. Butuh sekali password admin."))
+        .padding(14)
     }
 }
 

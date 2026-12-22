@@ -53,6 +53,11 @@ enum SettingsRooms {
         registry.snapshot("izin-baterai-belum", room: .settings, page: "battery") {
             Demo.services(battery: DemoBattery(phase: .helperMissing))
         }
+        registry.snapshot("izin-baterai-lama", room: .settings, page: "battery") {
+            let battery = DemoBattery()
+            battery.helperUpdateAvailable = true
+            return Demo.services(battery: battery)
+        }
         registry.snapshot("versi-tanpa-update", room: .settings, page: "update") {
             let updater = DemoUpdater()
             updater.canCheck = false

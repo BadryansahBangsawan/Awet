@@ -5,7 +5,11 @@ import AwetUI
 /// Shared by Ringkas, Baterai and the menu bar panel.
 struct BatteryFace: Equatable {
     /// What the page has to offer beside the numbers.
-    enum Need: Equatable { case nothing, cutoffFailed, helper, conflict(String), unsupported }
+    enum Need: Equatable {
+        case nothing, cutoffFailed, helper, conflict(String), unsupported
+        /// The limit holds, by a helper older than this Awet. Known to the service, not to the status.
+        case helperUpdate
+    }
 
     var level: Double
     var percent: String

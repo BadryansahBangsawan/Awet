@@ -29,6 +29,11 @@ enum BatteryNowRoom {
         snapshot(registry, "baterai-gagal") { DemoBattery(level: 83, phase: .stillCharging) }
         snapshot(registry, "baterai-izin") { DemoBattery(level: 91, phase: .helperMissing) }
         snapshot(registry, "baterai-bentrok") { DemoBattery(level: 71, phase: .conflict(["AlDente"])) }
+        snapshot(registry, "baterai-izin-lama") {
+            let battery = DemoBattery()
+            battery.helperUpdateAvailable = true
+            return battery
+        }
         snapshot(registry, "baterai-kosong") {
             let battery = DemoBattery()
             battery.status = nil

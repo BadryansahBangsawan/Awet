@@ -39,6 +39,17 @@ struct BatteryPermissionPage: View {
                         Task { await model.installHelper(services.battery) }
                     }
                 }
+            case _ where services.battery.helperUpdateAvailable:
+                CenterStage(
+                    title: t("Izin baterai perlu diperbarui"),
+                    detail: t("Awet udah versi baru, pembantu baterainya belum. Butuh sekali password admin.")
+                ) {
+                    Vessel(.plugZap, size: 130, level: 50)
+                } actions: {
+                    PillButton(t("Perbarui"), icon: .refreshCw, width: 220, isBusy: model.isChangingHelper) {
+                        Task { await model.installHelper(services.battery) }
+                    }
+                }
             default:
                 CenterStage(title: t("Izin baterai terpasang"), detail: t("Awet bisa nyetop ngecas di batas kamu")) {
                     Vessel(.plugZap, size: 130, level: 90)

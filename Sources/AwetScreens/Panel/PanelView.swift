@@ -39,7 +39,13 @@ private struct PanelContent: View {
                 let face = BatteryFace(status)
                 tank(face)
                 PowerFlow(face: face, width: 280, compact: true) { await battery.setMode($0) }
-                if face.need == .nothing { PanelDisk(open: open) } else { PanelTrouble(need: face.need) }
+                if face.need != .nothing {
+                    PanelTrouble(need: face.need)
+                } else if battery.helperUpdateAvailable {
+                    PanelTrouble(need: .helperUpdate)
+                } else {
+                    PanelDisk(open: open)
+                }
             } else {
                 missing
                 PanelDisk(open: open)
@@ -142,6 +148,8 @@ private struct PanelTrouble: View {
                 PillButton(t("Coba lagi"), height: 32, isBusy: isBusy) { run { await services.battery.retryCutoff() } }
             case .helper:
                 PillButton(t("Pasang"), height: 32, isBusy: isBusy) { run { await services.battery.installHelper() } }
+            case .helperUpdate:
+                PillButton(t("Perbarui"), height: 32, isBusy: isBusy) { run { await services.battery.installHelper() } }
             default:
                 EmptyView()
             }
@@ -152,6 +160,7 @@ private struct PanelTrouble: View {
         switch need {
         case .cutoffFailed: t("Cabut dulu colokannya")
         case .helper: t("Izin baterai belum ada")
+        case .helperUpdate: t("Izin baterai perlu diperbarui")
         case .conflict(let app): t("Tutup %@ biar Awet bisa ngatur", app)
         case .unsupported: t("Cas di Mac ini nggak bisa diatur")
         case .nothing: ""

@@ -1446,5 +1446,10 @@
   "Lagi dibuka": "Open",
   "Hemat daya mati": "Low power off",
   "Hemat daya nyala": "Low power on",
-  "Batas watt: %@": "Watt limit: %@"
+  "Batas watt: %@": "Watt limit: %@",
+  "Perbarui": "Update",
+  "Perbarui izin baterai": "Update battery permission",
+  "Izin baterai perlu diperbarui": "Battery permission needs an update",
+  "Awet udah versi baru, pembantu baterainya belum. Klik buat perbarui.": "Awet is up to date, its battery helper is not. Click to update it.",
+  "Awet udah versi baru, pembantu baterainya belum. Butuh sekali password admin.": "Awet is up to date, its battery helper is not. It needs the admin password once."
 }
