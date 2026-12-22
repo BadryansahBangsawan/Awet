@@ -8,7 +8,6 @@ struct WelcomeView: View {
     @State private var model: WelcomeModel
     /// Water over the window between hello and the rest, and on the way out.
     @State private var flood = 0.0
-    @State private var isWashing = false
     @State private var goesBack = false
     @Environment(\.isStill) private var isStill: Bool
     @Environment(Navigator.self) private var navigator: Navigator
@@ -30,9 +29,9 @@ struct WelcomeView: View {
                 }
                 WelcomeFlood(level: flood)
             }
-            .animation(isStill || isWashing ? nil : Motion.card, value: model.step)
+            .animation(isStill || model.isWashing ? nil : Motion.card, value: model.step)
         }
-        .allowsHitTesting(!isWashing)
+        .allowsHitTesting(!model.isWashing)
         .background {
             // Escape steps back; it never skips the first run.
             Button("", action: back).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
@@ -54,7 +53,7 @@ struct WelcomeView: View {
     }
 
     private var slide: AnyTransition {
-        guard !isStill, !isWashing else { return .identity }
+        guard !isStill, !model.isWashing else { return .identity }
         let side: CGFloat = goesBack ? -70 : 70
         return .asymmetric(
             insertion: .opacity.combined(with: .offset(x: side)), removal: .opacity.combined(with: .offset(x: -side)))
@@ -79,7 +78,7 @@ struct WelcomeView: View {
     // MARK: Going on
 
     private func next() {
-        guard !isWashing else { return }
+        guard !model.isWashing else { return }
         goesBack = false
         if model.step == .hello {
             wash { _ = model.advance() }
@@ -91,12 +90,12 @@ struct WelcomeView: View {
     }
 
     private func goOn() {
-        guard !isWashing else { return }
+        guard !model.isWashing else { return }
         if model.isLast { leave() } else { _ = model.advance() }
     }
 
     private func back() {
-        guard !isWashing, model.index > 0 else { return }
+        guard !model.isWashing, model.index > 0 else { return }
         goesBack = true
         if model.index == 1 { wash(model.back) } else { model.back() }
     }
@@ -104,12 +103,12 @@ struct WelcomeView: View {
     /// Water rises over this step, `change` happens under it, then it sinks.
     private func wash(_ change: @escaping () -> Void) {
         guard !isStill else { return change() }
-        isWashing = true
+        model.isWashing = true
         withAnimation(WelcomeMotion.rise) {
             flood = 1
         } completion: {
             change()
-            withAnimation(WelcomeMotion.drain) { flood = 0 } completion: { isWashing = false }
+            withAnimation(WelcomeMotion.drain) { flood = 0 } completion: { model.isWashing = false }
         }
     }
 
@@ -119,7 +118,7 @@ struct WelcomeView: View {
             navigator.open(.summary)
             return model.finish()
         }
-        isWashing = true
+        model.isWashing = true
         withAnimation(WelcomeMotion.rise) {
             flood = 1
         } completion: {

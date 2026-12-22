@@ -28,9 +28,10 @@ struct SearchLiveTests {
 
     @Test(arguments: [true, false]) func typeAndReturnOpensTheFirstResult(still: Bool) async throws {
         let run = try Run(still: still)
-        await run.stage.rest(0.6)
+        await run.stage.fieldIsReady()
         await run.stage.type("spo")
         await run.stage.press(.returnKey)
+        await run.stage.until { !run.navigator.isSearching }
         #expect(!run.navigator.isSearching && run.navigator.room == .apps && run.navigator.request == "com.spotify.client")
         run.stage.window.close()
     }
@@ -41,7 +42,7 @@ struct SearchLiveTests {
             ([.right, .right, .left], .cleanup, false),
         ] {
             let run = try Run(still: true)
-            await run.stage.rest(0.6)
+            await run.stage.fieldIsReady()
             await run.stage.type("spo")
             for key in keys { await run.stage.press(key) }
             await run.stage.press(.returnKey)
@@ -50,7 +51,7 @@ struct SearchLiveTests {
         }
         // Down from the first suggestion is the one below it.
         let run = try Run(still: true)
-        await run.stage.rest(0.6)
+        await run.stage.fieldIsReady()
         await run.stage.press(.down)
         await run.stage.press(.returnKey)
         #expect(run.navigator.room == .apps && run.navigator.page[.apps] == "updates")
@@ -59,7 +60,7 @@ struct SearchLiveTests {
 
     @Test(arguments: ["", "spo"]) func escapeCloses(query: String) async throws {
         let run = try Run(still: false)
-        await run.stage.rest(0.6)
+        await run.stage.fieldIsReady()
         await run.stage.type(query)
         await run.stage.press(.escape)
         #expect(!run.navigator.isSearching && run.navigator.room == .summary)
@@ -68,14 +69,14 @@ struct SearchLiveTests {
 
     @Test func aClickOpensAResultAndTheCrossCloses() async throws {
         let first = try Run(still: true)
-        await first.stage.rest(0.6)
+        await first.stage.fieldIsReady()
         await first.stage.type("spo")
         // "Hapus", the third object.
         await first.stage.click(560, 220)
         #expect(first.navigator.room == .apps && first.services.apps.requestedUninstall != nil)
         first.stage.window.close()
         let second = try Run(still: true)
-        await second.stage.rest(0.6)
+        await second.stage.fieldIsReady()
         await second.stage.click(602, 132)
         #expect(!second.navigator.isSearching)
         second.stage.window.close()

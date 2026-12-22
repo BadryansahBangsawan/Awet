@@ -30,6 +30,8 @@ final class WelcomeModel {
     private var batteryProgress: WelcomePermission = .missing
     /// Why the limit could not be saved.
     private(set) var limitError: String?
+    /// The water is on its way between two steps; keys and clicks wait until it is gone.
+    var isWashing = false
 
     init(services: AppServices, defaults: UserDefaults = .standard) {
         self.services = services

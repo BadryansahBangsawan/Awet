@@ -138,6 +138,9 @@ struct WatchTests {
         defer { try? FileManager.default.removeItem(at: place) }
         let tool = place.appendingPathComponent("awet-uji")
         try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: tool)
+        // macOS sometimes kills a copied Apple tool for its signature, so the copy gets its own.
+        let sign = try Process.run(URL(fileURLWithPath: "/usr/bin/codesign"), arguments: ["-f", "-s", "-", tool.path])
+        sign.waitUntilExit()
         let process = Process()
         process.executableURL = tool
         process.arguments = ["30"]
@@ -148,6 +151,7 @@ struct WatchTests {
         model.start()
         model.add(.process("AWET-UJI"))
         await until { model.states[model.items[0].id] == .running }
+        #expect(process.isRunning, "macOS let the copied tool run")
         #expect(model.states[model.items[0].id] == .running)
         try await Task.sleep(for: .milliseconds(50))
         process.terminate()

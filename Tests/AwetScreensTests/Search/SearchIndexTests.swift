@@ -50,10 +50,15 @@ struct SearchIndexTests {
         }
         entries.append(SearchIndex.Entry(id: "long", name: String(repeating: "Panjang sekali namanya ", count: 40) + "akhir"))
         let index = SearchIndex(entries)
+        // Time on the processor, not on the clock: other builds on this Mac must not decide this test.
+        func cost(_ work: () -> Void) -> Duration {
+            let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            work()
+            return .nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start)
+        }
         var worst = Duration.zero
         for query in ["p", "ph", "pho", "photo", "photo e", "akhir", "o", "zzzz", "studio café"] {
-            // The best of five leaves out what other builds on this Mac do to one run.
-            let best = (0..<5).map { _ in ContinuousClock().measure { _ = index.search(query) } }.min() ?? .zero
+            let best = (0..<5).map { _ in cost { _ = index.search(query) } }.min() ?? .zero
             worst = max(worst, best)
         }
         print("500 apps, slowest keystroke: \(worst)")

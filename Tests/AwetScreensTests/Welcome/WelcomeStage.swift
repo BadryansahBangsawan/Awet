@@ -27,6 +27,15 @@ struct WelcomeStage {
 
     func rest(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
 
+    /// Waits for something that takes as long as the Mac is busy. The test itself still checks the outcome.
+    func until(_ condition: () -> Bool) async {
+        let clock = ContinuousClock(), end = clock.now + .seconds(20)
+        while !condition(), clock.now < end { await rest(0.02) }
+    }
+
+    /// Keys sent before the text field has the focus are lost.
+    func fieldIsReady() async { await until { window.firstResponder is NSText } }
+
     /// `x` and `y` count from the top left, as in the design.
     func click(_ x: CGFloat, _ y: CGFloat) async {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {

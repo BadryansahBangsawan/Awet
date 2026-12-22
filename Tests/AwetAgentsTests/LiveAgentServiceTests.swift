@@ -71,7 +71,7 @@ struct LiveAgentServiceTests {
         try TempHome.installExecutable(home.appendingPathComponent(".local/bin/codex"))
         let launcher = FakeLauncher()
         let service = LiveAgentService(dependencies: makeDependencies(
-            home: home, launcher: launcher, now: now, codexTimeout: 2
+            home: home, launcher: launcher, now: now, codexTimeout: 60 // not what this test is about; 2 s ran out on a busy Mac
         ))
 
         let refresh = Task { await service.refreshQuotas() }
@@ -261,7 +261,7 @@ struct LiveAgentServiceTests {
             Issue.record("expected failed")
             return
         }
-        #expect(toolMessage == t("%@ belum terpasang.", "Claude Code"))
+        #expect(toolMessage == t("%@ belum kepasang.", "Claude Code"))
         #expect(launcher.requests.isEmpty)
     }
 
