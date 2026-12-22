@@ -83,6 +83,21 @@ struct WelcomeLiveTests {
         run.stage.window.close()
     }
 
+    /// Tab reaches the limit first and the lower float next; the arrows move each by one.
+    @Test func arrowKeysMoveBothFloats() async throws {
+        let run = try Run(still: true)
+        _ = run.model.advance()
+        _ = run.model.advance()
+        await run.stage.rest(0.5)
+        await run.stage.press(.tab)
+        await run.stage.press(.up)
+        #expect(run.services.battery.settings.limit == 81 && run.services.battery.settings.resume == 70)
+        await run.stage.press(.tab)
+        await run.stage.press(.down)
+        #expect(run.services.battery.settings.limit == 81 && run.services.battery.settings.resume == 69)
+        run.stage.window.close()
+    }
+
     /// The water has to sink over Ringkas: for a while the top shows Ringkas and the bottom is still water.
     @Test func leavingDrainsIntoRingkas() async throws {
         let run = try Run(still: false)
