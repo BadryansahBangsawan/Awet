@@ -47,7 +47,7 @@ extension IslandTab {
         case .page(.cleaning): CGSize(width: 460, height: 172)
         case .page(.music): CGSize(width: 460, height: 186)
         case .page(.timer), .page(.controls): CGSize(width: 520, height: 172)
-        case .page(.notifications), .page(.calendar), .page(.downloads), .page(.sound), .page(.clipboard), .page(.notes): CGSize(width: 580, height: 218)
+        case .page(.notifications), .page(.calendar), .page(.downloads), .page(.sound), .page(.clipboard), .page(.notes), .page(.capture): CGSize(width: 580, height: 218)
         case .page(.camera): CGSize(width: 460, height: CameraPage.height + 44)
         case .page, .all: CGSize(width: 620, height: 134 + 108 * CGFloat(AllPage.rows(pages) - 1))
         }

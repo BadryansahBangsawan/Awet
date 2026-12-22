@@ -1,4 +1,5 @@
 import AwetCore
+import CoreGraphics
 import Foundation
 
 /// Invented contents for the pages in pictures. Nothing here reads the Mac.
@@ -17,6 +18,7 @@ enum SnapshotData {
         models.clipboard = clipboard(name)
         models.note = note(name)
         models.camera = CameraModel(fixed: camera(name))
+        models.capture = capture(name)
         return models
     }
 
@@ -109,6 +111,27 @@ enum SnapshotData {
         case "camera-failed": .failed
         default: .starting
         }
+    }
+
+    private static func capture(_ name: String) -> CaptureModel {
+        func shot(_ name: String, _ minutesAgo: Double, _ color: CGColor) -> CaptureItem {
+            let space = CGColorSpaceCreateDeviceRGB()
+            let paper = CGContext(
+                data: nil, width: 68, height: 48, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            paper?.setFillColor(color)
+            paper?.fill(CGRect(x: 0, y: 0, width: 68, height: 48))
+            return CaptureItem(url: URL(fileURLWithPath: "/demo/\(name).png"), date: Demo.now - minutesAgo * 60, picture: paper?.makeImage())
+        }
+        let scan: CaptureScan = switch name {
+        case "capture-denied": .denied
+        case "capture-empty": .items([])
+        default: .items([
+            shot("Tangkapan 2026-12-22 13.31.08", 5, CGColor(red: 0.3, green: 0.6, blue: 0.9, alpha: 1)),
+            shot("Screenshot 2026-12-22 at 11.02.44 halaman laporan penjualan cabang Serui", 154, CGColor(red: 0.9, green: 0.5, blue: 0.3, alpha: 1)),
+            shot("Screenshot 2026-12-19 at 08.10.12", 4700, CGColor(red: 0.5, green: 0.8, blue: 0.5, alpha: 1)),
+        ])
+        }
+        return CaptureModel(fixed: scan, needsPermission: name == "capture-ask", hasFailed: name == "capture-failed")
     }
 
     private static func fill(_ log: NewsLog) {

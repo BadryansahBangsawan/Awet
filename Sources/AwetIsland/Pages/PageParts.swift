@@ -44,6 +44,8 @@ struct PageList<Item: Identifiable, Row: View>: View {
     /// Rows that fit; more scroll.
     var visible = 4
     var takesKeys = true
+    /// The first row's place among the keys, when something above it takes keys too.
+    var firstKey = 0
     let open: (Item) -> Void
     @ViewBuilder let row: (Item) -> Row
     @Environment(\.isStill) private var isStill
@@ -56,7 +58,7 @@ struct PageList<Item: Identifiable, Row: View>: View {
                     ScrollView(.vertical) { rows(items[...]) }
                         .scrollIndicators(.never)
                         .scrollBounceBehavior(.basedOnSize)
-                        .onChange(of: model.keys.index) { _, index in if let index { reader.scrollTo(index) } }
+                        .onChange(of: model.keys.index) { _, index in if let index, index >= firstKey { reader.scrollTo(index - firstKey) } }
                 }
             }
         }
@@ -73,7 +75,7 @@ struct PageList<Item: Identifiable, Row: View>: View {
     private func rows(_ items: ArraySlice<Item>) -> some View {
         VStack(spacing: 2) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                row(item).environment(\.isChosen, model.keys.index == index).id(index)
+                row(item).environment(\.isChosen, model.keys.index == index + firstKey).id(index)
             }
         }
     }
@@ -106,17 +108,19 @@ struct PageRow<Mark: View, Extra: View>: View {
     var dragged: URL?
     /// Names keep their ending, sentences their beginning.
     var cut = Text.TruncationMode.middle
+    var markWidth: CGFloat = 24
     let action: () -> Void
     @ViewBuilder let mark: Mark
     @ViewBuilder let extra: Extra
     @State private var hovering = false
+    @Environment(\.isStill) private var isStill
     @Environment(\.isChosen) private var isChosen
 
     var body: some View {
         HStack(spacing: 4) {
             press {
                 HStack(spacing: 12) {
-                    mark.frame(width: 24, height: 24)
+                    mark.frame(width: markWidth, height: 24)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title).font(.awet(14, .semibold)).foregroundStyle(Ink.text).truncationMode(cut)
                         if let detail { Text(detail).font(.awet(12, .medium)).foregroundStyle(Ink.text2) }
@@ -144,8 +148,7 @@ struct PageRow<Mark: View, Extra: View>: View {
     @ViewBuilder
     private func press(@ViewBuilder _ content: () -> some View) -> some View {
         if let dragged {
-            content().contentShape(Rectangle()).onTapGesture(perform: action)
-                .onDrag { NSItemProvider(contentsOf: dragged) ?? NSItemProvider() }
+            content().overlay { if !isStill { FileDrag(files: [dragged], tip: tip, click: action) } }
         } else {
             Button(action: action, label: content).buttonStyle(PressStyle())
         }

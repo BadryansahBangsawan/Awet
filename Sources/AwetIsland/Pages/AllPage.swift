@@ -61,6 +61,7 @@ struct AllPage: View {
         case .clipboard: .clipboard
         case .notes: .notebookPen
         case .camera: .camera
+        case .capture: .scan
         default: .bot
         }
     }

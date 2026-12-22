@@ -62,7 +62,7 @@ struct DownloadFolder: DownloadSource {
 
 /// Folder events for as long as it lives. The folder is opened off the main thread: the first time, macOS holds that
 /// call until the user has answered its question.
-private final class FolderToken: Sendable {
+final class FolderToken: Sendable {
     private struct State {
         var source: (any DispatchSourceFileSystemObject)?
         var isOver = false

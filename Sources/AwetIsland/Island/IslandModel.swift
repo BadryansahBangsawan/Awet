@@ -7,7 +7,7 @@ import Observation
 @Observable
 final class IslandModel {
     /// Pages that exist. A page that is not built is absent everywhere instead of being an empty page.
-    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard, .notes, .camera]
+    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard, .notes, .camera, .capture]
 
     let services: AppServices
     let models: PageModels
@@ -31,6 +31,8 @@ final class IslandModel {
     var isAway = false { didSet { if isAway != oldValue { followBackground() } } }
     var isCovered = false { didSet { if isCovered != oldValue { settle() } } }
     @ObservationIgnored var openMainWindow: (String) -> Void = { _ in }
+    /// Until the shape of the island has settled.
+    @ObservationIgnored var aside = Duration.milliseconds(600)
     @ObservationIgnored var now: () -> Date = Date.init
     @ObservationIgnored private var waiting: [News] = []
     @ObservationIgnored private var dismissal: Task<Void, Never>?
@@ -196,6 +198,19 @@ final class IslandModel {
             close()
             services.agents.open(session)
         case .quotaLow, .cutoffFailed, .timerDone: follow(news)
+        }
+    }
+
+    /// The island steps aside for the picture and comes back with it.
+    func take(_ kind: CaptureKind) {
+        guard models.capture.isReady() else { return }
+        close()
+        Task {
+            try? await Task.sleep(for: aside)
+            let result = await models.capture.take(kind)
+            guard result != .cancelled, pages.contains(.capture) else { return }
+            open(.page(.capture))
+            if result == .failed { models.capture.fail() }
         }
     }
 
