@@ -204,6 +204,15 @@ private enum ArtifactRules {
     ]
     static let prefixes = ["cmake-build"]
 
+    /// Every file that marks a folder as a project, for any of the build folders above.
+    static let projectMarkers = Set((names + ["cmake-build"]).flatMap { rule(for: $0)?.markers ?? [] })
+    private static let exactMarkers = projectMarkers.filter { !$0.hasPrefix("*") }.union([".git"])
+    private static let markerEndings = projectMarkers.filter { $0.hasPrefix("*") }.map { String($0.dropFirst()) }
+
+    static func isMarker(_ name: String) -> Bool {
+        exactMarkers.contains(name) || markerEndings.contains { name.hasSuffix($0) }
+    }
+
     static func isArtifactName(_ name: String) -> Bool {
         names.contains(name) || prefixes.contains { name.hasPrefix($0) }
     }
@@ -536,6 +545,12 @@ struct ProjectJunkFinder: Sendable {
     }
 
     // MARK: Helpers
+
+    /// True for a git repository and for a folder with a project file such as `package.json`.
+    static func isProject(_ folder: URL, fileManager: FileManager) -> Bool {
+        let entries = (try? fileManager.contentsOfDirectory(atPath: folder.path)) ?? []
+        return entries.contains(where: ArtifactRules.isMarker)
+    }
 
     private static func marker(_ markers: [String], in project: URL, fileManager: FileManager) -> String? {
         for marker in markers where !marker.hasPrefix("*") {

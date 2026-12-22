@@ -208,8 +208,8 @@ public protocol DuplicateService: AnyObject, Observable {
     func scanFiles() async
     func scanPhotos() async
     func cancel()
-    /// Refuses to trash the last copy of a set.
-    func trash(_ urls: [URL]) async -> CleanResult
+    /// `kept` holds the copy that stays of each set, as chosen on screen. Refused: a copy in `kept`, and the last copy of a set.
+    func trash(_ urls: [URL], keeping kept: Set<URL>) async -> CleanResult
 }
 
 @MainActor

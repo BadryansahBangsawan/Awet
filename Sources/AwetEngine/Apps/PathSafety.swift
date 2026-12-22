@@ -49,10 +49,12 @@ enum PathGuard {
         FileIdentity(path: path)?.isLink ?? false
     }
 
-    /// True for `com.apple.x`, but also `group.com.apple.notes` and `243LU875E5.groups.com.apple.podcasts`.
+    /// True for `com.apple.x`, but also `group.com.apple.notes` and `243LU875E5.groups.com.apple.podcasts`. Shortcuts still
+    /// uses the name of Workflow, the app it came from: `group.is.workflow.my.app`.
     static func belongsToAppleOrAwet(_ name: String) -> Bool {
         let lower = "." + name.lowercased() + "."
         return lower == ".apple." || lower.contains(".com.apple.") || lower.contains(".com.awet.")
+            || lower.contains(".is.workflow.")
             || lower == ".awet.app." || lower == ".awet-helper."
     }
 

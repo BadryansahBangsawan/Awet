@@ -217,8 +217,11 @@ public final class LiveDuplicateService: DuplicateService {
 
     // MARK: - Trash
 
-    public func trash(_ urls: [URL]) async -> CleanResult {
+    public func trash(_ urls: [URL], keeping kept: Set<URL> = []) async -> CleanResult {
         var result = CleanResult()
+        // The finders compare every copy with the first of its set, so the chosen one goes in front.
+        fileGroups = fileGroups.map { DuplicateGroup(digest: $0.digest, files: keptFirst($0.files, kept, \.url)) }
+        photoGroups = photoGroups.map { keptFirst($0, kept, \.url) }
         for url in urls {
             if let reason = await refusal(movingToTrash: url) {
                 result.failures.append(.init(path: url.path, reason: reason))
@@ -235,6 +238,13 @@ public final class LiveDuplicateService: DuplicateService {
             ))
         }
         return result
+    }
+
+    private func keptFirst<File>(_ files: [File], _ kept: Set<URL>, _ url: (File) -> URL) -> [File] {
+        guard let index = files.firstIndex(where: { kept.contains(url($0)) }), index > 0 else { return files }
+        var files = files
+        files.insert(files.remove(at: index), at: 0)
+        return files
     }
 
     /// Moves one copy. Returns why not, or nil when it is in the Trash.

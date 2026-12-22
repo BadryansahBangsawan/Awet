@@ -7,7 +7,7 @@ struct JunkCleaner {
         var result = CleanResult()
         /// Items that are gone completely.
         var gone: Set<String> = []
-        /// Items that lost some of their folders, with what is left.
+        /// Items that lost some of their files, with what is left.
         var shrunk: [FoundItem] = []
         /// How much each path in `result.trashed` weighs.
         var trashedSizes: [URL: Int64] = [:]
@@ -68,13 +68,19 @@ struct JunkCleaner {
             outcome.result.trashed[url] = URL(fileURLWithPath: destination)
             outcome.trashedSizes[url] = files.first { $0.path == source }?.size ?? 0
         }
-        let left = files.filter { !result.cleanedPaths.contains($0.path) }
+        let left = files.filter { !result.cleanedPaths.contains($0.path) }.map { file in
+            guard let size = result.remainingSizes[file.path] else { return file }
+            var file = file
+            file.size = size
+            file.companionPaths.removeAll { !FileManager.default.fileExists(atPath: $0) }
+            return file
+        }
         for file in left {
             fail(file.path, (result.refusals[file.path] ?? .notCleanable).text, &outcome)
         }
         if left.isEmpty {
             outcome.gone.insert(entry.item.id)
-        } else if left.count < files.count {
+        } else if left.count < files.count || !result.remainingSizes.isEmpty {
             outcome.shrunk.append(entry.keeping(left))
         }
     }

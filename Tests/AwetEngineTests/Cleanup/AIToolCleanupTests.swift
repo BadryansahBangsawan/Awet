@@ -128,6 +128,41 @@ import Foundation
         #expect(!(result.trashedPaths.isEmpty), "Opt-in history must be moved to the Trash, not unlinked")
     }
 
+    /// A session that lost its transcript is no longer offered, so its folder would be left for good.
+    @Test func aSessionWhoseFolderCannotGoKeepsItsTranscript() async throws {
+        let relative = ".claude/projects/-Users-test-demo/77777777-7777-7777-7777-777777777777"
+        let transcript = try createSession(relative + ".jsonl", modified: oldDate)
+        try createFile(relative + "/step.log", size: 8192)
+        let scan = await makeScanner().scanCategory(.aiApps)
+        let session = try #require(scan.items.first { $0.path == transcript })
+        let trash = path("trash")
+        try createDirectory("trash")
+        let log = URL(fileURLWithPath: path("cleanup.log"))
+        func clean(failing: String) async -> CleaningEngine.CleaningResult {
+            let engine = CleaningEngine(
+                cleanupLog: CleanupLog(fileURL: log), homeDirectory: home, isAppRunning: { _ in false },
+                trashOperation: { url in
+                    if url.path == failing { throw CocoaError(.fileWriteUnknown) }
+                    let destination = trash + "/" + url.lastPathComponent
+                    try FileManager.default.moveItem(atPath: url.path, toPath: destination)
+                    return destination
+                })
+            return await engine.cleanItems([session])
+        }
+
+        let first = await clean(failing: path(relative))
+        #expect(first.cleanedPaths.isEmpty && first.trashedSpace == 0)
+        #expect(fileManager.fileExists(atPath: transcript))
+        #expect(fileManager.fileExists(atPath: path(relative)))
+
+        let second = await clean(failing: transcript)
+        #expect(second.cleanedPaths.isEmpty && second.freedSpace == 0)
+        #expect(second.trashedSpace == 8192)
+        #expect(second.trashedDestinations.keys.sorted() == [path(relative)])
+        #expect(try String(contentsOf: log, encoding: .utf8).split(separator: "\n").contains { $0.contains("trashed") && $0.contains(relative) })
+        #expect(fileManager.fileExists(atPath: transcript))
+    }
+
     @Test func trashedHistoryIsNotCountedAsFreedSpace() async throws {
         let transcript = try createSession(
             ".claude/projects/-Users-test-demo/66666666-6666-6666-6666-666666666666.jsonl",

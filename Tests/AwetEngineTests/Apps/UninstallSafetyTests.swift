@@ -82,6 +82,31 @@ import AwetCore
         #expect(!left.contains { $0.hasPrefix(".awet") }, "nothing may stay behind in the system folder")
     }
 
+    @Test func anItemThatCannotGoBackReturnsToTheTrash() async throws {
+        let fixture = try Fixture()
+        fixture.configureCodesign()
+        try fixture.useRealShell()
+        let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+        let helper = try fixture.writeFile("Library/PrivilegedHelperTools/com.example.fixture.helper", content: "h")
+        let daemon = try fixture.createDirectory("Library/Application Support/Fixture")
+        let service = LiveAppsService(environment: fixture.env)
+        let plan = await service.plan(for: app)
+        let result = await service.uninstall(plan, only: [try #require(item(plan, helper)).id, try #require(item(plan, daemon)).id])
+        try #require(result.trashed.count == 2)
+        let locked = helper.deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked) }
+
+        let left = await service.putBack(result)
+
+        #expect(left.failures.map(\.path) == [helper.path])
+        #expect(left.trashed == result.trashed.filter { $0.key == helper })
+        for trashed in left.trashed.values { #expect(FileManager.default.fileExists(atPath: trashed.path), "\(trashed.path) is stranded") }
+        #expect(FileManager.default.fileExists(atPath: daemon.path))
+        let system = try FileManager.default.contentsOfDirectory(atPath: fixture.env.systemLibrary.path)
+        #expect(!system.contains { $0.hasPrefix(".awet") })
+    }
+
     @Test func rootNeverMovesOutOfAFolderAnotherProgramCanSwap() async throws {
         let fixture = try Fixture()
         fixture.configureCodesign()
@@ -273,6 +298,26 @@ import AwetCore
         let plan = await LiveAppsService(environment: fixture.env).plan(for: app)
         for url in kept { #expect(item(plan, url)?.tickedByDefault != true, "\(url.lastPathComponent) is still used by the other copy") }
         #expect(plan.leftovers.first { $0.kind == .permissions }?.tickedByDefault != true)
+    }
+
+    /// Only macOS knows a copy on another disk or in the Downloads folder; the Applications folders do not show it.
+    @Test func secondCopyOutsideApplicationsKeepsItsSettings() async throws {
+        let fixture = try Fixture()
+        fixture.configureCodesign()
+        let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+        let copy = try fixture.makeApp(at: "Elsewhere/Fixture.app", bundleID: "com.example.fixture", name: "Fixture")
+        let settings = try fixture.writeFile("home/Library/Preferences/com.example.fixture.plist")
+        let cache = try fixture.writeFile("home/Library/Caches/com.example.fixture/data").deletingLastPathComponent()
+        fixture.env.appLocations = { $0 == "com.example.fixture" ? [app.url, copy.url] : [] }
+        let service = LiveAppsService(environment: fixture.env)
+        let plan = await service.plan(for: app)
+        for url in [settings, cache] { #expect(item(plan, url)?.tickedByDefault != true, "\(url.lastPathComponent)") }
+
+        for gone in [fixture.trashDirectory.appendingPathComponent("Fixture.app"), fixture.url("Nowhere/Fixture.app")] {
+            fixture.env.appLocations = { _ in [app.url, gone] }
+            let alone = await LiveAppsService(environment: fixture.env).plan(for: app)
+            #expect(item(alone, settings)?.tickedByDefault == true, "\(gone.path) is no copy")
+        }
     }
 
     @Test func anotherAppWithALongerIDKeepsItsFiles() async throws {

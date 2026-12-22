@@ -4,8 +4,10 @@ import AwetCore
 
 /// Finds leftovers whose owner app is no longer installed, by the id in their name, container metadata, service files and
 /// system extensions. Never offered: what an installed app claims, what belongs to Apple, folders the user excluded, and
-/// names that are not clearly an app id, such as `config.json`. When the same maker still has an app here, the item is
-/// shown but not ticked: shared parts of its apps are named after the maker.
+/// names that are not clearly an app id, such as `config.json`. Ticked only with a sign that an app was here and left: a
+/// container it made, its installer record, or a service whose program is gone. An id that no app has proves nothing, because
+/// command line tools have such folders too. When the same maker still has an app here, the item is not ticked either: shared
+/// parts of its apps are named after the maker.
 struct OrphanScanner {
     let env: AppEnvironment
 
@@ -24,6 +26,9 @@ struct OrphanScanner {
         guard !installedSummaries.isEmpty, env.appFoldersAreReadable else { return [] }
         var candidates: [Candidate] = []
         var seen: Set<String> = []
+        /// Ids of apps that were here and are gone, in lower case.
+        var goneApps: Set<String> = []
+        let receipts = BundleEvidenceCollector(env: env)
 
         let excluded = env.excludedPaths()
         let jobs = LaunchdScanner.jobs(in: env)
@@ -37,8 +42,7 @@ struct OrphanScanner {
             else { return }
             candidates.append(Candidate(
                 identifier: identifier, url: url, kind: kind, layer: layer,
-                // A helper that a service still runs may belong to a tool without an app.
-                proof: programsInUse.contains(url.path) ? nil : proof ?? t("App %@ udah nggak kepasang.", identifier), bytes: bytes))
+                proof: proof, bytes: bytes))
         }
 
         // Simple directories: one level.
@@ -73,7 +77,12 @@ struct OrphanScanner {
                 if isContainerDir, let metadata = UninstallSelection.containerMetadata(at: url),
                    let metaID = metadata.identifier, !metaID.isEmpty {
                     identifier = metaID
-                    if let creator = metadata.creator, isOwned(creator, by: installedSummaries) { continue }
+                    if let creator = metadata.creator {
+                        if isAppleIdentifier(creator) || isOwned(creator, by: installedSummaries) { continue }
+                        if AppIdentifier.isValid(creator) {
+                            goneApps.formUnion([creator.lowercased(), AppIdentifier.owner(of: metaID).lowercased()])
+                        }
+                    }
                 }
                 addCandidate(identifier: AppIdentifier.owner(of: identifier), url: url, kind: kind, layer: layer)
             }
@@ -124,7 +133,12 @@ struct OrphanScanner {
         var groupsByID: [String: [Leftover]] = [:]
         var displayNames: [String: String] = [:]
         let makers = Set(installedSummaries.compactMap { InstalledAppSummaryBuilder.vendorPrefix($0.bundleID) })
+        for id in Set(candidates.map { $0.identifier.lowercased() }).subtracting(goneApps)
+        where receipts.recordsAGoneApp(id) { goneApps.insert(id) }
         for candidate in candidates {
+            // A helper that a service still runs may belong to a tool without an app.
+            let isGoneApp = goneApps.contains(candidate.identifier.lowercased()) && !programsInUse.contains(candidate.url.path)
+            let proof = candidate.proof ?? (isGoneApp ? t("App %@ udah nggak kepasang.", candidate.identifier) : nil)
             let key = candidate.identifier.lowercased()
             let size = candidate.bytes ?? (measuresSizes ? PrivateSize.total(of: candidate.url) : 0)
             let sharesMaker = InstalledAppSummaryBuilder.vendorPrefix(candidate.identifier).map(makers.contains) ?? false
@@ -135,7 +149,7 @@ struct OrphanScanner {
                 paths: candidate.kind == .systemExtension ? [] : [candidate.url],
                 bytes: size,
                 count: 1,
-                ownership: sharesMaker ? .unclear : candidate.proof.map { .proven($0) } ?? .unclear
+                ownership: sharesMaker ? .unclear : proof.map { .proven($0) } ?? .unclear
             )
             groupsByID[key, default: []].append(leftover)
             displayNames[key] = displayNames[key] ?? candidate.identifier
@@ -190,6 +204,8 @@ struct OrphanScanner {
                 return true
             }
             if summary.claimedNames.contains(lower) { return true }
+            // Discord is `com.hnc.Discord`, and its parts are named `com.discord.…`.
+            if lower.split(separator: ".").dropFirst().contains(where: { summary.claimedNames.contains(String($0)) }) { return true }
         }
         // The app may live outside the Applications folders, on another disk for example.
         var parts = lower.split(separator: ".")

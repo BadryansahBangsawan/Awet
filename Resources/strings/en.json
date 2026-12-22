@@ -1361,6 +1361,7 @@
   "Isi unduhannya bukan versi baru app ini, jadi nggak dipasang.": "The download isn't a newer version of this app, so it wasn't installed.",
   "Versi barunya butuh macOS yang lebih baru.": "The new version needs a newer macOS.",
   "App-nya nggak bisa diganti. Versi lamanya tetap aman.": "The app couldn't be replaced. The old version is still there.",
+  "Versi barunya nggak lolos cek, jadi jangan dibuka. Versi lamanya aman di %@": "The new version failed its check, so don't open it. The old version is safe at %@",
   "Update-nya belum dicek. Cek ulang dulu, ya.": "This update hasn't been checked. Check again first.",
   "App %@ udah nggak kepasang.": "The app %@ is no longer installed.",
   "Program layanan latar ini udah nggak ada.": "The program of this background service is gone.",

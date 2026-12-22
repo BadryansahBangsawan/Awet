@@ -67,6 +67,33 @@ import Testing
         #expect(!(result.groups.flatMap(\.files).contains { $0.url.path.contains("Archive.app/") }))
     }
 
+    /// Copies inside a project or a repository belong to it: without them it breaks.
+    @Test func scanLeavesHiddenFilesAndProjectsAlone() async throws {
+        let folder = try makeTemporaryFolder()
+        let markers = [
+            "repo/.git/HEAD", "node/package.json", "rust/Cargo.toml", "ios/App.xcodeproj/project.pbxproj", "deep/er/py/pyproject.toml",
+        ]
+        for marker in markers {
+            try write("marker of \(marker)", to: folder.appendingPathComponent(marker))
+            let project = folder.appendingPathComponent(marker.components(separatedBy: "/").prefix(marker.hasPrefix("deep") ? 3 : 1).joined(separator: "/"))
+            try write("shared source", to: project.appendingPathComponent("src/a.txt"))
+        }
+        try write("shared source", to: folder.appendingPathComponent(".hidden/a.txt"))
+        try write("shared source", to: folder.appendingPathComponent(".secret"))
+        try write("shared source", to: folder.appendingPathComponent("deep/er/a.txt"))
+        let finder = DuplicateFinder(cleanupLog: .test)
+
+        #expect(try await finder.scan(folders: [folder]).groups.isEmpty)
+        try write("shared source", to: folder.appendingPathComponent("plain/a.txt"))
+        let found = try await finder.scan(folders: [folder]).groups.flatMap(\.files).map(\.url.path)
+        #expect(Set(found.map { String($0.dropFirst(folder.path.count + 1)) }) == ["deep/er/a.txt", "plain/a.txt"])
+
+        for project in ["repo", "node", "ios"] {
+            try write("shared source", to: folder.appendingPathComponent("\(project)/b.txt"))
+            #expect(try await finder.scan(folders: [folder.appendingPathComponent(project)]).groups.isEmpty, "\(project) as the chosen folder")
+        }
+    }
+
     @Test func datalessFileFlagIsRecognizedWithoutReadingFileContents() {
         #expect(DuplicateFinder.isDatalessFile(flags: UInt32(SF_DATALESS)))
         #expect(DuplicateFinder.isDatalessFile(flags: UInt32(SF_DATALESS) | UInt32(UF_HIDDEN)))
@@ -246,6 +273,7 @@ import Testing
     }
 
     private func write(_ string: String, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try #require(string.data(using: .utf8)).write(to: url, options: .atomic)
     }
 }

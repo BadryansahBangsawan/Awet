@@ -168,7 +168,8 @@ actor DuplicateFinder {
     }
 
     /// Several folders are compared as one, so a copy in Downloads and a copy
-    /// in Documents are found. Folders that cannot be read are left out.
+    /// in Documents are found. Folders that cannot be read are left out, and so
+    /// are hidden files, repositories and projects: their copies are needed.
     func scan(
         folders: [URL],
         progress: @escaping ProgressHandler = { _ in }
@@ -190,11 +191,11 @@ actor DuplicateFinder {
             .ubiquitousItemDownloadingStatusKey,
             .contentModificationDateKey
         ]
-        for folder in readable {
+        for folder in readable where !ProjectJunkFinder.isProject(folder, fileManager: fileManager) {
             guard let enumerator = fileManager.enumerator(
                 at: folder,
                 includingPropertiesForKeys: keys,
-                options: [.skipsPackageDescendants],
+                options: [.skipsPackageDescendants, .skipsHiddenFiles],
                 errorHandler: { url, error in
                     skipped.append(DuplicateSkippedFile(
                         url: url.standardizedFileURL,
@@ -223,6 +224,10 @@ actor DuplicateFinder {
                 if Self.isCloudPlaceholder(at: normalizedURL) {
                     enumerator.skipDescendants()
                     skipped.append(DuplicateSkippedFile(url: normalizedURL, reason: .cloudPlaceholder, detail: nil))
+                    continue
+                }
+                if Self.isDirectory(at: normalizedURL) {
+                    if ProjectJunkFinder.isProject(normalizedURL, fileManager: fileManager) { enumerator.skipDescendants() }
                     continue
                 }
                 // Empty files are all alike, and code depends on them (__init__.py).

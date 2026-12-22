@@ -102,6 +102,29 @@ struct CleanModelTests {
         #expect(gigabytes(model.report?.trashedBytes ?? 0) == 28.9)
     }
 
+    @Test func aSecondPutBackOnlyAsksForWhatFailed() async throws {
+        let model = model(), service = FakeCleanup()
+        model.ask(service.groups)
+        let asked = model.askedItems
+        await model.confirm(service)
+        let all = try #require(model.report?.restorable(.project)?.trashed)
+        let stuck = try #require(all.keys.first { $0.lastPathComponent == "target" })
+        let before = try #require(model.report?.trashedBytes)
+        let bytes = try #require(asked.first { $0.paths.contains(stuck) }?.bytes)
+        let whole = try #require(model.report?.outcomes.first { $0.kind == .project }?.trashed.bytes)
+        service.putBackFailures = [.init(path: stuck.path, reason: "sudah ada")]
+
+        await model.putBack(.project, service)
+        #expect(model.report?.trashedBytes == before - (whole - bytes))
+        #expect(model.report?.result.trashed.keys.filter { all[$0] != nil } == [stuck])
+
+        service.putBackFailures = []
+        await model.putBack(.project, service)
+        #expect(service.putBackRequests.last?.trashed.keys.map(\.self) == [stuck])
+        #expect(model.report?.trashedBytes == before - whole)
+        #expect(model.report?.restorable(.project) == nil)
+    }
+
     @Test func permanentKindsCannotBePutBack() async {
         let model = model(), service = FakeCleanup()
         model.ask(service.groups)

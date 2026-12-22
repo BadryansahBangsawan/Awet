@@ -184,7 +184,7 @@ public final class DemoDuplicates: DuplicateService {
     public func scanFiles() async {}
     public func scanPhotos() async {}
     public func cancel() {}
-    public func trash(_ urls: [URL]) async -> CleanResult { CleanResult() }
+    public func trash(_ urls: [URL], keeping kept: Set<URL>) async -> CleanResult { CleanResult() }
 }
 
 @MainActor @Observable

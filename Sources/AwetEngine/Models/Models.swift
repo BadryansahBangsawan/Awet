@@ -26,7 +26,7 @@ struct CleanableItem: Identifiable, Hashable {
     let id = UUID()
     let name: String
     let path: String
-    let size: Int64
+    var size: Int64
     let category: CleaningCategory
     var isSelected: Bool
     let lastModified: Date?

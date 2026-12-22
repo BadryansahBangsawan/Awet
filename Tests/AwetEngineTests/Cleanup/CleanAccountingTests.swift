@@ -192,4 +192,28 @@ struct CleanAccountingTests {
         #expect(trashedDestination(in: blocked, for: file)?.path == secondCopy.path)
         #expect(service.history.map(\.trashedBytes) == [8192])
     }
+
+    @Test func aDeleteThatStopsHalfwayCountsWhatWentAndShowsTheRest() async throws {
+        let sandbox = try TestSandbox()
+        defer { sandbox.cleanUp() }
+        let cache = sandbox.home.appendingPathComponent("Library/Caches/App")
+        for index in 0..<40 { try makeFixtureFile(cache.appendingPathComponent("part\(index)/a.bin"), size: 40_960) }
+        let locked = cache.appendingPathComponent("part7").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked) }
+        let service = makeCleanupService(sandbox: sandbox, defaults: MemoryDefaults(), engineCategories: [.userCache])
+        await service.scan()
+        let item = try #require(service.items(.cache).first)
+        #expect(item.bytes == 40 * 40_960)
+
+        let result = await service.clean([item])
+
+        let left = FileSizeCalculator.directorySize(of: cache)
+        try #require(left > 0 && left < item.bytes, "the delete did not stop halfway")
+        #expect(result.failures.map(\.path) == [cache.path])
+        #expect(result.freedBytes == item.bytes - left)
+        #expect(result.bytesByKind == [.cache: item.bytes - left])
+        #expect(service.items(.cache).map(\.bytes) == [left])
+        #expect(service.history.map(\.freedBytes) == [item.bytes - left])
+    }
 }
