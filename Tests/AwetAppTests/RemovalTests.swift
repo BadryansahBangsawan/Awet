@@ -1,0 +1,89 @@
+import AwetScreens
+import Foundation
+import Testing
+@testable import AwetApp
+
+@MainActor
+private final class FakeMac {
+    var steps: [String] = []
+    var installed = true
+    var helperError: String?
+    var login = true
+    var present: Set<String> = ["Library/Caches/com.awet.app", "Library/Application Support/Awet", "Library/Application Support/Sift"]
+    var failing: String?
+    let home = URL(fileURLWithPath: "/fake/home")
+
+    private func name(_ url: URL) -> String { String(url.path.dropFirst(home.path.count + 1)) }
+
+    var removal: AwetRemoval {
+        AwetRemoval(
+            helperIsInstalled: { self.installed },
+            removeHelper: {
+                self.steps.append("helper")
+                if self.helperError == nil { self.installed = false }
+                return self.helperError
+            },
+            opensAtLogin: { self.login },
+            removeLoginItem: { self.steps.append("login") },
+            stopWork: { self.steps.append("stop") },
+            home: home,
+            app: URL(fileURLWithPath: "/fake/Awet.app"),
+            exists: { self.present.contains(self.name($0)) },
+            delete: {
+                if self.failing == self.name($0) { throw CocoaError(.fileWriteNoPermission) }
+                self.steps.append("delete \(self.name($0))")
+            },
+            trash: { self.steps.append("trash \($0.path)") },
+            forgetSettings: { self.steps.append("settings") },
+            resetPermissions: { self.steps.append("permissions") },
+            quit: { self.steps.append("quit") })
+    }
+}
+
+@MainActor
+struct RemovalTests {
+    @Test func removesInTheWrittenOrderAndLeavesSiftAlone() async throws {
+        let mac = FakeMac()
+        try await mac.removal.run()
+        #expect(mac.steps == [
+            "helper", "login", "stop", "delete Library/Caches/com.awet.app", "trash /fake/home/Library/Application Support/Awet",
+            "settings", "permissions", "trash /fake/Awet.app", "quit",
+        ])
+    }
+
+    @Test func aHelperThatStaysStopsEverythingElse() async {
+        let mac = FakeMac()
+        mac.helperError = "Dibatalkan."
+        await #expect(throws: SettingsHookError.self) { try await mac.removal.run() }
+        #expect(mac.steps == ["helper"])
+    }
+
+    @Test func aHelperAlreadyGoneIsNotAskedForAgain() async throws {
+        let mac = FakeMac()
+        mac.installed = false
+        mac.login = false
+        try await mac.removal.run()
+        #expect(mac.steps.first == "stop")
+    }
+
+    @Test func aFileThatCannotGoKeepsTheApp() async {
+        let mac = FakeMac()
+        mac.failing = "Library/Caches/com.awet.app"
+        await #expect(throws: SettingsHookError.self) { try await mac.removal.run() }
+        #expect(!mac.steps.contains("trash /fake/Awet.app") && !mac.steps.contains("quit"))
+    }
+}
+
+struct UpdateRecordTests {
+    @Test func saysCheckedOnlyAfterACheckFinished() {
+        let record = UpdateRecord(defaults: MemoryDefaults())
+        #expect(record.checkedAt == nil)
+        let date = Date(timeIntervalSince1970: 1000)
+        record.finished(found: "2.0.0", at: date)
+        #expect(record.checkedAt == date)
+        #expect(record.found(running: "1.0.0") == "2.0.0")
+        #expect(record.found(running: "2.0.0") == nil)
+        record.skip()
+        #expect(record.found(running: "1.0.0") == nil)
+    }
+}

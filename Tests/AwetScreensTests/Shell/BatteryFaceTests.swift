@@ -90,3 +90,16 @@ struct BatteryFaceTests {
         #expect(battery.status?.effectiveLimit == 65)
     }
 }
+
+@MainActor
+struct AttentionUpdateTests {
+    @Test func saysNothingIsNewOnlyAfterACheck() {
+        let apps = DemoApps()
+        var services = Demo.services()
+        services.apps = apps
+        apps.updates = .idle
+        #expect(!AttentionItem.top(services, count: 20).contains(.allUpToDate))
+        apps.updates = .ready([])
+        #expect(AttentionItem.top(services, count: 20).contains(.allUpToDate))
+    }
+}

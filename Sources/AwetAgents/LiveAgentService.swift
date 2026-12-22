@@ -53,7 +53,8 @@ public final class LiveAgentService: AgentService {
     static let quotaInterval: TimeInterval = 300
     static let retryInterval: TimeInterval = 30
     @ObservationIgnored private var isRunning = false
-    @ObservationIgnored private var quotaTask: Task<Void, Never>?
+    /// The refresh the service started on its own.
+    @ObservationIgnored private(set) var quotaTask: Task<Void, Never>?
     @ObservationIgnored private var activeChat: ActiveChat?
 
     private struct ActiveChat {

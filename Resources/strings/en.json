@@ -47,7 +47,6 @@
   "Klik buat lihat pembaruannya.": "Click to see the update.",
   "Disk hampir penuh": "Disk almost full",
   "Sisa %@. Buka Bersihkan buat nguras.": "%@ left. Open Clean to drain it.",
-  "Agent belum tersambung.": "Agents aren't connected yet.",
   "Pilih satu aplikasi buat dihapus.": "Choose one app to remove.",
   "Pasang pembantu Awet dulu, baru mode ini bisa dipakai.": "Install Awet's helper first to use this mode.",
   "Aturan ini belum lengkap. Cek hari, jam, dan batasnya.": "This rule isn't complete. Check the days, times, and limit.",
@@ -786,7 +785,7 @@
   "Kamu buang sendiri atau tetap ada": "You trash it yourself, or it stays",
   "Udah. Sekarang tarik Awet.app ke Tempat Sampah.": "Done. Now drag Awet.app to the Trash.",
   "Copot Awet?": "Uninstall Awet?",
-  "App, setelan, dan riwayatnya dihapus permanen. File kamu aman.": "The app, its settings, and history are deleted for good. Your files are safe.",
+  "App dan catatan island masuk Tempat Sampah, setelan dan riwayat dihapus. File kamu aman.": "The app and the island note go to the Trash; settings and history are deleted. Your files are safe.",
   "Izin baterai dan nyala otomatis dicabut. App-nya kamu buang sendiri di Finder.": "Battery permission and open at login are removed. Trash the app yourself in Finder.",
   "Copot": "Uninstall",
   "Nyala otomatis": "Open at login",
@@ -965,5 +964,7 @@
   "%@ nggak bisa dijalanin.": "%@ could not be started.",
   "Belum diizinkan": "Not allowed yet",
   "%d aplikasi": "%d apps",
-  "Nggak bisa dibaca": "Could not be read"
+  "Nggak bisa dibaca": "Could not be read",
+  "Pembantu baterai belum kecabut. Coba lagi.": "The battery helper is still there. Try again.",
+  "Nggak bisa hapus %@": "Couldn't remove %@"
 }

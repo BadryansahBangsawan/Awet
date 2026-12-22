@@ -35,7 +35,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         uninstallService = provider
         NSApp.servicesProvider = provider
         SingleInstance.listen { [weak self] in self?.open(nil) }
-        startNotices()
         Composition.start(services)
         followPreferences()
         if LaunchRules.showsWindow(atLogin: atLogin) { open(nil) }
@@ -67,10 +66,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func makeWindow() -> MainWindowController {
         MainWindowController(
-            services: services, navigator: navigator, hooks: Composition.settingsHooks(demo: isDemo), reduceMotion: reduceMotion
+            services: services, navigator: navigator, hooks: hooks(), reduceMotion: reduceMotion
         ) {
             NSApp.setActivationPolicy(.accessory)
         }
+    }
+
+    private func hooks() -> any SettingsHooks {
+        Composition.settingsHooks(services, demo: isDemo) { [weak self] in
+            self?.companion?.stop()
+            self?.notices?.stop()
+        }
+    }
+
+    /// Apps dropped on the Dock icon (Info.plist, CFBundleDocumentTypes).
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if let app = UninstallServiceProvider.app(in: urls) { showUninstall(app) }
     }
 
     /// The request is the app's path, which is also `AppInfo.id`.
@@ -106,7 +117,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             language = services.preferences.language
             reloadLanguage()
         }
-        if services.preferences.onboardingDone, companion == nil { startCompanion() }
+        if services.preferences.onboardingDone, companion == nil {
+            startCompanion()
+            startNotices()
+        }
     }
 
     /// The island and the mascot, after the first run. They follow `preferences.placement` themselves.

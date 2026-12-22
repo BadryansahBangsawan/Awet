@@ -360,14 +360,16 @@ struct LiveAgentServiceTests {
         ))
         service.start()
         defer { service.stop() }
-        #expect(await waitFor { service.quotas.count == 1 })
+        await service.quotaTask?.value
+        #expect(service.quotas.count == 1)
 
         try FileManager.default.removeItem(at: config)
         try TempHome.write(home.appendingPathComponent(".claude/sessions/5100.json"), Fixtures.claudeSession(
             pid: 5100, id: "s", cwd: home.path, startedAtMs: Fixtures.startedEpoch * 1000, status: "busy"
         ))
         watcher.fire()
-        #expect(await waitFor { service.sessions.count == 1 })
+        #expect(await waitFor { service.sessions.first?.state == .working })
+        await service.quotaTask?.value
         #expect(service.quotas.count == 1)
 
         clock.advance(301)
@@ -375,7 +377,9 @@ struct LiveAgentServiceTests {
             pid: 5100, id: "s", cwd: home.path, startedAtMs: Fixtures.startedEpoch * 1000, status: "idle"
         ))
         watcher.fire()
-        #expect(await waitFor { service.quotas.isEmpty })
+        #expect(await waitFor { service.sessions.first?.state == .done })
+        await service.quotaTask?.value
+        #expect(service.quotas.isEmpty)
     }
 
     private func answerCodex(_ launcher: FakeLauncher, count: Int) async {

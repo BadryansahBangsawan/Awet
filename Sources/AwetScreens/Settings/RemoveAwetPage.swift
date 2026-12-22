@@ -61,7 +61,7 @@ struct RemoveAwetPage: View {
             ConfirmCard(
                 icon: .trash2, title: t("Copot Awet?"),
                 detail: canRemove
-                    ? t("App, setelan, dan riwayatnya dihapus permanen. File kamu aman.")
+                    ? t("App dan catatan island masuk Tempat Sampah, setelan dan riwayat dihapus. File kamu aman.")
                     : t("Izin baterai dan nyala otomatis dicabut. App-nya kamu buang sendiri di Finder."),
                 button: t("Copot"), cancel: { asks = false },
                 confirm: {

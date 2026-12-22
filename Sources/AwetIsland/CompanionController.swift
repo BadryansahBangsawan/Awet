@@ -62,7 +62,6 @@ public final class CompanionController {
         island.models.control.sleepAgain()
         closeMascot()
         setAgents(false)
-        facts = nil
     }
 
     // MARK: following the services

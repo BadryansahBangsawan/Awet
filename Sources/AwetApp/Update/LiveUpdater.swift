@@ -13,6 +13,7 @@ final class LiveUpdater: NSObject, UpdaterService {
     private(set) var availableVersion: String?
     private(set) var lastChecked: Date?
     var canCheck: Bool { controller != nil }
+    @ObservationIgnored private let record = UpdateRecord(defaults: .standard)
 
     @ObservationIgnored private(set) var controller: SPUStandardUpdaterController?
 
@@ -33,7 +34,8 @@ final class LiveUpdater: NSObject, UpdaterService {
             return
         }
         self.controller = controller
-        lastChecked = updater.lastUpdateCheckDate
+        lastChecked = record.checkedAt
+        availableVersion = record.found(running: currentVersion)
 
         // Sparkle stays quiet until the next daily check, so ask once (without any window)
         // to bring the hint back after a relaunch.
@@ -57,21 +59,28 @@ final class LiveUpdater: NSObject, UpdaterService {
 extension LiveUpdater: SPUUpdaterDelegate {
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
         availableVersion = item.displayVersionString
+        finished()
     }
 
     func updaterDidNotFindUpdate(_ updater: SPUUpdater, error: any Error) {
         availableVersion = nil
+        finished()
+    }
+
+    private func finished() {
+        let date = Date()
+        record.finished(found: availableVersion, at: date)
+        lastChecked = date
     }
 
     func updater(
         _ updater: SPUUpdater, userDidMake choice: SPUUserUpdateChoice, forUpdate updateItem: SUAppcastItem,
         state: SPUUserUpdateState
     ) {
-        if choice == .skip { availableVersion = nil }
-    }
-
-    func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?) {
-        lastChecked = updater.lastUpdateCheckDate
+        if choice == .skip {
+            availableVersion = nil
+            record.skip()
+        }
     }
 }
 

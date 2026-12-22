@@ -1,6 +1,8 @@
 import AppKit
+import AwetAgents
 import AwetBattery
 import AwetCore
+import AwetMonitor
 import AwetScreens
 import AwetUI
 import SwiftUI
@@ -18,7 +20,7 @@ enum Composition {
             battery: LiveBatteryService(),
             // Not wired yet: replace each stand-in with the real service when its module is merged.
             cleanup: EmptyCleanup(), duplicates: EmptyDuplicates(), spaceMap: EmptySpaceMap(), apps: EmptyApps(),
-            system: EmptySystem(), agents: EmptyAgents(),
+            system: LiveSystemService(), agents: LiveAgentService(),
             updater: LiveUpdater(), preferences: Preferences())
     }
 
@@ -32,9 +34,16 @@ enum Composition {
         (services.battery as? LiveBatteryService)?.stop()
     }
 
-    /// What Setelan asks of the app itself. A demo never touches the real login item.
-    static func settingsHooks(demo: Bool) -> any SettingsHooks {
-        demo ? DemoSettingsHooks() : SystemSettingsHooks.shared
+    /// What Setelan asks of the app itself. A demo never touches the real login item, and only a real Awet.app can
+    /// remove itself. The island's monitor and agent readers are started by the pages that show them.
+    static func settingsHooks(_ services: AppServices, demo: Bool, stopWork: @escaping () -> Void) -> any SettingsHooks {
+        guard !demo else { return DemoSettingsHooks() }
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return SystemSettingsHooks.shared }
+        let removal = AwetRemoval.live(services) {
+            stopWork()
+            stop(services)
+        }
+        return SystemSettingsHooks { try await removal.run() }
     }
 
     /// The menu bar popover.
