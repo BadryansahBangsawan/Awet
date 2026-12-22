@@ -1,6 +1,4 @@
-import AppKit
 import AwetCore
-import Darwin
 import Foundation
 
 /// Finds the places the old Sift scanner did not cover: browser and Electron
@@ -9,163 +7,89 @@ import Foundation
 struct NewJunkScanner: Sendable {
     let home: URL
     let now: Date
-    let runningIdentifiers: Set<String>
     let varFolderRoots: [URL]
     let appSupportRoot: URL
 
-    init(
-        home: URL,
-        now: Date,
-        runningIdentifiers: Set<String>,
-        varFolderRoots: [URL] = VarFolderPolicy.defaultRoots
-    ) {
+    init(home: URL, now: Date, varFolderRoots: [URL] = VarFolderPolicy.defaultRoots) {
         self.home = home.standardizedFileURL
         self.now = now
-        self.runningIdentifiers = Set(runningIdentifiers.map { $0.lowercased() })
         self.varFolderRoots = varFolderRoots
         appSupportRoot = self.home.appendingPathComponent("Library/Application Support", isDirectory: true)
     }
 
-    /// Bundle identifiers and names of apps running right now. Captured on the
-    /// main actor before the background scan starts.
-    static func runningAppIdentifiers() -> Set<String> {
-        var values: Set<String> = []
-        for app in NSWorkspace.shared.runningApplications {
-            if let bundleID = app.bundleIdentifier, !bundleID.isEmpty { values.insert(bundleID) }
-            if let name = app.localizedName, !name.isEmpty { values.insert(name) }
-        }
-        return values
-    }
-
     // MARK: - Browser and Electron caches
 
-    func scanApplicationSupportCaches() -> [JunkItem] {
-        let manager = FileManager()
-        guard let enumerator = manager.enumerator(
+    /// One item per app, with every cache folder of that app.
+    func scanApplicationSupportCaches() -> [FoundItem] {
+        let claimed = ScanEngine.rootsClaimedByAITools(home: home.path, under: appSupportRoot.path)
+        var foldersByApp: [String: [URL]] = [:]
+        for folder in applicationSupportCacheFolders() where !claimed.contains(folder.path) {
+            foldersByApp[appKey(for: folder), default: []].append(folder)
+        }
+        return foldersByApp.compactMap { key, folders in
+            let paths = folders.sorted { $0.path < $1.path }
+            let sizes = paths.map { FileSizeCalculator.privateSize(of: $0) ?? 0 }
+            let bytes = sizes.reduce(Int64(0)) { $0.saturatedSum($1) }
+            guard bytes > 0, let owner = CacheOwner.of(path: paths[0].path, home: home) else { return nil }
+            let item = JunkItem(
+                id: "appsupport-cache|\(key)", name: owner.displayName, bundleID: owner.bundleID, paths: paths,
+                bytes: bytes, method: .permanent, suggested: true
+            )
+            return FoundItem(item, kind: .cache, sizes: sizes, category: .userCache)
+        }
+    }
+
+    private func applicationSupportCacheFolders() -> [URL] {
+        guard let enumerator = FileManager().enumerator(
             at: appSupportRoot,
             includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
             options: [.skipsPackageDescendants],
             errorHandler: { _, _ in true }
         ) else { return [] }
-
-        struct Owner {
-            var paths: [URL] = []
-            var names: [String] = []
-            var bundleID: String?
+        var folders: [URL] = []
+        var hasMore = true
+        while hasMore, !Task.isCancelled {
+            autoreleasepool {
+                guard let url = enumerator.nextObject() as? URL else {
+                    hasMore = false
+                    return
+                }
+                let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                guard values?.isDirectory == true, values?.isSymbolicLink != true else { return }
+                if ProviderPaths.isProviderOwned(url.path, homeDirectory: home) {
+                    enumerator.skipDescendants()
+                } else if isCacheFolder(url) {
+                    // Same spelling as `home`: /private/var is /var.
+                    folders.append(url.standardizedFileURL)
+                    enumerator.skipDescendants()
+                } else if enumerator.level >= 5 {
+                    // Caches sit a few levels below the app folder, never this deep.
+                    enumerator.skipDescendants()
+                }
+            }
         }
-        var owners: [String: Owner] = [:]
-        var inspected = 0
-
-        while let url = enumerator.nextObject() as? URL {
-            if Task.isCancelled { break }
-            inspected += 1
-            if inspected > 120_000 { break }
-            let relative = relativeComponents(of: url, root: appSupportRoot)
-            guard let name = relative.last else { continue }
-            if relative.count > 6 {
-                enumerator.skipDescendants()
-                continue
-            }
-            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            if values?.isSymbolicLink == true {
-                enumerator.skipDescendants()
-                continue
-            }
-            guard values?.isDirectory == true else { continue }
-            if ProviderPaths.isProviderOwned(url.path, homeDirectory: home) {
-                enumerator.skipDescendants()
-                continue
-            }
-            let parentName = relative.dropLast().last ?? ""
-            let isCache = name == "GPUCache"
-                || name == "Code Cache"
-                || (name == "CacheStorage" && parentName == "Service Worker")
-            guard isCache else {
-                // Cache lists sit several levels below the app folder. A
-                // deeper tree cannot hide another cache we promise to clean.
-                if relative.count >= 5 { enumerator.skipDescendants() }
-                continue
-            }
-            enumerator.skipDescendants()
-            guard let owner = ownerInfo(relative: relative) else { continue }
-            let key = owner.bundleID ?? owner.names.joined(separator: "/")
-            guard !key.isEmpty else { continue }
-            var existing = owners[key] ?? Owner()
-            existing.paths.append(url)
-            existing.names.append(contentsOf: owner.names)
-            if existing.bundleID == nil { existing.bundleID = owner.bundleID }
-            owners[key] = existing
-        }
-
-        var items: [JunkItem] = []
-        for (key, owner) in owners.sorted(by: { $0.key < $1.key }) {
-            let paths = owner.paths.sorted { $0.path < $1.path }
-            let bytes = paths.reduce(Int64(0)) { total, path in
-                guard let size = FileSizeCalculator.privateSize(of: path) else { return total }
-                return total.saturatedSum(size)
-            }
-            guard bytes > 0 else { continue }
-            let running = owner.names.contains { isRunning(name: $0) }
-            let displayName = owner.names.last(where: { !$0.isEmpty }) ?? key
-            let note = running ? "Tutup \(displayName) dulu supaya cache ini bisa dibersihkan." : nil
-            items.append(JunkItem(
-                id: "appsupport-cache|\(key)",
-                name: displayName,
-                bundleID: owner.bundleID,
-                paths: paths,
-                bytes: bytes,
-                method: .permanent,
-                suggested: !running,
-                note: note
-            ))
-        }
-        return items.sorted { $0.bytes > $1.bytes }
+        return folders
     }
 
-    private func ownerInfo(relative: [String]) -> (names: [String], bundleID: String?)? {
-        guard let cacheIndex = relative.firstIndex(where: {
-            $0 == "GPUCache" || $0 == "Code Cache" || $0 == "Service Worker"
-        }) else { return nil }
-        var prefix = Array(relative.prefix(cacheIndex))
-        while let last = prefix.last, last == "Default" || last.hasPrefix("Profile ") || last == "Cache"
-        {
-            prefix.removeLast()
-        }
-        guard !prefix.isEmpty else { return nil }
-        let bundleID = prefix.first?.contains(".") == true ? prefix.first : nil
-        var names = prefix
-        if let bundleID, let index = names.firstIndex(of: bundleID) {
-            names.remove(at: index)
-            names.append(bundleID)
-        }
-        // Prefer the most specific folder name for display/running checks, and
-        // keep the top-level one too so "Google/Chrome" still matches Chrome.
-        let specific = names.last ?? prefix.last ?? ""
-        if let first = prefix.first, first != specific { names.insert(first, at: 0) }
-        return (names.filter { !$0.isEmpty }, bundleID)
-    }
-
-    private func isRunning(name: String) -> Bool {
-        let key = name.lowercased()
-        guard key.count >= 2 else { return false }
-        if runningIdentifiers.contains(key) { return true }
-        return runningIdentifiers.contains { identifier in
-            identifier == key || identifier.contains(key) || key.contains(identifier)
+    private func isCacheFolder(_ url: URL) -> Bool {
+        switch url.lastPathComponent {
+        case "GPUCache", "Code Cache": return true
+        case "CacheStorage": return url.deletingLastPathComponent().lastPathComponent == "Service Worker"
+        default: return false
         }
     }
 
-    private func relativeComponents(of url: URL, root: URL) -> [String] {
-        let rootPath = root.standardizedFileURL.path
-        let path = url.standardizedFileURL.path
-        guard path.hasPrefix(rootPath + "/") else { return [] }
-        return path.dropFirst(rootPath.count + 1).split(separator: "/").map(String.init)
+    /// "Google/Chrome" for a maker with several apps, else the app's own folder.
+    private func appKey(for folder: URL) -> String {
+        let parts = folder.path.dropFirst(appSupportRoot.path.count + 1).split(separator: "/").map(String.init)
+        return parts.prefix(CacheOwner.isMakerFolder(parts[0]) && parts.count > 2 ? 2 : 1).joined(separator: "/")
     }
 
     // MARK: - /var/folders C and T
 
-    func scanPerUserVarFolders() -> [JunkItem] {
+    func scanPerUserVarFolders() -> [FoundItem] {
         let manager = FileManager()
-        var items: [JunkItem] = []
+        var items: [FoundItem] = []
         let roots = VarFolderPolicy.normalizedRoots(varFolderRoots).map { URL(fileURLWithPath: $0, isDirectory: true) }
         for root in roots {
             guard manager.fileExists(atPath: root.path),
@@ -178,23 +102,24 @@ struct NewJunkScanner: Sendable {
                 guard inspection.isOfferable else { continue }
                 let url = URL(fileURLWithPath: path)
                 let size = FileSizeCalculator.privateSize(of: url) ?? inspection.size
-                items.append(JunkItem(
+                let item = JunkItem(
                     id: "varfolder|\(path)",
                     name: name,
                     paths: [url],
                     bytes: size,
                     method: .permanent,
                     suggested: false,
-                    note: "Umurnya lebih dari 3 hari, jadi Awet nggak nyentangnya otomatis."
-                ))
+                    note: t("Umurnya lebih dari 3 hari. Centang kalau mau dibersihkan.")
+                )
+                items.append(FoundItem(item, kind: .cache, sizes: [size], category: .systemJunk))
             }
         }
-        return items.sorted { $0.bytes > $1.bytes }
+        return items
     }
 
     // MARK: - Developer package caches
 
-    func scanDeveloperCaches() -> [JunkItem] {
+    func scanDeveloperCaches() -> [FoundItem] {
         struct Candidate {
             let name: String
             let relative: String
@@ -206,16 +131,16 @@ struct NewJunkScanner: Sendable {
             Candidate(name: "Gradle", relative: ".gradle/caches", suggested: true, method: .permanent, note: nil),
             Candidate(name: "Cargo", relative: ".cargo/registry", suggested: true, method: .permanent, note: nil),
             Candidate(name: "Maven", relative: ".m2/repository", suggested: false, method: .trash,
-                      note: "Bisa dipakai build lokal, jadi nggak dicentang otomatis."),
+                      note: t("Bisa dipakai build lokal, jadi nggak dicentang otomatis.")),
         ]
-        var items: [JunkItem] = []
+        var items: [FoundItem] = []
         for candidate in candidates {
             let url = home.appendingPathComponent(candidate.relative, isDirectory: true)
             var isDirectory: ObjCBool = false
             guard FileManager().fileExists(atPath: url.path, isDirectory: &isDirectory),
                   isDirectory.boolValue,
                   let bytes = FileSizeCalculator.privateSize(of: url), bytes > 0 else { continue }
-            items.append(JunkItem(
+            let item = JunkItem(
                 id: "developer|\(url.path)",
                 name: candidate.name,
                 paths: [url],
@@ -223,14 +148,15 @@ struct NewJunkScanner: Sendable {
                 method: candidate.method,
                 suggested: candidate.suggested,
                 note: candidate.note
-            ))
+            )
+            items.append(FoundItem(item, kind: .developer, sizes: [bytes], category: .xcodeJunk))
         }
         return items
     }
 
     // MARK: - Android emulators
 
-    func scanAndroidAVD() -> [JunkItem] {
+    func scanAndroidAVD() -> [FoundItem] {
         let manager = FileManager()
         let root = home.appendingPathComponent(".android/avd", isDirectory: true)
         guard manager.fileExists(atPath: root.path),
@@ -245,19 +171,20 @@ struct NewJunkScanner: Sendable {
         if folders.isEmpty, !names.isEmpty {
             folders = [root]
         }
-        var items: [JunkItem] = []
+        var items: [FoundItem] = []
         for folder in folders {
             let bytes = FileSizeCalculator.privateSize(of: folder) ?? 0
-            items.append(JunkItem(
+            let item = JunkItem(
                 id: "avd|\(folder.path)",
                 name: folder.lastPathComponent,
                 paths: [folder],
                 bytes: bytes,
                 method: .trash,
                 suggested: false,
-                note: "Isinya data emulator Android. Hapus cuma kalau emulatornya udah nggak dipakai."
-            ))
+                note: t("Isinya data emulator Android. Hapus cuma kalau emulatornya udah nggak dipakai.")
+            )
+            items.append(FoundItem(item, kind: .largeFiles, sizes: [bytes], category: .userCache))
         }
-        return items.sorted { $0.bytes > $1.bytes }
+        return items
     }
 }

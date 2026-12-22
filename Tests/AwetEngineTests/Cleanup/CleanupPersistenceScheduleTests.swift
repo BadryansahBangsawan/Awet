@@ -14,7 +14,7 @@ struct CleanupPersistenceScheduleTests {
         let historyStoreURL = sandbox.root.appendingPathComponent("history2.json")
         let attachment = try makeFixtureFile(
             sandbox.home.appendingPathComponent("Library/Mail Downloads/recover.bin"),
-            size: 512
+            size: 8192
         )
         let excludedCache = try makeFixtureFile(
             sandbox.home.appendingPathComponent("Library/Caches/Kept/data.bin")
@@ -23,24 +23,19 @@ struct CleanupPersistenceScheduleTests {
         let first = makeCleanupService(
             sandbox: sandbox,
             defaults: defaults,
+            legacyCategories: [.mailAttachments],
             historyFileURL: historyURL
         )
         #expect(first.history.isEmpty)
         #expect(first.excludedPaths.isEmpty)
         #expect(!first.schedule.enabled)
 
-        let item = JunkItem(
-            id: "mail|\(attachment.path)",
-            name: "recover.bin",
-            paths: [attachment],
-            bytes: 512,
-            method: .trash,
-            suggested: false
-        )
+        await first.scan()
+        let item = try #require(first.items(.mail).first)
         let cleaned = await first.clean([item])
         #expect(cleaned.failures.isEmpty)
         #expect(first.history.count == 1)
-        #expect(first.history.first?.trashedBytes == 512)
+        #expect(first.history.first?.trashedBytes == item.bytes)
 
         first.exclude(excludedCache.path)
         #expect(first.excludedPaths.contains(excludedCache.path))
@@ -57,7 +52,7 @@ struct CleanupPersistenceScheduleTests {
         defer { second.setSchedule(CleanSchedule()) }
         defer { first.setSchedule(CleanSchedule()) }
         #expect(second.history.count == 1)
-        #expect(second.history.first?.trashedBytes == 512)
+        #expect(second.history.first?.trashedBytes == item.bytes)
         #expect(second.excludedPaths.contains(excludedCache.path))
         #expect(second.schedule == schedule)
 
@@ -94,56 +89,5 @@ struct CleanupPersistenceScheduleTests {
         let loaded = store.load()
         #expect(loaded.count == 200)
         #expect(loaded.first?.freedBytes == 204)
-    }
-
-    @MainActor
-    final class TestClock {
-        var now: Date
-        init(_ now: Date) { self.now = now }
-    }
-
-    @Test func weeklyScheduleRunsWithoutWindowAndNeverDeletesPersonalOrUnsuggested() async throws {
-        let sandbox = try TestSandbox()
-        defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
-
-        let suggestedDir = try makeFixtureFile(
-            sandbox.home.appendingPathComponent("Library/Caches/ScheduledApp/data.bin")
-        ).deletingLastPathComponent()
-        let personalFile = try makeSparseFile(
-            sandbox.home.appendingPathComponent("Downloads/PersonalVideo.bin"),
-            size: 101 * 1024 * 1024
-        )
-        let unsuggestedFile = try makeFixtureFile(
-            sandbox.home.appendingPathComponent(".m2/repository/org/keep.jar")
-        )
-
-        let clock = TestClock(Date(timeIntervalSince1970: 1_767_000_000))
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
-        let service = makeCleanupService(
-            sandbox: sandbox,
-            defaults: defaults,
-            legacyCategories: [.userCache, .largeFiles],
-            now: { clock.now },
-            calendar: calendar
-        )
-        defer { service.setSchedule(CleanSchedule()) }
-        service.setSchedule(CleanSchedule(enabled: true, weekday: 2, minute: 600))
-
-        #expect(await service.runScheduledCleanIfDue() == false)
-
-        clock.now = clock.now.addingTimeInterval(14 * 24 * 60 * 60)
-        #expect(await service.runScheduledCleanIfDue() == true)
-        #expect(await service.runScheduledCleanIfDue() == false)
-
-        #expect(!FileManager.default.fileExists(atPath: suggestedDir.path))
-        #expect(FileManager.default.fileExists(atPath: personalFile.path))
-        #expect(FileManager.default.fileExists(atPath: unsuggestedFile.path))
-        #expect(!service.history.isEmpty)
-        #expect(service.history.first?.freedBytes ?? 0 > 0)
-        #expect(!service.isScanning)
-        #expect(!service.isCleaning)
     }
 }

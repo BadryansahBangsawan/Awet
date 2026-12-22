@@ -28,34 +28,19 @@ struct NewJunkPlacesTests {
         let scanner = NewJunkScanner(
             home: sandbox.home,
             now: Date(),
-            runningIdentifiers: [],
             varFolderRoots: []
         )
-        let all = scanner.scanApplicationSupportCaches()
+        let all = scanner.scanApplicationSupportCaches().map(\.item)
         let allPaths = Set(all.flatMap { $0.paths.map { $0.standardizedFileURL.path } })
         #expect(allPaths.contains(gpuCache.deletingLastPathComponent().standardizedFileURL.path))
         #expect(allPaths.contains(codeCache.deletingLastPathComponent().standardizedFileURL.path))
         #expect(allPaths.contains(serviceWorkerCache.deletingLastPathComponent().standardizedFileURL.path))
 
-        let runningScanner = NewJunkScanner(
-            home: sandbox.home,
-            now: Date(),
-            runningIdentifiers: ["Chrome"],
-            varFolderRoots: []
-        )
-        let chrome = try #require(
-            runningScanner.scanApplicationSupportCaches().first {
-                $0.paths.contains { $0.path.hasSuffix("Code Cache") }
-            }
-        )
-        #expect(!chrome.suggested)
-        #expect(chrome.note?.contains("Tutup") == true)
-
         let runningService = makeCleanupService(
             sandbox: sandbox,
             defaults: defaults,
             legacyCategories: [],
-            runningIdentifiers: { ["com.example.Browser"] }
+            runningIdentifiers: { ["com.example.Browser", "Chrome"] }
         )
         await runningService.scan()
         let runningItem = try #require(
@@ -65,6 +50,9 @@ struct NewJunkPlacesTests {
         )
         #expect(!runningItem.suggested)
         #expect(runningItem.note?.contains("Tutup") == true)
+        let chrome = try #require(runningService.items(.cache).first { $0.name == "Google Chrome" })
+        #expect(!chrome.suggested)
+        #expect(chrome.note?.contains("Google Chrome") == true)
 
         let idleDefaults = try makeTestDefaults()
         defer { idleDefaults.cleanUp() }

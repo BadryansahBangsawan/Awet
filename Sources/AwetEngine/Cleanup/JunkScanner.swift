@@ -1,0 +1,103 @@
+import AwetCore
+import Foundation
+
+/// Finds what fills each tile. Everything runs off the main actor, and a
+/// cancelled scan stops its file walks too.
+struct JunkScanner {
+    let home: URL
+    let engine: ScanEngine
+    let legacyCategories: Set<CleaningCategory>
+    let varFolderRoots: [URL]
+    let projectRoots: [URL]
+    let excludedPaths: [String]
+    let cleanupLog: CleanupLog
+    let now: Date
+
+    func scan(_ kind: JunkKind) async -> [FoundItem] {
+        let places = NewJunkScanner(home: home, now: now, varFolderRoots: varFolderRoots)
+        switch kind {
+        case .cache:
+            return await engineItems([.systemJunk, .userCache], kind: kind)
+                + detached { places.scanApplicationSupportCaches() + places.scanPerUserVarFolders() }
+        case .project:
+            return await projects()
+        case .developer:
+            return await engineItems([.xcodeJunk, .brewCache, .nodeCache, .dockerCache], kind: kind)
+                + detached { places.scanDeveloperCaches() }
+        case .installer:
+            return await engineItems([.installers], kind: kind)
+        case .aiTools:
+            return await engineItems([.aiApps], kind: kind)
+        case .largeFiles:
+            return await engineItems([.largeFiles], kind: kind) + detached { places.scanAndroidAVD() }
+        case .phoneBackup:
+            return await phoneBackups()
+        case .mail:
+            return await engineItems([.mailAttachments], kind: kind)
+        }
+    }
+
+    private func engineItems(_ categories: [CleaningCategory], kind: JunkKind) async -> [FoundItem] {
+        var found: [FoundItem] = []
+        for category in categories where legacyCategories.contains(category) && !Task.isCancelled {
+            found += await engine.scanCategory(category).items
+                .filter { !$0.isActionItem }
+                .map { FoundItem(sayingTrash($0), kind: kind) }
+        }
+        return found
+    }
+
+    /// The engine always moves this build folder to the Trash; the item says so.
+    private func sayingTrash(_ item: CleanableItem) -> CleanableItem {
+        guard XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(item.path, homeDirectory: home) else { return item }
+        var item = item
+        item.movesToTrash = true
+        return item
+    }
+
+    private func projects() async -> [FoundItem] {
+        guard !projectRoots.isEmpty else { return [] }
+        let finder = ProjectJunkFinder(git: GitCommandLine(homeDirectory: home), excludedPaths: excludedPaths)
+        guard let result = try? await finder.scan(roots: projectRoots, progress: { _ in }) else { return [] }
+        return result.artifacts.map { artifact in
+            FoundItem(
+                JunkItem(
+                    id: "project|\(artifact.url.path)", name: artifact.url.lastPathComponent, paths: [artifact.url],
+                    bytes: artifact.size, method: .trash, suggested: true,
+                    note: t("Folder ini dibuat ulang sama tool-nya.")
+                ),
+                kind: .project, source: .project(artifact)
+            )
+        }
+    }
+
+    private func phoneBackups() async -> [FoundItem] {
+        let excluded = excludedPaths
+        let service = DeviceBackupService(homeDirectory: home, exclusions: { excluded }, cleanupLog: cleanupLog)
+        guard let scan = try? await service.scan() else { return [] }
+        return await detached {
+            scan.backups.map { backup in
+                FoundItem(
+                    JunkItem(
+                        id: "phoneBackup|\(backup.url.path)", name: backup.name, paths: [backup.url],
+                        bytes: FileSizeCalculator.privateSize(of: backup.url) ?? backup.allocatedSize,
+                        method: .trash, suggested: false,
+                        note: t("Cadangan perangkat kamu, jadi nggak dicentang otomatis.")
+                    ),
+                    kind: .phoneBackup, source: .backup(backup)
+                )
+            }
+        }
+    }
+
+    private func detached(_ work: @escaping @Sendable () -> [FoundItem]) async -> [FoundItem] {
+        await runDetached(work)
+    }
+}
+
+/// Runs blocking work off the caller's actor. A plain detached task keeps
+/// going when its caller is cancelled; this one stops with it.
+func runDetached<T: Sendable>(_ work: @escaping @Sendable () async -> T) async -> T {
+    let task = Task.detached(priority: .userInitiated, operation: work)
+    return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+}
