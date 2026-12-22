@@ -132,7 +132,7 @@ struct LiveAgentServiceTests {
 
         #expect(watcher.starts == 1)
         #expect(watcher.watchedRoots == SessionsReader.watchRoots(homeDirectory: home))
-        #expect(service.sessions.map(\.id) == ["sess-live"])
+        #expect(await waitFor { service.sessions.map(\.id) == ["sess-live"] })
         let stream = service.send("halo")
         let chatTask = Task { () -> [ChatEvent] in
             var events: [ChatEvent] = []
@@ -380,6 +380,28 @@ struct LiveAgentServiceTests {
         #expect(await waitFor { service.sessions.first?.state == .done })
         await service.quotaTask?.value
         #expect(service.quotas.isEmpty)
+    }
+
+    @Test func theSessionFilesAreReadOffTheMainThread() async throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try TempHome.installExecutable(home.appendingPathComponent(".local/bin/claude"))
+        try TempHome.write(home.appendingPathComponent(".claude/sessions/4242.json"), Fixtures.claudeSession(
+            pid: 4242, id: "sess-live", cwd: home.path, startedAtMs: Fixtures.startedEpoch * 1000, status: "busy"
+        ))
+        let onMain = Counter(), offMain = Counter()
+        let watcher = FakeWatcher()
+        // Asked in the middle of reading each file, so it runs on the reading thread.
+        let service = LiveAgentService(dependencies: makeDependencies(home: home, watcher: watcher, isAlive: { _ in
+            Thread.isMainThread ? onMain.increment() : offMain.increment()
+            return true
+        }))
+        service.start()
+        defer { service.stop() }
+        #expect(await waitFor { service.sessions.count == 1 })
+        watcher.fire()
+        #expect(await waitFor { offMain.value >= 2 })
+        #expect(onMain.value == 0)
     }
 
     private func answerCodex(_ launcher: FakeLauncher, count: Int) async {

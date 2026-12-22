@@ -91,6 +91,33 @@ struct SessionsTests {
         #expect(sessions.first?.id == "rollout-done")
     }
 
+    /// "beres! 12 menit" counts from here, so it must be the last task and not the start of the session.
+    @Test func aClaudeSessionCountsFromItsLastTask() throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = home.appendingPathComponent(".claude/sessions/4242.json")
+        let reader = SessionsReader(homeDirectory: home, isProcessAlive: { _ in true })
+        for prompted in [600.0, 4200.0] {
+            let start = Int(Fixtures.startedEpoch * 1000)
+            let at = Int((Fixtures.startedEpoch + prompted) * 1000)
+            try TempHome.write(file, #"{"pid":4242,"sessionId":"s","cwd":"/home/person/project","startedAt":\#(start),"promptedAt":\#(at),"status":"busy"}"#)
+            #expect(reader.read(now: now).first?.since == Date(timeIntervalSince1970: Fixtures.startedEpoch + prompted))
+        }
+    }
+
+    @Test func aCodexSessionCountsFromItsLastTask() throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = home.appendingPathComponent(".codex/sessions/2026/12/22/rollout-two.jsonl")
+        try TempHome.write(file, Fixtures.codexRollout(id: "two", completed: true, extraLines: [
+            #"{"timestamp":"2026-12-22T09:05:00.000Z","type":"event_msg","payload":{"type":"task_complete"}}"#,
+            #"{"timestamp":"2026-12-22T10:10:00.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"t2"}}"#,
+        ]))
+        try TempHome.touch(file, modified: now.addingTimeInterval(-10))
+        let session = SessionsReader(homeDirectory: home, isProcessAlive: { _ in false }).read(now: now).first
+        #expect(session?.since == ISO8601DateFormatter().date(from: "2026-12-22T10:10:00Z"))
+    }
+
     @Test func missingFoldersGiveNoSessions() throws {
         let home = try TempHome.make()
         defer { try? FileManager.default.removeItem(at: home) }

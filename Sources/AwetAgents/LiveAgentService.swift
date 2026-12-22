@@ -56,6 +56,12 @@ public final class LiveAgentService: AgentService {
     /// The refresh the service started on its own.
     @ObservationIgnored private(set) var quotaTask: Task<Void, Never>?
     @ObservationIgnored private var activeChat: ActiveChat?
+    /// The session files are read here: blocking reads stay off the main thread and off the shared task threads.
+    @ObservationIgnored private let sessionQueue = DispatchQueue(label: "awet.agents.read", qos: .utility)
+    /// Goes up at every stop, so a late reading is dropped.
+    @ObservationIgnored private var run = 0
+    @ObservationIgnored private var isReading = false
+    @ObservationIgnored private var changedMeanwhile = false
 
     private struct ActiveChat {
         var id: UUID
@@ -100,6 +106,9 @@ public final class LiveAgentService: AgentService {
     public func stop() {
         guard isRunning else { return }
         isRunning = false
+        run += 1
+        isReading = false
+        changedMeanwhile = false
         dependencies.watcher.stop()
         quotaTask?.cancel()
         quotaTask = nil
@@ -200,9 +209,30 @@ public final class LiveAgentService: AgentService {
         }
     }
 
+    /// One reading at a time; changes that arrive meanwhile are read once more afterwards.
     private func reloadSessions() {
         guard isRunning else { return }
-        sessions = SessionsReader(homeDirectory: dependencies.homeDirectory, isProcessAlive: dependencies.isProcessAlive)
-            .read(now: dependencies.now())
+        guard !isReading else {
+            changedMeanwhile = true
+            return
+        }
+        isReading = true
+        let reader = SessionsReader(homeDirectory: dependencies.homeDirectory, isProcessAlive: dependencies.isProcessAlive)
+        let now = dependencies.now()
+        let asked = run
+        sessionQueue.async { [weak self] in
+            let found = reader.read(now: now)
+            Task { @MainActor in self?.take(found, asked: asked) }
+        }
+    }
+
+    private func take(_ found: [AgentSession], asked: Int) {
+        guard asked == run else { return }
+        isReading = false
+        if sessions != found { sessions = found }
+        if changedMeanwhile {
+            changedMeanwhile = false
+            reloadSessions()
+        }
     }
 }
