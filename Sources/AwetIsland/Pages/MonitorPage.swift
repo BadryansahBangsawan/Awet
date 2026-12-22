@@ -28,6 +28,7 @@ struct MonitorPage: View {
             }
         }
         .frame(height: 150)
+        .offset(y: 12)
         .onAppear { token = model.services.system.startVitals() }
         .onDisappear { token = nil }
     }
