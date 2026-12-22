@@ -27,6 +27,14 @@ import Testing
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// The app looks for the helper where the packaging script puts it.
+    @Test func findsTheHelperWhereThePackagingPutsIt() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let script = try String(contentsOf: root.appendingPathComponent("scripts/build-app.sh"), encoding: .utf8)
+        let path = HelperInstaller.bundledPath.replacingOccurrences(of: "Contents/", with: "$CONTENTS/")
+        #expect(script.contains("HELPER=\"\(path)\""))
+    }
+
     @Test func installsWithTheRightOwnersAndOrder() throws {
         let script = try #require(HelperScript.install(from: "/Applications/Awet.app/Contents/MacOS/awet-helper", sha256: digest))
         #expect(try shellAccepts(script))

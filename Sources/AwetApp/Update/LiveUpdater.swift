@@ -12,6 +12,7 @@ final class LiveUpdater: NSObject, UpdaterService {
     let currentVersion: String
     private(set) var availableVersion: String?
     private(set) var lastChecked: Date?
+    var canCheck: Bool { controller != nil }
 
     @ObservationIgnored private(set) var controller: SPUStandardUpdaterController?
 

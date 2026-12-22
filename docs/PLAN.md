@@ -10,7 +10,7 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 - [ ] D Old tests converted to Swift Testing
 - [ ] E Monitor: `SystemService`
 - [ ] F Agents: `AgentService`, quota, sessions, prompts
-- [ ] G Packaging: app bundle, certificate, Sparkle, update server, release script
+- [x] G Packaging: app bundle, certificate script, Sparkle, update server, release script (proven on a local server; real certificate, keys and deploy are in step 4)
 
 ## 2. Look (parallel with 1)
 
