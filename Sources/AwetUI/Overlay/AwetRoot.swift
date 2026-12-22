@@ -4,6 +4,7 @@ import SwiftUI
 /// Put this around the content of every window: tips, modal cards, Reduce Motion, and rest while hidden.
 public struct AwetRoot<Content: View>: View {
     private let reduceMotion: Bool?
+    private let hugsContent: Bool
     private let content: Content
     @State private var tips = TipCenter()
     @State private var isVisible = true
@@ -13,24 +14,22 @@ public struct AwetRoot<Content: View>: View {
     @Environment(\.isStill) private var outerStill: Bool
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion: Bool
 
-    /// `reduceMotion` overrides the system setting, for snapshots.
-    public init(reduceMotion: Bool? = nil, @ViewBuilder content: () -> Content) {
+    /// `reduceMotion` overrides the system setting, for snapshots. With `hugsContent` the content decides the size,
+    /// as in a popover; otherwise it fills the window.
+    public init(reduceMotion: Bool? = nil, hugsContent: Bool = false, @ViewBuilder content: () -> Content) {
         self.reduceMotion = reduceMotion
+        self.hugsContent = hugsContent
         self.content = content()
     }
 
     public var body: some View {
         let still: Bool = (reduceMotion ?? (systemReduceMotion || outerStill)) || !isVisible
-        GeometryReader { proxy in
-            content
-                .frame(width: proxy.size.width, height: proxy.size.height)
-                .disabled(hasModal)
-                .accessibilityHidden(hasModal)
-                .overlayPreferenceValue(ModalKey.self) { items in
-                    ModalLayer(items: items)
-                        .onChange(of: items.isEmpty) { hasModal = !items.isEmpty; tips.hideAll() }
-                }
-                .overlay { TipLayer(center: tips, bounds: proxy.size).animation(still ? nil : Motion.snap, value: tips.tip) }
+        Group {
+            if hugsContent {
+                page(still: still, size: nil)
+            } else {
+                GeometryReader { page(still: still, size: $0.size) }
+            }
         }
         .coordinateSpace(name: AwetRoot<EmptyView>.space)
         .environment(\.tipCenter, tips)
@@ -38,6 +37,21 @@ public struct AwetRoot<Content: View>: View {
         .environment(\.isWindowVisible, isVisible)
         .environment(\.showsFocus, showsFocus)
         .background(WindowProbe(isVisible: $isVisible, usesKeyboard: $showsFocus))
+    }
+
+    private func page(still: Bool, size: CGSize?) -> some View {
+        content
+            .frame(width: size?.width, height: size?.height)
+            .disabled(hasModal)
+            .environment(\.isBehindCard, hasModal)
+            .accessibilityHidden(hasModal)
+            .overlayPreferenceValue(ModalKey.self) { items in
+                ModalLayer(items: items)
+                    .onChange(of: items.isEmpty, initial: true) { hasModal = !items.isEmpty; tips.hideAll() }
+            }
+            .overlay {
+                GeometryReader { TipLayer(center: tips, bounds: $0.size).animation(still ? nil : Motion.snap, value: tips.tip) }
+            }
     }
 }
 

@@ -4,6 +4,8 @@ import SwiftUI
 struct TankDrawing {
     let size: CGSize
     let motion: TankMotion
+    /// SwiftUI redraws a Canvas only when what it captured changed, and `motion` is always the same object.
+    let frame: Int
     let layers: [TankLayer]
     let number: TankNumber?
     let status: [TankStatus]

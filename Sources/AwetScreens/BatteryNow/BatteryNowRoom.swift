@@ -11,6 +11,14 @@ enum BatteryNowRoom {
         registry.snapshot("aliran-kecil", size: CGSize(width: 328, height: 72)) {
             DemoBattery().status.map { PowerFlow(face: BatteryFace($0), width: 328, compact: true) { _ in } }
         }
+        registry.snapshot("baterai-batas-watt") { [unowned registry] in
+            let battery = DemoBattery(watts: 20, phase: .pacing(watts: 20))
+            battery.settings.maxBatteryWatts = 20
+            battery.status?.averageBatteryWatts = 19
+            let navigator = Navigator()
+            navigator.open(.battery, page: "now", request: "wattcap")
+            return ShellView(services: Demo.services(battery: battery), registry: registry, navigator: navigator, isSnapshot: true, reduceMotion: true)
+        }
         snapshot(registry, "baterai-penuh") { DemoBattery(phase: .charging(to: 100), mode: .chargeToFull).limited(to: 100) }
         snapshot(registry, "baterai-adaptor") { DemoBattery(watts: 0, phase: .adapterOnly, mode: .adapterOnly) }
         snapshot(registry, "baterai-pakai-baterai") { DemoBattery(watts: -19, phase: .batteryOnly, mode: .batteryOnly) }

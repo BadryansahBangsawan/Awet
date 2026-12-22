@@ -11,13 +11,12 @@ MainActor.assumeIsolated {
         L10n.load("id")
         exit(SnapshotRunner.run(request))
     }
-    guard let services = Composition.services(demo: options.isDemo) else {
-        FileHandle.standardError.write(Data("Awet: layanan asli belum dipasang. Jalankan dengan --demo.\n".utf8))
-        exit(64)
-    }
+    if SingleInstance.handOver() { exit(0) }
+    let services = Composition.services(demo: options.isDemo)
     L10n.load(services.preferences.language)
-    let delegate = AppDelegate(services: services, reduceMotion: options.reduceMotion ? true : nil)
+    let delegate = AppDelegate(services: services, demo: options.isDemo, reduceMotion: options.reduceMotion ? true : nil)
     app.delegate = delegate
-    app.setActivationPolicy(.regular)
+    // The Dock icon appears only while the window is open.
+    app.setActivationPolicy(.accessory)
     withExtendedLifetime(delegate) { app.run() }
 }

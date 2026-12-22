@@ -8,8 +8,9 @@ public struct WaterSurface: Sendable, Equatable {
         speed = height
     }
 
+    /// A quarter of a point cannot be seen; waiting for less keeps the display busy for seconds.
     public var isStill: Bool {
-        !height.contains { abs($0) > 0.06 } && !speed.contains { abs($0) > 0.03 }
+        !height.contains { abs($0) > 0.25 } && !speed.contains { abs($0) > 0.1 }
     }
 
     /// `position` 0...1 across the tank. Positive strength pushes the water down.

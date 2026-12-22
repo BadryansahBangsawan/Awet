@@ -27,7 +27,7 @@ struct NewsView: View {
             HStack(spacing: 14) {
                 mark.frame(width: 58, height: 64)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.awet(17, .semibold)).lineLimit(1)
+                    Text(news.title).font(.awet(17, .semibold)).lineLimit(1)
                     detail.font(.awet(13, .medium)).foregroundStyle(Ink.text2).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -40,24 +40,14 @@ struct NewsView: View {
         .contentShape(Rectangle())
         .onTapGesture { model.follow(news) }
         .accessibilityElement(children: .contain)
-        .onAppear { Announcer.say(title) }
-    }
-
-    private var title: String {
-        switch news {
-        case .needsYou(let s): t("%@ butuh kamu", s.project)
-        case .cutoffFailed: t("Masih ngecas")
-        case .finished: t("Selesai")
-        case .quotaLow(let tool, let left, _): t("Kuota %@ tinggal %@", Words.short(tool), Words.percent(left))
-        case .timerDone: t("Timer selesai")
-        }
+        .onAppear { Announcer.say(news.title) }
     }
 
     @ViewBuilder
     private var mark: some View {
         switch news {
-        case .cutoffFailed: Vessel(kind: .battery, size: 54, level: (model.services.battery.status?.reading.level ?? 90) / 100, color: Ink.float)
-        case .timerDone: Vessel(kind: .timer, size: 54, level: 1)
+        case .cutoffFailed: IslandVessel(.batteryMedium, size: 54, level: (model.services.battery.status?.reading.level ?? 90) / 100, color: Ink.float)
+        case .timerDone: IslandVessel(.timer, size: 54, level: 1)
         case .needsYou: SpriteView(sheet: model.sheet, state: .butuh, quota: model.facts.lowestQuota)
         case .finished: SpriteView(sheet: model.sheet, state: .selesai, quota: model.facts.lowestQuota)
         case .quotaLow: SpriteView(sheet: model.sheet, state: .tipis, quota: model.facts.lowestQuota)
@@ -77,7 +67,7 @@ struct NewsView: View {
                 Text(Fmt.duration(worked))
             case .quotaLow(_, _, let resets):
                 if let resets, resets > model.now() {
-                    IconView(icon: .clock, size: 14)
+                    Icon(.clock, size: 14)
                     Text(t("Keisi lagi %@", Fmt.duration(resets.timeIntervalSince(model.now()))))
                 }
             case .cutoffFailed:
@@ -92,12 +82,12 @@ struct NewsView: View {
     private var action: some View {
         switch news {
         case .needsYou(let s), .finished(let s, _):
-            IconButton(icon: .open, tip: t("Buka agent"), prominent: true) {
+            IconButton(icon: .arrowUpRight, tip: t("Buka agent"), prominent: true) {
                 model.services.agents.open(s)
                 model.dismissNews()
             }
         case .cutoffFailed:
-            IconButton(icon: .retry, tip: t("Coba lagi"), prominent: true) {
+            IconButton(icon: .rotateCcw, tip: t("Coba lagi"), prominent: true) {
                 guard !retrying else { return }
                 retrying = true
                 Task {
@@ -107,7 +97,19 @@ struct NewsView: View {
             }
             .opacity(retrying ? 0.5 : 1)
         case .quotaLow, .timerDone:
-            IconButton(icon: .close, tip: t("Tutup"), prominent: true) { model.dismissNews() }
+            IconButton(icon: .x, tip: t("Tutup"), prominent: true) { model.dismissNews() }
+        }
+    }
+}
+
+extension News {
+    var title: String {
+        switch self {
+        case .needsYou(let s): t("%@ butuh kamu", s.project)
+        case .cutoffFailed: t("Masih ngecas")
+        case .finished: t("Selesai")
+        case .quotaLow(let tool, let left, _): t("Kuota %@ tinggal %@", Words.short(tool), Words.percent(left))
+        case .timerDone: t("Timer selesai")
         }
     }
 }

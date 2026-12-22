@@ -10,7 +10,7 @@ struct CleaningPage: View {
     var body: some View {
         let junk = JunkTotal(cleanup)
         HStack(spacing: 20) {
-            Vessel(kind: .drop, size: 96, level: level(junk), color: Ink.sand)
+            DropVessel(size: 96, level: level(junk))
             VStack(alignment: .leading, spacing: 4) {
                 Text(title(junk)).font(.awet(junk.isKnown && junk.bytes > 0 ? 34 : 20, .semibold))
                     .foregroundStyle(Ink.text).lineLimit(1).minimumScaleFactor(0.6)
@@ -46,11 +46,11 @@ struct CleaningPage: View {
     @ViewBuilder
     private func action(_ junk: JunkTotal) -> some View {
         if cleanup.isScanning {
-            IconButton(icon: .close, tip: t("Berhenti nyari"), size: 44) { cleanup.cancelScan() }
+            IconButton(icon: .x, tip: t("Berhenti nyari"), size: 44) { cleanup.cancelScan() }
         } else if !junk.isKnown {
             PillButton(title: t("Cek sekarang")) { Task { await cleanup.scan() } }
         } else {
-            IconButton(icon: .open, tip: t("Buka Bersihkan"), size: 44, prominent: true) { model.leave(for: "cleanup") }
+            IconButton(icon: .arrowUpRight, tip: t("Buka Bersihkan"), size: 44, prominent: true) { model.leave(for: "cleanup") }
         }
     }
 }

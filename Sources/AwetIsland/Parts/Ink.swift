@@ -1,3 +1,4 @@
+import AppKit
 import AwetUI
 import SwiftUI
 
@@ -31,10 +32,15 @@ extension Color {
 
 /// Springs used everywhere here, so the island and its contents move as one body.
 enum Motion {
-    static let morph = Animation.spring(duration: 0.46, bounce: 0.24)
-    static let settle = Animation.spring(duration: 0.34, bounce: 0.12)
-    static let water = Animation.spring(duration: 0.9, bounce: 0.18)
-    static let page = Animation.spring(duration: 0.32, bounce: 0.1)
+    static var morph: Animation { spring(0.46, 0.24) }
+    static var settle: Animation { spring(0.34, 0.12) }
+    static var water: Animation { spring(0.9, 0.18) }
+    static var page: Animation { spring(0.32, 0.1) }
+
+    /// With Reduce Motion nothing swings or travels: a short fade to the end state.
+    static func spring(_ duration: Double, _ bounce: Double, still: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) -> Animation {
+        still ? .easeOut(duration: 0.12) : .spring(duration: duration, bounce: bounce)
+    }
 }
 
 private struct IsStillKey: EnvironmentKey { static let defaultValue = false }

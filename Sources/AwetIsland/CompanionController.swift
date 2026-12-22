@@ -32,7 +32,7 @@ public final class CompanionController {
         folder = mascotFolder
         let notch = NotchGeometry.home.map(NotchGeometry.init)
             ?? NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeTop: 0, left: nil, right: nil, menuBar: 24)
-        island = IslandModel(services: services, notch: notch, music: MusicModel(), timer: TimerModel())
+        island = IslandModel(services: services, notch: notch)
         chat = ChatModel(services: services)
         talk = TalkWindows(chat: chat)
         island.openMainWindow = { [weak self] in self?.openMainWindow($0) }
@@ -59,6 +59,7 @@ public final class CompanionController {
         calmDown?.cancel()
         watch.stop()
         closeIsland()
+        island.models.control.sleepAgain()
         closeMascot()
         setAgents(false)
         facts = nil
@@ -84,7 +85,11 @@ public final class CompanionController {
         let preferences = services.preferences
         let placement = preferences.placement
         setAgents(placement != .off && preferences.islandPages.contains(.agent))
-        placement == .both || placement == .island ? openIsland() : closeIsland()
+        if placement == .both || placement == .island { openIsland() } else {
+            closeIsland()
+            // Its switch is gone with the island.
+            island.models.control.sleepAgain()
+        }
         placement == .both || placement == .desktop ? openMascot() : closeMascot()
         if placement == .off { sheetID = nil } else { loadSheet(preferences.mascotID) }
         if size != preferences.mascotSize {
@@ -208,6 +213,7 @@ public final class CompanionController {
 
     private func presenceChanged() {
         island.isCovered = watch.isFullScreen
+        if watch.isAway { island.close() }
         watch.isAway ? window?.hide() : window?.show()
         mascot?.setPaused(watch.isAway || watch.isFullScreen)
         if watch.isAway || watch.isFullScreen { talk.close() } else { placeTalk() }

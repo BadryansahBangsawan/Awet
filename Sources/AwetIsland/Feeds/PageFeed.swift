@@ -1,0 +1,44 @@
+import AwetCore
+
+/// What a page reads while it is on screen. The island starts it when the page opens and stops it when the page goes,
+/// so a page that is closed or switched off costs nothing.
+@MainActor
+protocol PageFeed: AnyObject {
+    var isListening: Bool { get }
+    func start()
+    func stop()
+}
+
+/// The models behind the pages. Making them starts nothing.
+@MainActor
+struct PageModels {
+    var music = MusicModel()
+    var timer = TimerModel()
+    var log = NewsLog()
+    var agenda = AgendaModel()
+    var downloads = DownloadsModel()
+    var sound = SoundModel()
+    var control = ControlModel()
+
+    func feed(_ page: IslandPage) -> (any PageFeed)? {
+        switch page {
+        case .music: music
+        case .calendar: agenda
+        case .downloads: downloads
+        case .sound: sound
+        default: nil
+        }
+    }
+}
+
+/// Holds the reader's token, which keeps the vitals running for as long as it lives.
+@MainActor
+final class VitalsFeed: PageFeed {
+    private let system: any SystemService
+    private var token: AnyObject?
+    var isListening: Bool { token != nil }
+
+    init(system: any SystemService) { self.system = system }
+    func start() { token = token ?? system.startVitals() }
+    func stop() { token = nil }
+}

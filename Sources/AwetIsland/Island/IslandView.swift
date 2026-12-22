@@ -101,7 +101,7 @@ struct ClosedBar: View {
                 .contentTransition(.numericText())
         } else if let level = model.services.battery.status?.reading.level {
             HStack(spacing: 6) {
-                IconView(icon: .battery, size: 17)
+                Icon(.batteryMedium, size: 17)
                 Text(Words.percent(level / 100))
             }
         }
@@ -116,5 +116,5 @@ struct ClosedBar: View {
 
 private struct VesselGlyph: View {
     let kind: VesselKind
-    var body: some View { Vessel(kind: kind, size: 15, level: 0.6) }
+    var body: some View { IslandVessel(kind, size: 15, level: 0.6) }
 }

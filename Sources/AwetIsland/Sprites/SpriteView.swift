@@ -1,3 +1,4 @@
+import AwetUI
 import SwiftUI
 
 /// The mascot inside the island. It wakes only when a frame is due.
@@ -30,7 +31,7 @@ struct SpriteView: View {
                     picture(sheet, state, 0)
                 }
             } else {
-                Vessel(kind: .jar, size: size.height * pixel * 0.9, level: quota ?? 0, color: (quota ?? 1) <= Quota.low ? Ink.float : Ink.water)
+                IslandVessel(.toples, size: size.height * pixel * 0.9, level: quota ?? 0, color: (quota ?? 1) <= Quota.low ? Ink.float : Ink.water)
             }
         }
         .frame(width: size.width * pixel, height: size.height * pixel, alignment: headOnly ? .topLeading : .bottom)

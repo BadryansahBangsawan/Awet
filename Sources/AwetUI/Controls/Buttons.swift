@@ -19,6 +19,9 @@ private struct PressBody: View {
     let hoverScale: CGFloat
     @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled: Bool
+    @Environment(\.isBehindCard) private var isBehindCard: Bool
+    /// A card switches the whole page off; its scrim shows that, so buttons keep the look they had.
+    @State private var looksEnabled = true
     @Environment(\.isFocused) private var isFocused: Bool
     @Environment(\.showsFocus) private var showsFocus: Bool
     @Environment(\.tipFocus) private var tipFocus: (@MainActor (Bool) -> Void)?
@@ -28,7 +31,8 @@ private struct PressBody: View {
             .environment(\.isHovered, hovering && isEnabled)
             .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? 0.94 : hovering && isEnabled ? hoverScale : 1)
-            .opacity(isEnabled ? 1 : 0.45)
+            .opacity((isBehindCard ? looksEnabled : isEnabled) ? 1 : 0.45)
+            .onChange(of: isEnabled, initial: true) { if !isBehindCard { looksEnabled = isEnabled } }
             .overlay { FocusRing(visible: isFocused, radius: radius) }
             .focusEffectDisabled()
             .onHover { hovering = $0 }
