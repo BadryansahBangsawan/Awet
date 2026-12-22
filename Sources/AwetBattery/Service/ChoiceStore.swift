@@ -5,6 +5,8 @@ struct Choices: Codable {
     var settings = ChargeSettings()
     var rules: [ChargeRule] = []
     var lowPowerModeBelow: Int?
+    /// The `passedLimitAsleepAt` the user was already told about.
+    var toldPassedLimit: Date?
 }
 
 /// The user's choices, kept so they can be made before the helper exists and handed to it later.

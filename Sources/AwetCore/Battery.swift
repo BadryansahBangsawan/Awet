@@ -130,11 +130,14 @@ public struct BatteryStatus: Codable, Sendable, Equatable {
     /// True while the percentage macOS shows is above the limit although the real level is below it: macOS is late with
     /// its number, for example after a sleep. The limit works; charging waits so the number does not climb further.
     public var shownPercentIsBehind: Bool?
+    /// When the Mac last woke above the limit after a charge in sleep that nobody asked for. It stays after the battery
+    /// is back at the limit, so tell the user once for each date.
+    public var passedLimitAsleepAt: Date?
 
     public init(
         reading: BatteryReading, phase: ChargePhase, mode: PowerMode = .normal, effectiveLimit: Int = 80,
         effectiveResume: Int = 70, averageBatteryWatts: Double? = nil, limitReachedAt: Date? = nil,
-        shownPercentIsBehind: Bool? = nil
+        shownPercentIsBehind: Bool? = nil, passedLimitAsleepAt: Date? = nil
     ) {
         self.reading = reading
         self.phase = phase
@@ -144,6 +147,7 @@ public struct BatteryStatus: Codable, Sendable, Equatable {
         self.averageBatteryWatts = averageBatteryWatts
         self.limitReachedAt = limitReachedAt
         self.shownPercentIsBehind = shownPercentIsBehind
+        self.passedLimitAsleepAt = passedLimitAsleepAt
     }
 }
 

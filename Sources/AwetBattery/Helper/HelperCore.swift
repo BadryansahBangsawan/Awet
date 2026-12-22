@@ -67,6 +67,8 @@ package final class HelperCore {
     private var keepsAwake = false
     /// The next wake booked to look at a charge that began below the floor.
     private var floorWake: Date?
+    /// The first look of the sleep that is going on.
+    private var sleepStart: (level: Double, limit: Int, mayPass: Bool)?
     private var missingLooks = 0
     private var nextAppLook = -TimeInterval.infinity
     /// Awet was deleted, so nobody can change the limit any more. The process should shut down and stay down.
@@ -125,9 +127,28 @@ package final class HelperCore {
                     date: reading.date, kind: kind, level: reading.level, temperatureC: reading.temperatureC))
             }
             updateLowPowerMode(reading)
+            noteSleep(reading, out, enabled: settings.enabled, isOthersDoing: !others.names.isEmpty || others.wantsFull)
         }
         bookFloorWake(sample?.reading, floor: settings.safeFloor)
         return out.nextCheck
+    }
+
+    /// Nobody can stop a charge in sleep when a booked wake does not come. Then the user hears of it after waking.
+    private func noteSleep(_ reading: BatteryReading, _ out: EngineOutput, enabled: Bool, isOthersDoing: Bool) {
+        if engine.isAsleep {
+            let mayPass = !enabled || out.mode == .chargeToFull || engine.memory.restingAtFull
+            sleepStart = sleepStart ?? (reading.level, out.limit, mayPass)
+            return
+        }
+        guard let start = sleepStart else { return }
+        sleepStart = nil
+        let highest = Double(max(start.limit, out.limit)) + 1
+        guard !start.mayPass, !isOthersDoing, start.level <= highest, reading.level > highest else { return }
+        state.passedLimitAsleepAt = around.now()
+        store.save(state)
+        history.add(BatteryEvent(
+            date: reading.date, kind: .cutoffFailed, level: reading.level, temperatureC: reading.temperatureC))
+        status?.passedLimitAsleepAt = state.passedLimitAsleepAt
     }
 
     /// Below the floor charging is allowed whatever happens, so also when macOS refuses the wake or it never comes.
@@ -276,6 +297,7 @@ package final class HelperCore {
             effectiveResume: resume ?? settings.resume, averageBatteryWatts: average)
         next.limitReachedAt = LimitForecast.date(for: next)
         next.shownPercentIsBehind = reading.percent > limit && reading.level < Double(limit) ? true : nil
+        next.passedLimitAsleepAt = state.passedLimitAsleepAt
         status = next
         store.note(RunState(
             phase: phase.logName, command: lastCommand?.rawValue ?? "", limit: limit, mode: state.mode, keepsAwake: keepsAwake,

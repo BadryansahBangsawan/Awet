@@ -16,6 +16,7 @@ package struct HelperState: Codable, Sendable, Equatable {
     /// Where Awet.app was when it last talked to the helper.
     package var appPath: String?
     package var appIsGone: Bool?
+    package var passedLimitAsleepAt: Date?
     package init() {}
 }
 

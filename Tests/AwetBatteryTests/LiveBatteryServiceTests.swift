@@ -85,6 +85,25 @@ private final class FakeLink: HelperLink, @unchecked Sendable {
         #expect(!service.isHelperInstalled && service.lastError == nil)
     }
 
+    @Test func saysOnceThatTheLimitWasPassedInSleep() async {
+        bench.mac.mAh = 0.08 * bench.mac.fullMAh
+        bench.run(10)
+        bench.refusesWakes = true
+        bench.sleep(hours: 8)
+        bench.wakeUp()
+        installer.isInstalled = true
+        let first = service()
+        await first.refresh()
+        #expect(first.lastError?.contains("lewat batas") == true)
+        await first.setMode(.normal)
+        await first.refresh()
+        #expect(first.lastError == nil)
+        // The app is opened again.
+        let second = service()
+        await second.refresh()
+        #expect(second.lastError == nil)
+    }
+
     @Test func saysWhenTheBatteryStopsAnswering() async {
         let service = service()
         bench.mac.unreadable = true

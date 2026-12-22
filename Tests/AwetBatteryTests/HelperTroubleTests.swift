@@ -56,6 +56,47 @@ import Testing
 
     private static let temporaryPlace = "/private/var/folders/x/AppTranslocation/1/d/Awet.app"
 
+    // MARK: The limit was passed in sleep
+
+    @Test func aMissedWakeThatPassedTheLimitIsReportedOnce() {
+        let bench = HelperBench(level: 8)
+        bench.run(10)
+        #expect(bench.passedLimit == nil)
+        bench.refusesWakes = true
+        bench.sleep(hours: 8)
+        #expect(bench.mac.level > 99)
+        bench.wakeUp()
+        let wokeAt = bench.mac.uptime
+        bench.run(600)
+        #expect(bench.core.history(since: .distantPast).events.filter { $0.kind == .cutoffFailed }.count == 1)
+        #expect(bench.passedLimit == Date(timeIntervalSince1970: wokeAt))
+        // The app may start only after the helper did.
+        bench.restart()
+        bench.run(10)
+        #expect(bench.passedLimit == Date(timeIntervalSince1970: wokeAt))
+        // A second night above the limit is no news.
+        bench.sleep(hours: 1)
+        bench.wakeUp()
+        #expect(bench.passedLimit == Date(timeIntervalSince1970: wokeAt))
+    }
+
+    @Test(arguments: ["charge to full", "switched off", "limit 100"])
+    func aFullBatteryTheUserAskedForIsNotReported(why: String) {
+        let bench = HelperBench(level: 8, limit: why == "limit 100" ? 100 : 80)
+        if why == "charge to full" { bench.core.run(.setMode(.chargeToFull)) }
+        if why == "switched off" {
+            var settings = ChargeSettings()
+            settings.enabled = false
+            bench.core.run(.apply(settings))
+        }
+        bench.run(10)
+        bench.sleep(hours: 8)
+        #expect(bench.mac.level > 99)
+        bench.wakeUp()
+        bench.run(60)
+        #expect(bench.passedLimit == nil)
+    }
+
     // MARK: A sudden end
 
     /// The process dies right after its n-th write, in every phase of a day. Then launchd starts it again, or the
@@ -109,4 +150,8 @@ import Testing
         }
         #expect(deaths > 10)
     }
+}
+
+extension HelperBench {
+    var passedLimit: Date? { core.snapshot().status?.passedLimitAsleepAt }
 }

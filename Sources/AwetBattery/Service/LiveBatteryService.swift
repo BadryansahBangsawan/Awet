@@ -25,6 +25,7 @@ public final class LiveBatteryService: BatteryService {
     @ObservationIgnored private var wasPluggedIn: Bool?
     @ObservationIgnored private var fetchedHistoryAt: Date?
     @ObservationIgnored private var lastSnapshot: HelperSnapshot?
+    @ObservationIgnored private var toldPassedLimit: Date?
     /// The helper may answer before it has the user's choices, so nothing is taken over from it.
     @ObservationIgnored private var isInstalling = false
 
@@ -49,6 +50,7 @@ public final class LiveBatteryService: BatteryService {
         settings = saved.settings
         rules = saved.rules
         lowPowerModeBelow = saved.lowPowerModeBelow
+        toldPassedLimit = saved.toldPassedLimit
     }
 
     /// Starts reading. Call once at launch; `stop()` ends it.
@@ -196,6 +198,12 @@ public final class LiveBatteryService: BatteryService {
         status = snapshot.status
         helperUpdateAvailable = snapshot.build < HelperInfo.build
         guard !isInstalling else { return }
+        // Another error goes first; this one waits for the next look.
+        if let passed = snapshot.status?.passedLimitAsleepAt, passed != toldPassedLimit, lastError == nil {
+            toldPassedLimit = passed
+            saveChoices()
+            lastError = t("Waktu Mac tidur, baterai sempat keisi lewat batas. Sekarang udah dijaga lagi.")
+        }
         guard let chosen = snapshot.settings else {
             // A helper that lost its file, or whose install ended too early.
             try? await sendChoices()
@@ -217,7 +225,8 @@ public final class LiveBatteryService: BatteryService {
     }
 
     private func saveChoices() {
-        let saved = choices.save(Choices(settings: settings, rules: rules, lowPowerModeBelow: lowPowerModeBelow))
+        let saved = choices.save(Choices(
+            settings: settings, rules: rules, lowPowerModeBelow: lowPowerModeBelow, toldPassedLimit: toldPassedLimit))
         if !saved { lastError = t("Pilihan ini nggak bisa disimpan. Cek ruang kosong di disk.") }
     }
 
