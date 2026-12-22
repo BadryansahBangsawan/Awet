@@ -97,7 +97,8 @@ struct RuleEditor: View {
         let overlaps: [ScheduleMath.Overlap] = ScheduleMath.overlaps(rule, in: battery.rules)
         if let problem {
             line(.triangleAlert, problem, color: .floatText)
-        } else if let first = overlaps.first {
+        } else if let first = overlaps.first(where: \.otherWins) ?? overlaps.first {
+            // Name a rule that beats this one if there is one: a short rule can win over one neighbour and lose to another.
             let more: String = overlaps.count > 1 ? " " + t("dan %@ lagi", "\(overlaps.count - 1)") : ""
             let winner: String = first.otherWins ? t("Yang itu yang dipakai.") : t("Yang ini yang dipakai.")
             line(.triangleAlert, t("Tabrakan sama %@ %@", first.rule.place.title, first.rule.timeText) + more + ". " + winner, color: .floatText)
