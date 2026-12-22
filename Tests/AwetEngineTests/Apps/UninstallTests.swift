@@ -216,7 +216,7 @@ import AwetCore
     #expect(!fixture.admin.scripts[0].contains("'/bin/rm'"))
 
     let restored = await service.putBack(result)
-    #expect(restored)
+    #expect(restored == CleanResult())
     #expect(FileManager.default.fileExists(atPath: supportItem.path))
     #expect(!FileManager.default.fileExists(atPath: trashed.path))
     #expect(fixture.admin.scripts.count == 2)
@@ -477,7 +477,7 @@ import AwetCore
     let result = AwetCore.UninstallResult(removed: [], remaining: [], trashed: [original: trashed])
 
     let restored = await service.putBack(result)
-    #expect(restored)
+    #expect(restored == CleanResult())
     #expect(try String(contentsOf: original, encoding: .utf8) == "original")
 
     // Second scenario: something now occupies the original path.
@@ -487,7 +487,8 @@ import AwetCore
     let replacement = try fixture.writeFile("home/Library/Preferences/com.example.other.plist", content: "replacement")
     let result2 = AwetCore.UninstallResult(removed: [], remaining: [], trashed: [original2: trashed2])
     let restored2 = await service.putBack(result2)
-    #expect(!restored2)
+    #expect(restored2.trashed == [original2: trashed2])
+    #expect(restored2.failures.map(\.path) == [original2.path])
     #expect(try String(contentsOf: replacement, encoding: .utf8) == "replacement")
     #expect(FileManager.default.fileExists(atPath: trashed2.path))
 }

@@ -74,7 +74,7 @@ final class EmptyApps: AppsService {
     func uninstall(_ plan: UninstallPlan, only ids: Set<String>) async -> UninstallResult {
         UninstallResult(removed: [], remaining: plan.leftovers)
     }
-    func putBack(_ result: UninstallResult) async -> Bool { false }
+    func putBack(_ result: UninstallResult) async -> CleanResult { CleanResult() }
     func clearCache(of app: AppInfo) async -> CleanResult { CleanResult() }
     func setOpensAtLogin(_ on: Bool, app: AppInfo) async -> Bool { false }
     func scanOrphans() async {}

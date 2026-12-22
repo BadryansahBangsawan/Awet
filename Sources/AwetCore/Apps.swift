@@ -138,7 +138,8 @@ public protocol AppsService: AnyObject, Observable {
     func measure(_ app: AppInfo) async
     func plan(for app: AppInfo) async -> UninstallPlan
     func uninstall(_ plan: UninstallPlan, only ids: Set<String>) async -> UninstallResult
-    func putBack(_ result: UninstallResult) async -> Bool
+    /// `trashed` of the answer holds what could not come back, `failures` says why. Both empty: everything is back.
+    func putBack(_ result: UninstallResult) async -> CleanResult
     func clearCache(of app: AppInfo) async -> CleanResult
     func setOpensAtLogin(_ on: Bool, app: AppInfo) async -> Bool
     func scanOrphans() async

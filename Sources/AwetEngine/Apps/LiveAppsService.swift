@@ -81,7 +81,7 @@ public final class LiveAppsService: AppsService {
         return outcome.result
     }
 
-    public func putBack(_ result: AwetCore.UninstallResult) async -> Bool {
+    public func putBack(_ result: AwetCore.UninstallResult) async -> CleanResult {
         let environment = env, identities = adminItems
         return await Task.detached(priority: .userInitiated) {
             await AppRestorer(env: environment).putBack(result, identities: identities)

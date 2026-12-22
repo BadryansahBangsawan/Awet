@@ -58,7 +58,7 @@ import AwetCore
         let result = await service.uninstall(plan, only: [try #require(item(plan, folder)).id])
         #expect(!fixture.exists("Library/Application Support/Fixture"))
         #expect(!fixture.admin.scripts.joined().contains("chown"), "root must not hand out ownership in a folder the user can change")
-        #expect(await service.putBack(result))
+        #expect(await service.putBack(result) == CleanResult())
         let mode = try FileManager.default.attributesOfItem(atPath: secret.path)[.posixPermissions] as? Int
         #expect(mode == 0o640)
         #expect(!fixture.admin.scripts.joined().contains("chown"))
@@ -76,7 +76,7 @@ import AwetCore
         let trashed = try #require(result.trashed.values.first)
         try FileManager.default.removeItem(at: trashed)
         try Data("evil".utf8).write(to: trashed)
-        #expect(await service.putBack(result) == false)
+        #expect(await service.putBack(result).trashed == result.trashed)
         #expect(!fixture.exists("Library/PrivilegedHelperTools/com.example.fixture.helper"))
         let left = try FileManager.default.contentsOfDirectory(atPath: fixture.env.systemLibrary.path)
         #expect(!left.contains { $0.hasPrefix(".awet") }, "nothing may stay behind in the system folder")
@@ -237,7 +237,7 @@ import AwetCore
     @Test func nothingInTheTrashIsNotPutBack() async throws {
         let fixture = try Fixture()
         let service = LiveAppsService(environment: fixture.env)
-        #expect(await service.putBack(AwetCore.UninstallResult(removed: [], remaining: [])) == false)
+        #expect(await service.putBack(AwetCore.UninstallResult(removed: [], remaining: [])).failures.count == 1)
     }
 
     @Test func aFolderAndItsPartAreCountedAndRestoredOnce() async throws {
@@ -252,7 +252,7 @@ import AwetCore
         #expect(item(plan, child.deletingLastPathComponent()) == nil)
         let result = await service.uninstall(plan, only: proven(plan))
         #expect(result.failures.isEmpty)
-        #expect(await service.putBack(result))
+        #expect(await service.putBack(result) == CleanResult())
         #expect(FileManager.default.fileExists(atPath: child.path))
     }
 

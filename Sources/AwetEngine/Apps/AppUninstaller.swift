@@ -124,33 +124,54 @@ struct AppRestorer {
     let env: AppEnvironment
 
     /// `identities`: items that went with the password, by their path in the Trash. Root brings back only those exact files.
-    func putBack(_ result: AwetCore.UninstallResult, identities: [String: FileIdentity]) async -> Bool {
-        guard !result.trashed.isEmpty else { return false }
-        var restored = 0
+    func putBack(_ result: AwetCore.UninstallResult, identities: [String: FileIdentity]) async -> CleanResult {
+        var left = CleanResult()
+        guard !result.trashed.isEmpty else {
+            left.failures.append(.init(path: "", reason: t("Nggak ada yang bisa dibalikin.")))
+            return left
+        }
+        func stays(_ original: URL, _ trashed: URL, _ reason: String) {
+            left.trashed[original] = trashed
+            left.failures.append(.init(path: original.path, reason: reason))
+        }
         var withAdmin: [(trashed: URL, original: URL, identity: FileIdentity)] = []
         // A folder comes back before what was inside it.
         for (original, trashed) in result.trashed.sorted(by: { $0.key.path.count < $1.key.path.count }) {
-            guard PathGuard.refusal(for: original, env: env) == nil, isInTrash(trashed),
-                  FileIdentity(path: original.path) == nil, FileIdentity(path: trashed.path) != nil
-            else { continue }
+            guard PathGuard.refusal(for: original, env: env) == nil, isInTrash(trashed) else {
+                stays(original, trashed, t("Tempat asalnya nggak aman buat ditulis."))
+                continue
+            }
+            guard FileIdentity(path: original.path) == nil else {
+                stays(original, trashed, t("File di lokasi aslinya sudah ada, jadi nggak ditimpa."))
+                continue
+            }
+            guard FileIdentity(path: trashed.path) != nil else {
+                stays(original, trashed, t("Udah nggak ada di Trash."))
+                continue
+            }
             if let identity = identities[trashed.path] {
                 if SystemFolder.isLocked(original.deletingLastPathComponent(), owners: env.systemOwners) {
                     withAdmin.append((trashed, original, identity))
+                } else {
+                    stays(original, trashed, t("Tempat asalnya nggak aman buat ditulis."))
                 }
                 continue
             }
             do {
                 try FileManager.default.createDirectory(at: original.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try FileManager.default.moveItem(at: trashed, to: original)
-                restored += 1
-            } catch { continue }
+            } catch {
+                stays(original, trashed, t("Gagal dikembalikan: %@", error.localizedDescription))
+            }
         }
         if !withAdmin.isEmpty {
             let staging = env.systemLibrary.appendingPathComponent(".awet-\(UUID().uuidString)", isDirectory: true)
-            _ = await env.escalate(AdminScript.restore(withAdmin, staging: staging, tools: env.runtimeTools))
-            restored += withAdmin.count { FileIdentity(path: $0.original.path) == $0.identity }
+            let answer = await env.escalate(AdminScript.restore(withAdmin, staging: staging, tools: env.runtimeTools))
+            for item in withAdmin where FileIdentity(path: item.original.path) != item.identity {
+                stays(item.original, item.trashed, answer.refusal ?? t("Isinya udah berubah, jadi nggak dibalikin."))
+            }
         }
-        return restored == result.trashed.count
+        return left
     }
 
     private func isInTrash(_ url: URL) -> Bool {
