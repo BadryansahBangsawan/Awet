@@ -7,7 +7,7 @@ struct AllPage: View {
 
     var body: some View {
         if model.pages.isEmpty {
-            PageNote(text: t("Semua halaman lagi dimatiin."), button: t("Pilih halaman")) { model.leave(for: "setelan") }
+            PageNote(text: t("Semua halaman lagi dimatiin."), button: t("Pilih halaman")) { model.leave(for: "settings") }
                 .frame(height: 106)
         } else {
             HStack(spacing: 12) {

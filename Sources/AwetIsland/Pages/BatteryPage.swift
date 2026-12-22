@@ -1,4 +1,5 @@
 import AwetCore
+import AwetUI
 import SwiftUI
 
 /// Plug, Mac and battery joined by pipes with a valve each. A click on the plug or the battery chooses that source;
@@ -131,7 +132,7 @@ struct BatteryPage: View {
     private func fact(_ icon: LineIcon, _ text: String, _ tip: String, color: Color = Ink.text) -> some View {
         HStack(spacing: 8) {
             IconView(icon: icon, size: 18).foregroundStyle(color)
-            Text(text).font(.awet(17, .semibold).monospacedDigit()).foregroundStyle(Ink.text).contentTransition(.numericText())
+            Text(text).font(.awet(17, .semibold)).foregroundStyle(Ink.text).contentTransition(.numericText())
         }
         .help(tip)
         .accessibilityElement(children: .ignore)
@@ -139,7 +140,7 @@ struct BatteryPage: View {
     }
 
     private func problem(_ status: BatteryStatus) -> (text: String, button: String, action: () -> Void)? {
-        let look = { model.leave(for: "baterai") }
+        let look = { model.leave(for: "battery") }
         switch status.phase {
         case .stillCharging:
             return (t("Masih ngecas, belum mau berhenti"), t("Coba lagi"), { Task { await battery.retryCutoff() } })
@@ -194,7 +195,7 @@ private struct Pipe: View {
                 Capsule().fill(Ink.water).frame(height: 16).opacity(flows ? 1 : 0)
                 if flows { arrows }
                 valve
-                Text(watts).font(.awet(16, .semibold).monospacedDigit()).foregroundStyle(flows ? Ink.text : Ink.text2)
+                Text(watts).font(.awet(16, .semibold)).foregroundStyle(flows ? Ink.text : Ink.text2)
                     .fixedSize().offset(y: -32)
             }
             .frame(width: 64, height: 110)

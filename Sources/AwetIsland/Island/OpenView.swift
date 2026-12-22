@@ -1,4 +1,5 @@
 import AwetCore
+import AwetUI
 import SwiftUI
 
 struct OpenView: View {
@@ -46,7 +47,7 @@ private struct TabRow: View {
             Spacer(minLength: model.notch.notch.width)
             if model.pages.contains(.music) { button(.page(.music)) }
             button(.all)
-            IslandTabButton(icon: .settings, tip: t("Setelan"), selected: false, space: space) { model.leave(for: "setelan") }
+            IslandTabButton(icon: .settings, tip: t("Setelan"), selected: false, space: space) { model.leave(for: "settings") }
         }
         .padding(.horizontal, 16)
         .padding(.top, 7)

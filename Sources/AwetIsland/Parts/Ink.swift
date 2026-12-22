@@ -1,3 +1,4 @@
+import AwetUI
 import SwiftUI
 
 /// Dark tokens of the approved design. The island is always dark because it continues the camera housing.
@@ -25,12 +26,6 @@ extension Color {
     init(hex: UInt32) {
         self.init(
             .sRGB, red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
-    }
-}
-
-extension Font {
-    static func awet(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font {
-        .custom("Schibsted Grotesk", fixedSize: size).weight(weight)
     }
 }
 

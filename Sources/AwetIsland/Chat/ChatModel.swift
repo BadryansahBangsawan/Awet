@@ -187,7 +187,7 @@ final class ChatModel {
         switch status.phase {
         case .helperMissing, .unsupported, .conflict:
             return say(LocalAnswer(services: services, now: now()).battery, actions: [
-                BubbleAction(title: t("Buka Awet"), isPrimary: true) { [weak self] in self?.leave(for: "baterai") },
+                BubbleAction(title: t("Buka Awet"), isPrimary: true) { [weak self] in self?.leave(for: "battery") },
                 BubbleAction(title: t("Nanti")) { [weak self] in self?.hush() },
             ])
         default: break
@@ -230,7 +230,7 @@ final class ChatModel {
         let items = total.items
         say(reply.sweep(total), actions: [
             BubbleAction(title: t("Hapus"), isPrimary: true) { [weak self] in self?.sweep(items) },
-            BubbleAction(title: t("Lihat dulu")) { [weak self] in self?.leave(for: "bersihkan") },
+            BubbleAction(title: t("Lihat dulu")) { [weak self] in self?.leave(for: "cleanup") },
             BubbleAction(title: t("Nanti")) { [weak self] in self?.hush() },
         ])
     }

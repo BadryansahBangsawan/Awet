@@ -1,4 +1,5 @@
 import AwetCore
+import AwetUI
 import SwiftUI
 
 struct IslandView: View {
@@ -71,7 +72,7 @@ struct ClosedBar: View {
             Spacer(minLength: model.notch.notch.width)
             trailing
         }
-        .font(.awet(13, .semibold).monospacedDigit())
+        .font(.awet(13, .semibold))
         .foregroundStyle(Ink.text)
         .padding(.horizontal, 14)
         .frame(height: model.notch.notch.height)

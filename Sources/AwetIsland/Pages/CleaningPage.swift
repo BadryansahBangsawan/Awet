@@ -1,4 +1,5 @@
 import AwetCore
+import AwetUI
 import SwiftUI
 
 /// Junk size only. Choosing and deleting happens in the main window.
@@ -11,10 +12,10 @@ struct CleaningPage: View {
         HStack(spacing: 20) {
             Vessel(kind: .drop, size: 96, level: level(junk), color: Ink.sand)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title(junk)).font(.awet(junk.isKnown && junk.bytes > 0 ? 34 : 20, .semibold).monospacedDigit())
+                Text(title(junk)).font(.awet(junk.isKnown && junk.bytes > 0 ? 34 : 20, .semibold))
                     .foregroundStyle(Ink.text).lineLimit(1).minimumScaleFactor(0.6)
                     .contentTransition(.numericText())
-                Text(detail(junk)).font(.awet(13)).foregroundStyle(Ink.text2).lineLimit(2)
+                Text(detail(junk)).font(.awet(13, .medium)).foregroundStyle(Ink.text2).lineLimit(2)
             }
             Spacer(minLength: 0)
             action(junk)
@@ -49,7 +50,7 @@ struct CleaningPage: View {
         } else if !junk.isKnown {
             PillButton(title: t("Cek sekarang")) { Task { await cleanup.scan() } }
         } else {
-            IconButton(icon: .open, tip: t("Buka Bersihkan"), size: 44, prominent: true) { model.leave(for: "bersihkan") }
+            IconButton(icon: .open, tip: t("Buka Bersihkan"), size: 44, prominent: true) { model.leave(for: "cleanup") }
         }
     }
 }

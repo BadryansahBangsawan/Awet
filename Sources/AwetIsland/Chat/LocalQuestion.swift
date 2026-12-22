@@ -84,7 +84,7 @@ enum LocalQuestion: Equatable {
     private static let fullWords: Set<String> = ["penuh", "penuhi", "penuhin", "full", "fully", "isi"]
     private static let detailWords: Set<String> = ["persen", "percent", "level", "suhu", "temperature", "sisa", "left", "health", "kesehatan"]
     private static let junkWords: Set<String> = ["sampah", "sampahnya", "junk", "trash", "cache", "disk", "storage", "penyimpanan"]
-    private static let sweepWords: Set<String> = ["bersihin", "bersihkan", "bersih", "hapus", "hapusin", "sapu", "kuras", "clean", "cleanup", "delete", "remove", "sweep"]
+    private static let sweepWords: Set<String> = ["bersihin", "cleanup", "bersih", "hapus", "hapusin", "sapu", "kuras", "clean", "cleanup", "delete", "remove", "sweep"]
     private static let placeWords: Set<String> = ["ruang", "kosong", "space", "free", "penuh", "full", "size", "ukuran", "besar", "big", "gb"]
     private static let greetingWords: Set<String> = ["halo", "hai", "hi", "hey", "hello", "hei", "pagi", "siang", "sore", "malam", "p"]
     private static let friendlyWords: Set<String> = ["kamu", "there", "bro", "awet", "oyen", "kucing", "semua", "apa", "kabar"]

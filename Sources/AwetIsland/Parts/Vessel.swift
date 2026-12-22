@@ -1,3 +1,4 @@
+import AwetUI
 import SwiftUI
 
 /// An object that is its own gauge: the outline holds water, sand or a warning up to its level.
@@ -71,7 +72,7 @@ struct ShelfItem<Object: View>: View {
             Capsule().fill(Ink.empty).frame(width: width, height: 3)
             VStack(spacing: 1) {
                 if let value { Text(value).font(.awet(16, .semibold)).foregroundStyle(Ink.text) }
-                Text(label).font(.awet(12)).foregroundStyle(Ink.text2)
+                Text(label).font(.awet(12, .medium)).foregroundStyle(Ink.text2)
             }
             .lineLimit(1)
             .padding(.top, 10)

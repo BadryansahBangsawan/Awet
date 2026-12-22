@@ -1,4 +1,5 @@
 import AwetCore
+import AwetUI
 import SwiftUI
 
 struct MusicPage: View {
@@ -36,7 +37,7 @@ struct MusicPage: View {
                 FloatingMark(app: track.app)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(track.title).font(.awet(18, .semibold)).foregroundStyle(Ink.text)
-                    Text(track.artist).font(.awet(13)).foregroundStyle(Ink.text2)
+                    Text(track.artist).font(.awet(13, .medium)).foregroundStyle(Ink.text2)
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)

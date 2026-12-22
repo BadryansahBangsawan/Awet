@@ -1,4 +1,5 @@
 import AwetCore
+import AwetUI
 import SwiftUI
 
 struct TimerPage: View {
@@ -11,7 +12,7 @@ struct TimerPage: View {
             HStack(spacing: 20) {
                 Vessel(kind: .timer, size: 96, level: timer.isActive ? left / max(1, timer.length) : min(1, Double(timer.minutes) / 60))
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(clock(left)).font(.awet(44, .semibold).monospacedDigit()).foregroundStyle(Ink.text)
+                    Text(clock(left)).font(.awet(44, .semibold)).foregroundStyle(Ink.text)
                         .contentTransition(.numericText(countsDown: true))
                         .accessibilityLabel(Words.span(left))
                     if !timer.isActive { presets }

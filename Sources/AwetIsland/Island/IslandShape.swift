@@ -47,7 +47,7 @@ extension IslandTab {
         case .page(.cleaning): CGSize(width: 460, height: 172)
         case .page(.music): CGSize(width: 460, height: 186)
         case .page(.timer): CGSize(width: 520, height: 172)
-        case .page, .all: CGSize(width: 620, height: 142)
+        case .page, .all: CGSize(width: 620, height: 134)
         }
     }
 }

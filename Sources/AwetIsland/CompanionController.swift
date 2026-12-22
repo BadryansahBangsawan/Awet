@@ -4,7 +4,7 @@ import AwetCore
 /// The notch island and the desktop mascot. The app creates one, sets `openMainWindow`, and calls `start()`.
 @MainActor
 public final class CompanionController {
-    /// Called with "setelan", "maskot", "baterai", "bersihkan" or "mac".
+    /// Called with the raw value of a `Room` ("settings", "battery", "cleanup", "mac"), or "mascot" for the mascot picker.
     public var openMainWindow: (_ room: String) -> Void = { _ in }
 
     private let services: AppServices
@@ -173,7 +173,7 @@ public final class CompanionController {
         made.onClick = { [weak self] in self?.clicked() }
         made.onEscape = { [weak self] in self?.chat.escape() }
         made.onHide = { [weak self] in self?.hideMascot() }
-        made.onChoose = { [weak self] in self?.openMainWindow("maskot") }
+        made.onChoose = { [weak self] in self?.openMainWindow("mascot") }
         made.onThrown = { [weak self] in self?.chat.remark(t("Aduh! Pelan-pelan dong.")) }
         mascot = made
         size = services.preferences.mascotSize

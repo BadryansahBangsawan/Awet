@@ -1,4 +1,5 @@
 import AwetCore
+import AwetUI
 import SwiftUI
 
 struct NewsView: View {
@@ -20,14 +21,14 @@ struct NewsView: View {
                     Text(Words.percent(left))
                 }
             }
-            .font(.awet(13, .semibold).monospacedDigit())
+            .font(.awet(13, .semibold))
             .padding(.horizontal, 14)
             .frame(height: model.notch.notch.height)
             HStack(spacing: 14) {
                 mark.frame(width: 58, height: 64)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.awet(17, .semibold)).lineLimit(1)
-                    detail.font(.awet(13)).foregroundStyle(Ink.text2).lineLimit(1)
+                    detail.font(.awet(13, .medium)).foregroundStyle(Ink.text2).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 action

@@ -1,4 +1,5 @@
 import AwetCore
+import AwetUI
 import SwiftUI
 
 struct AgentPage: View {
@@ -30,7 +31,7 @@ struct AgentPage: View {
         if sorted.isEmpty {
             VStack(spacing: 10) {
                 SpriteView(sheet: model.sheet, state: .duduk, quota: model.facts.lowestQuota)
-                Text(t("Belum ada yang jalan")).font(.awet(13)).foregroundStyle(Ink.text2)
+                Text(t("Belum ada yang jalan")).font(.awet(13, .medium)).foregroundStyle(Ink.text2)
             }
         } else if sorted.count <= 3 {
             VStack(alignment: .leading, spacing: 14) {
@@ -75,7 +76,7 @@ private struct SessionRow: View {
                     Text(session.project).font(.awet(14, .semibold)).foregroundStyle(Ink.text)
                     HStack(spacing: 6) {
                         BrandMark(session.tool).view(14)
-                        status.font(.awet(12)).foregroundStyle(session.state == .needsYou ? Ink.floatText : Ink.text2)
+                        status.font(.awet(12, .medium)).foregroundStyle(session.state == .needsYou ? Ink.floatText : Ink.text2)
                     }
                 }
                 .lineLimit(1)
@@ -146,9 +147,9 @@ private struct QuotaTank: View {
 
     private func number(_ left: Double?) -> some View {
         Text(left.map { "\(Int(($0 * 100).rounded()))" } ?? "")
-            .font(.awet(66, .semibold).monospacedDigit()).tracking(-3)
+            .font(.awet(66, .semibold)).tracking(-3)
             .contentTransition(.numericText())
-            .offset(y: 4)
+            .offset(y: -6)
     }
 
     @ViewBuilder

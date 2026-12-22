@@ -1,4 +1,5 @@
 import AwetCore
+import AwetUI
 import SwiftUI
 
 struct FieldView: View {
@@ -37,10 +38,10 @@ struct FieldView: View {
     private var input: some View {
         let hint = t("Suruh atau tanya apa aja")
         if isStill {
-            Text(hint).font(.awet(15)).foregroundStyle(Ink.paperText2).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 4)
+            Text(hint).font(.awet(15, .medium)).foregroundStyle(Ink.paperText2).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 4)
         } else {
             TextField("", text: $chat.draft, prompt: Text(hint).foregroundStyle(Ink.paperText2))
-                .textFieldStyle(.plain).font(.awet(15)).tint(Ink.float)
+                .textFieldStyle(.plain).font(.awet(15, .medium)).tint(Ink.float)
                 .focused($isFocused)
                 .onSubmit { chat.submit() }
                 .disabled(chat.isWorking)
