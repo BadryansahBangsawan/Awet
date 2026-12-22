@@ -30,7 +30,7 @@ enum SessionsFile {
 enum ClaudeSessionParser {
     static func session(from data: Data, isAlive: (Int32) -> Bool) -> AgentSession? {
         guard let root = JSONValue.object(data) else { return nil }
-        guard let pid = JSONValue.int(root["pid"]), pid > 0, isAlive(Int32(pid)) else { return nil }
+        guard let pid = JSONValue.int(root["pid"]).flatMap(Int32.init(exactly:)), pid > 0, isAlive(pid) else { return nil }
         guard let cwd = root["cwd"] as? String, !cwd.isEmpty else { return nil }
         let folder = URL(fileURLWithPath: cwd)
         let sessionID = (root["sessionId"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "claude-\(pid)"
@@ -185,7 +185,8 @@ final class FSEventSessionWatcher: SessionWatching, @unchecked Sendable {
 
     func start(watching roots: [URL], onChange: @escaping @Sendable () -> Void) {
         stop()
-        let paths = roots.filter { FileManager.default.fileExists(atPath: $0.path) }.map(\.path)
+        // Also those that do not exist yet: the tool makes its folder at its first run.
+        let paths = roots.map(Self.realPath)
         guard !paths.isEmpty else { return }
 
         lock.lock()
@@ -248,6 +249,16 @@ final class FSEventSessionWatcher: SessionWatching, @unchecked Sendable {
 
     deinit {
         stop()
+    }
+
+    /// Events carry real paths, and macOS resolves links only in paths that exist. So the existing part is resolved here.
+    private static func realPath(_ url: URL) -> String {
+        guard let found = realpath(url.path, nil) else {
+            let parent = url.deletingLastPathComponent()
+            return parent.path == url.path ? url.path : (realPath(parent) as NSString).appendingPathComponent(url.lastPathComponent)
+        }
+        defer { free(found) }
+        return String(cString: found)
     }
 
     private func fire() {

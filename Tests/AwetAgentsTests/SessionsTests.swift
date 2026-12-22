@@ -118,6 +118,14 @@ struct SessionsTests {
         #expect(session?.since == ISO8601DateFormatter().date(from: "2026-12-22T10:10:00Z"))
     }
 
+    @Test func aProcessNumberThatCannotExistIsNoSession() throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try TempHome.write(home.appendingPathComponent(".claude/sessions/1.json"),
+                           #"{"pid":3000000000,"sessionId":"s","cwd":"/home/person/project","status":"busy"}"#)
+        #expect(SessionsReader(homeDirectory: home, isProcessAlive: { _ in true }).read(now: now).isEmpty)
+    }
+
     @Test func missingFoldersGiveNoSessions() throws {
         let home = try TempHome.make()
         defer { try? FileManager.default.removeItem(at: home) }
@@ -144,5 +152,16 @@ struct SessionsTests {
         try TempHome.write(folder.appendingPathComponent("b.json"), "{}")
         try? await Task.sleep(nanoseconds: 400_000_000)
         #expect(counter.value == afterStop)
+    }
+
+    /// The tool is there, but was never started before Awet.
+    @Test func aFolderMadeAfterTheStartIsWatchedToo() async throws {
+        let root = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let counter = Counter(), watcher = FSEventSessionWatcher()
+        watcher.start(watching: [root.appendingPathComponent(".claude/sessions")]) { counter.increment() }
+        defer { watcher.stop() }
+        try TempHome.write(root.appendingPathComponent(".claude/sessions/a.json"), "{}")
+        #expect(await waitFor(timeout: 5) { counter.value >= 1 })
     }
 }
