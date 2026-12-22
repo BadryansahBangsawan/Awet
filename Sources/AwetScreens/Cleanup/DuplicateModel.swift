@@ -62,7 +62,7 @@ final class DuplicateModel {
         let urls = selected(sets)
         guard !isTrashing, !urls.isEmpty else { return }
         isTrashing = true
-        let result = await service.trash(urls)
+        let result = await service.trash(urls, keeping: Set(sets.map(\.keep)))
         let failed = Set(result.failures.map(\.path))
         removed.formUnion(urls.filter { !failed.contains($0.path) })
         failures = result.failures

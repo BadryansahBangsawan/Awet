@@ -184,4 +184,65 @@ struct DuplicateGuardTests {
         let log = desk.sandbox.home.appendingPathComponent("Library/Logs/Awet/cleanup.log")
         #expect(try String(contentsOf: log, encoding: .utf8).contains("b.txt"))
     }
+
+    @Test func theChosenCopyStaysAndTheOldestGoes() async throws {
+        let desk = try Desk()
+        defer { desk.cleanUp() }
+        let files = try desk.copies(["a.txt", "b.txt", "c.txt"])
+        _ = try desk.photos(["a.png", "b.png", "c.png"])
+        let service = desk.service()
+        await service.scanFiles()
+        await service.scanPhotos()
+        let photoSet = try #require(service.photos.value?.first)
+        let photo = try #require(photoSet.files.last)
+
+        let result = await service.trash([files[0], files[1]], keeping: [files[2]])
+        #expect(result.failures.isEmpty)
+        #expect(files.map(exists) == [false, false, true])
+
+        let photos = await service.trash([photoSet.keep], keeping: [photo])
+        #expect(photos.failures.isEmpty)
+        #expect(!exists(photoSet.keep) && exists(photo))
+        #expect(service.photos.value?.first?.keep == photo)
+    }
+
+    @Test func everyCopyOfASetNeverGoesWhateverWasChosen() async throws {
+        let desk = try Desk()
+        defer { desk.cleanUp() }
+        let files = try desk.copies(["a.txt", "b.txt"])
+        let elsewhere = desk.folder.appendingPathComponent("unknown.txt")
+        let service = desk.service()
+        await service.scanFiles()
+
+        let result = await service.trash(files + files, keeping: [elsewhere])
+        #expect(files.map(exists) == [true, false])
+        #expect(result.failures.contains { $0.path == files[0].path })
+    }
+
+    @Test func theChosenCopyIsCheckedAgainBeforeTheOthersGo() async throws {
+        let desk = try Desk()
+        defer { desk.cleanUp() }
+        let files = try desk.copies(["a.txt", "b.txt"])
+        let service = desk.service()
+        await service.scanFiles()
+        try Data("my new text".utf8).write(to: files[1])
+
+        let result = await service.trash([files[0]], keeping: [files[1]])
+        #expect(result.trashed.isEmpty)
+        #expect(result.failures.first?.reason.hasPrefix("Salinan yang disimpan berubah") == true)
+        #expect(files.allSatisfy(exists))
+    }
+
+    @Test func twoCallsThatKeepEachOthersCopyLeaveOne() async throws {
+        let desk = try Desk()
+        defer { desk.cleanUp() }
+        let files = try desk.copies(["a.txt", "b.txt"])
+        let service = desk.service()
+        await service.scanFiles()
+        let first = Task { @MainActor in await service.trash([files[0]], keeping: [files[1]]) }
+        let second = Task { @MainActor in await service.trash([files[1]], keeping: [files[0]]) }
+        let trashed = await first.value.trashed.count + second.value.trashed.count
+        #expect(trashed == 1)
+        #expect(files.filter(exists).count == 1)
+    }
 }

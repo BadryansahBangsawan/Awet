@@ -1,7 +1,27 @@
 import AwetCore
 import Foundation
+import Observation
 import Testing
 @testable import AwetScreens
+
+/// Remembers what it was asked and moves nothing.
+@MainActor
+@Observable
+private final class AskedDuplicates: DuplicateService {
+    var files: Loadable<[DuplicateSet]> = .idle
+    var photos: Loadable<[DuplicateSet]> = .idle
+    let photosAreLimited = false
+    private(set) var asked: [URL] = []
+    private(set) var kept: Set<URL> = []
+    func scanFiles() async {}
+    func scanPhotos() async {}
+    func cancel() {}
+    func trash(_ urls: [URL], keeping kept: Set<URL>) async -> CleanResult {
+        asked = urls
+        self.kept = kept
+        return CleanResult()
+    }
+}
 
 @MainActor
 struct DuplicateModelTests {
@@ -55,5 +75,15 @@ struct DuplicateModelTests {
         model.keep(first.files[2], in: first)
         let changed = model.sets(service.photos.value ?? [])
         #expect(changed[0].keep == first.files[2] && model.selected(changed).isEmpty)
+    }
+
+    @Test func theChosenCopyIsNamedToTheService() async {
+        let model = DuplicateModel(), service = AskedDuplicates()
+        let first = model.sets(found)[0]
+        model.keep(first.files[2], in: first)
+        let sets = model.sets(found)
+        await model.trash(sets, service)
+        #expect(service.kept == Set(sets.map(\.keep)) && service.kept.contains(first.files[2]))
+        #expect(service.asked.contains(first.files[0]) && !service.asked.contains(first.files[2]))
     }
 }
