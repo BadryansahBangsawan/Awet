@@ -279,19 +279,26 @@ actor ScanEngine {
     }
 
     /// Same rule as for sandbox containers: what macOS itself uses is not
-    /// ticked. JetBrains keeps Local History, the undo of the user's source
-    /// code, in its cache folder.
+    /// ticked. JetBrains editors, Android Studio among them, keep Local
+    /// History, the undo of the user's source code, in their cache folder.
     nonisolated private static func leavingSystemAndUserDataUnticked(_ item: CleanableItem) -> CleanableItem {
         var item = item
         if isAppleOwnedContainerIdentifier(item.name) {
             item.isSelected = false
             item.note = t("Cache punya macOS, jadi nggak dicentang otomatis.")
-        } else if item.name == "JetBrains" {
+        } else if item.name == "JetBrains" || holdsLocalHistory(item.path) {
             item.isSelected = false
             item.movesToTrash = true
             item.note = t("Ada riwayat lokal kode kamu di sini, jadi nggak dicentang otomatis.")
         }
         return item
+    }
+
+    /// `<cache>/LocalHistory` or `<cache>/<editor>/LocalHistory`.
+    nonisolated private static func holdsLocalHistory(_ folder: String) -> Bool {
+        let manager = FileManager.default
+        let editors = (try? manager.contentsOfDirectory(atPath: folder)) ?? []
+        return editors.contains { $0 == "LocalHistory" || manager.fileExists(atPath: "\(folder)/\($0)/LocalHistory") }
     }
 
     /// The bundle identifier that owns a sandbox container: a UUID-named app

@@ -115,6 +115,23 @@ struct RunningAppTests {
         #expect(items.first { $0.name == "JetBrains" }?.method == .trash)
     }
 
+    /// Android Studio keeps the undo of the user's code one folder deeper, below `Google`.
+    @Test func localHistoryOfAnyEditorIsNotTicked() async throws {
+        let sandbox = try TestSandbox()
+        defer { sandbox.cleanUp() }
+        let caches = sandbox.home.appendingPathComponent("Library/Caches")
+        for name in ["Google/AndroidStudio2024.1/LocalHistory", "OldIdea/LocalHistory", "Idle/a/b/LocalHistory", "Plain"] {
+            try makeFixtureFile(caches.appendingPathComponent("\(name)/x.bin"))
+        }
+        let service = makeCleanupService(sandbox: sandbox, defaults: MemoryDefaults(), engineCategories: [.userCache])
+
+        await service.scan()
+
+        let items = service.items(.cache)
+        #expect(Set(items.filter(\.suggested).map(\.name)) == ["Idle", "Plain"])
+        for item in items where !item.suggested { #expect(item.method == .trash && item.note != nil, "\(item.name)") }
+    }
+
     @Test func swiftSettingsAreNotTickedAndGoToTheTrash() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
