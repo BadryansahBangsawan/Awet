@@ -1,11 +1,9 @@
 import AwetCore
-import Darwin
 import Foundation
 import Observation
 
-/// Public duplicate service for identical files and similar photos. Converts
-/// the engine's groups into `DuplicateSet` and refuses to trash the last copy
-/// of a set, even when two trash calls race.
+/// Identical files and similar photos. The finders do the checks: right before
+/// each move they compare the copy and the one that stays with what was scanned.
 @MainActor
 @Observable
 public final class LiveDuplicateService: DuplicateService {
@@ -17,11 +15,21 @@ public final class LiveDuplicateService: DuplicateService {
     private let defaults: UserDefaults
     private let fileManager: FileManager
     private let trashOperation: (URL) throws -> String?
+    private let fileFinder: DuplicateFinder
     private let photoFinder: SimilarPhotoFinder
     private let cleanupLog: CleanupLog
-    private let gate = SerialGate()
+    private let historyStore: CleanRecordStore
+    private let moved: LockedBox<[URL: MovedFile]>
+    private var fileGroups: [DuplicateGroup] = []
+    /// The first photo of a group is the one that stays.
+    private var photoGroups: [[SimilarPhoto]] = []
     private var filesTask: Task<Void, Never>?
     private var photosTask: Task<Void, Never>?
+
+    private struct MovedFile {
+        var bytes: Int64
+        var destination: String?
+    }
 
     public convenience init() {
         self.init(homeDirectory: FileManager.default.homeDirectoryForCurrentUser)
@@ -36,17 +44,31 @@ public final class LiveDuplicateService: DuplicateService {
         trashOperation: @escaping (URL) throws -> String? = systemTrashItem
     ) {
         let home = XcodeBuildMCPDerivedDataSupport.canonicalHomeDirectory(homeDirectory)
+        let log = CleanupLog(fileURL: home.appendingPathComponent("Library/Logs/Awet/cleanup.log"))
+        let moved = LockedBox<[URL: MovedFile]>([:])
+        let trash: (URL) throws -> String? = { url in
+            let bytes = FileSizeCalculator.privateSize(of: url) ?? 0
+            let destination = try trashOperation(url)
+            moved.withLock { $0[url] = MovedFile(bytes: bytes, destination: destination) }
+            return destination
+        }
         self.fileFolders = fileFolders ?? ["Downloads", "Documents", "Desktop"].map {
             home.appendingPathComponent($0, isDirectory: true)
         }
         self.photoFolders = photoFolders ?? [home.appendingPathComponent("Pictures", isDirectory: true)]
         self.defaults = defaults
         self.fileManager = fileManager
-        self.trashOperation = trashOperation
-        self.photoFinder = SimilarPhotoFinder(fileManager: fileManager)
-        self.cleanupLog = CleanupLog(
-            fileURL: home.appendingPathComponent("Library/Logs/Awet/cleanup.log")
+        self.trashOperation = trash
+        self.fileFinder = DuplicateFinder(
+            fileManager: fileManager,
+            trashHandler: { _ = try trash($0) },
+            cleanupLog: log,
+            exclusions: { CleanupExclusions.paths(in: defaults) }
         )
+        self.photoFinder = SimilarPhotoFinder(fileManager: fileManager)
+        self.cleanupLog = log
+        self.historyStore = CleanRecordStore(fileURL: CleanRecordStore.fileURL(home: home))
+        self.moved = moved
     }
 
     // MARK: - Scanning
@@ -75,86 +97,47 @@ public final class LiveDuplicateService: DuplicateService {
         if !task.isCancelled { photosTask = nil }
     }
 
+    public func cancel() {
+        filesTask?.cancel()
+        photosTask?.cancel()
+        filesTask = nil
+        photosTask = nil
+        if case .loading = files { files = .idle }
+        if case .loading = photos { photos = .idle }
+    }
+
     private func performFileScan() async {
         let folders = fileFolders.filter { isDirectory($0) }
         guard !folders.isEmpty else {
-            files = .failed("Folder buat scan nggak ketemu.")
+            files = .failed(t("Folder yang mau discan nggak ketemu."))
             return
         }
-        let exclusionDefaults = self.defaults
-        let finder = DuplicateFinder(
-            fileManager: fileManager,
-            cleanupLog: cleanupLog,
-            exclusions: { CleanupExclusions.paths(in: exclusionDefaults) }
-        )
-        var merged: [String: [DuplicateFile]] = [:]
-        var anyFolderWorked = false
-        for folder in folders {
+        do {
+            let result = try await fileFinder.scan(folders: folders) { [weak self] progress in
+                let fraction = progress.fractionCompleted
+                await MainActor.run { [weak self] in
+                    guard let self, !Task.isCancelled else { return }
+                    self.files = .loading(progress: fraction)
+                }
+            }
             if Task.isCancelled { return }
-            do {
-                let result = try await finder.scan(folder: folder) { [weak self] progress in
-                    let fraction = progress.fractionCompleted
-                    await MainActor.run { [weak self] in
-                        guard let self, !Task.isCancelled else { return }
-                        self.files = .loading(progress: fraction)
-                    }
-                }
-                anyFolderWorked = true
-                for group in result.groups {
-                    for file in group.files {
-                        merged[group.digest, default: []].append(file)
-                    }
-                }
-            } catch is CancellationError {
-                return
-            } catch {
-                continue
-            }
-        }
-        if Task.isCancelled { return }
-        guard anyFolderWorked else {
-            files = .failed("Folder ini nggak bisa dibaca.")
+            fileGroups = result.groups
+            files = .ready(sets(of: fileGroups))
+        } catch is CancellationError {
             return
+        } catch {
+            if !Task.isCancelled { files = .failed(t("Folder ini nggak bisa dibaca.")) }
         }
-        var sets: [DuplicateSet] = []
-        for (digest, groupFiles) in merged {
-            var seen: Set<URL> = []
-            let unique = groupFiles.filter { seen.insert($0.url).inserted }
-            let sorted = unique.sorted { left, right in
-                let lm = left.modifiedAt ?? .distantPast
-                let rm = right.modifiedAt ?? .distantPast
-                if lm != rm { return lm < rm }
-                return left.url.path.localizedStandardCompare(right.url.path) == .orderedAscending
-            }
-            guard sorted.count > 1 else { continue }
-            let keeper = sorted[0]
-            let bytesEach = FileSizeCalculator.privateSize(of: keeper.url) ?? keeper.size
-            sets.append(DuplicateSet(
-                id: digest,
-                name: keeper.url.lastPathComponent,
-                bytesEach: bytesEach,
-                files: sorted.map(\.url),
-                keep: keeper.url
-            ))
-        }
-        sets.sort { left, right in
-            let l = left.bytesEach.saturatedProduct(Int64(max(0, left.files.count - 1)))
-            let r = right.bytesEach.saturatedProduct(Int64(max(0, right.files.count - 1)))
-            if l != r { return l > r }
-            return left.name.localizedStandardCompare(right.name) == .orderedAscending
-        }
-        files = .ready(sets)
     }
 
     private func performPhotoScan() async {
         let folders = photoFolders.filter { isDirectory($0) }
         guard !folders.isEmpty else {
-            photos = .failed("Folder foto nggak ketemu.")
+            photos = .failed(t("Folder foto nggak ketemu."))
             return
         }
-        var sets: [DuplicateSet] = []
+        var groups: [[SimilarPhoto]] = []
         for folder in folders {
-            if Task.isCancelled { return }
             do {
                 let result = try await photoFinder.scan(folder: folder) { [weak self] progress in
                     let fraction: Double? = progress.candidatesFound > 0
@@ -165,21 +148,7 @@ public final class LiveDuplicateService: DuplicateService {
                         self.photos = .loading(progress: fraction)
                     }
                 }
-                if Task.isCancelled { return }
-                for group in result.groups {
-                    guard group.photos.count > 1, let best = Self.bestPhoto(from: group.photos) else { continue }
-                    let ordered = [best] + group.photos
-                        .filter { $0.url != best.url }
-                        .sorted { $0.url.path.localizedStandardCompare($1.url.path) == .orderedAscending }
-                    let bytesEach = FileSizeCalculator.privateSize(of: best.url) ?? best.size
-                    sets.append(DuplicateSet(
-                        id: "photo|\(group.id.path)",
-                        name: best.url.lastPathComponent,
-                        bytesEach: bytesEach,
-                        files: ordered.map(\.url),
-                        keep: best.url
-                    ))
-                }
+                groups += result.groups.compactMap { bestFirst($0.photos.filter { !isExcluded($0.url) }) }
             } catch is CancellationError {
                 return
             } catch {
@@ -187,17 +156,45 @@ public final class LiveDuplicateService: DuplicateService {
             }
         }
         if Task.isCancelled { return }
-        sets.sort { left, right in
-            let l = left.bytesEach.saturatedProduct(Int64(max(0, left.files.count - 1)))
-            let r = right.bytesEach.saturatedProduct(Int64(max(0, right.files.count - 1)))
-            if l != r { return l > r }
-            return left.name.localizedStandardCompare(right.name) == .orderedAscending
-        }
-        photos = .ready(sets)
+        photoGroups = groups
+        photos = .ready(sets(of: photoGroups))
     }
 
-    private static func bestPhoto(from photos: [SimilarPhoto]) -> SimilarPhoto? {
-        photos.max { left, right in
+    // MARK: - Sets for the screen
+
+    private func sets(of groups: [DuplicateGroup]) -> [DuplicateSet] {
+        largestFirst(groups.map { group in
+            set(id: group.digest, urls: group.files.map(\.url), size: group.keeper.size)
+        })
+    }
+
+    private func sets(of groups: [[SimilarPhoto]]) -> [DuplicateSet] {
+        largestFirst(groups.map { group in
+            set(id: "photo|\(group[0].url.path)", urls: group.map(\.url), size: group[0].size)
+        })
+    }
+
+    private func set(id: String, urls: [URL], size: Int64) -> DuplicateSet {
+        let kept = urls[0]
+        return DuplicateSet(
+            id: id, name: kept.lastPathComponent, bytesEach: FileSizeCalculator.privateSize(of: kept) ?? size,
+            files: urls, keep: kept
+        )
+    }
+
+    private func largestFirst(_ sets: [DuplicateSet]) -> [DuplicateSet] {
+        func weight(_ set: DuplicateSet) -> Int64 {
+            set.bytesEach.saturatedProduct(Int64(set.files.count - 1))
+        }
+        return sets.sorted { left, right in
+            if weight(left) != weight(right) { return weight(left) > weight(right) }
+            return left.name.localizedStandardCompare(right.name) == .orderedAscending
+        }
+    }
+
+    /// Nil when fewer than two are left to compare.
+    private func bestFirst(_ photos: [SimilarPhoto]) -> [SimilarPhoto]? {
+        let best = photos.max { left, right in
             let leftPixels = left.pixelWidth * left.pixelHeight
             let rightPixels = right.pixelWidth * right.pixelHeight
             if leftPixels != rightPixels { return leftPixels < rightPixels }
@@ -207,125 +204,108 @@ public final class LiveDuplicateService: DuplicateService {
             if leftDate != rightDate { return leftDate > rightDate }
             return left.url.path > right.url.path
         }
-    }
-
-    public func cancel() {
-        filesTask?.cancel()
-        photosTask?.cancel()
-        filesTask = nil
-        photosTask = nil
-        if case .loading = files { files = .idle }
-        if case .loading = photos { photos = .idle }
+        guard photos.count > 1, let best else { return nil }
+        return [best] + photos
+            .filter { $0.url != best.url }
+            .sorted { $0.url.path.localizedStandardCompare($1.url.path) == .orderedAscending }
     }
 
     // MARK: - Trash
 
     public func trash(_ urls: [URL]) async -> CleanResult {
-        guard !urls.isEmpty else { return CleanResult() }
-        let known = (files.value ?? []) + (photos.value ?? [])
-        let trash = trashOperation
-        let result = await gate.run {
-            Self.safeTrash(urls, sets: known, trash: trash)
-        }
-        let trashed = Set(result.trashed.keys)
-        if !trashed.isEmpty {
-            files = Self.updating(files, removing: trashed)
-            photos = Self.updating(photos, removing: trashed)
-        }
-        return result
-    }
-
-    /// Runs under `SerialGate`, so two calls can never both decide that a
-    /// copy is surplus before either moves one. The check and the Trash move
-    /// use the same synchronous serial section.
-    nonisolated private static func safeTrash(
-        _ urls: [URL],
-        sets: [DuplicateSet],
-        trash: (URL) throws -> String?
-    ) -> CleanResult {
         var result = CleanResult()
-        var failures: [CleanResult.Failure] = []
-        let requested = Set(urls)
-        var handled: Set<URL> = []
-
-        for set in sets {
-            let setRequested = set.files.filter { requested.contains($0) }
-            guard !setRequested.isEmpty else { continue }
-            handled.formUnion(setRequested)
-            let existing = set.files.filter { isRegularFile($0) }
-            for url in setRequested where !existing.contains(url) {
-                failures.append(.init(path: url.path, reason: "File sudah nggak ada di lokasi."))
+        for url in urls {
+            if let reason = await refusal(movingToTrash: url) {
+                result.failures.append(.init(path: url.path, reason: reason))
+                continue
             }
-            if setRequested.contains(set.keep), existing.contains(set.keep) {
-                failures.append(.init(path: set.keep.path, reason: "Salinan yang selalu disimpan nggak bisa dihapus."))
-            }
-            var candidates = setRequested.filter { $0 != set.keep && existing.contains($0) }
-            guard !candidates.isEmpty else { continue }
-
-            let remaining = existing.filter { !candidates.contains($0) }
-            if remaining.isEmpty {
-                let survivor = existing.first(where: { $0 == set.keep }) ?? existing.first ?? candidates[0]
-                candidates.removeAll { $0 == survivor }
-                failures.append(.init(
-                    path: survivor.path,
-                    reason: "Salinan terakhir nggak boleh dihapus. Awet nyimpen satu salinan."
-                ))
-            }
-
-            for url in candidates {
-                guard isRegularFile(url) else {
-                    failures.append(.init(path: url.path, reason: "File sudah nggak ada di lokasi."))
-                    continue
-                }
-                let bytes = FileSizeCalculator.privateSize(of: url) ?? 0
-                do {
-                    let destination = try trash(url)
-                    result.trashedBytes = result.trashedBytes.saturatedSum(bytes)
-                    if let destination {
-                        result.trashed[url] = URL(fileURLWithPath: destination)
-                    }
-                } catch {
-                    failures.append(.init(
-                        path: url.path,
-                        reason: "Gagal memindahkan ke Tempat Sampah: \(error.localizedDescription)"
-                    ))
-                }
-            }
+            guard let file = moved.withLock({ $0.removeValue(forKey: url) }) else { continue }
+            result.trashedBytes = result.trashedBytes.saturatedSum(file.bytes)
+            if let destination = file.destination { result.trashed[url] = URL(fileURLWithPath: destination) }
+            forget(url)
         }
-        for url in urls where !handled.contains(url) {
-            failures.append(.init(path: url.path, reason: "File ini nggak ada di daftar kembar."))
+        if result.trashedBytes > 0 {
+            historyStore.append(CleanRecord(
+                date: Date(), title: t("File kembar"), freedBytes: 0, trashedBytes: result.trashedBytes
+            ))
         }
-        result.failures = failures
         return result
     }
 
-    private static func updating(
-        _ loadable: Loadable<[DuplicateSet]>,
-        removing trashed: Set<URL>
-    ) -> Loadable<[DuplicateSet]> {
-        guard case .ready(let sets) = loadable else { return loadable }
-        let updated = sets.compactMap { set -> DuplicateSet? in
-            let remaining = set.files.filter { !trashed.contains($0) }
-            guard remaining.count >= 2 else { return nil }
-            var copy = set
-            copy.files = remaining
-            copy.keep = remaining.contains(set.keep) ? set.keep : (remaining.first ?? set.keep)
-            return copy
+    /// Moves one copy. Returns why not, or nil when it is in the Trash.
+    private func refusal(movingToTrash url: URL) async -> String? {
+        if let group = fileGroups.first(where: { $0.contains(url) && $0.keeper.url != url }) {
+            return await trashFile(url, in: group)
         }
-        return .ready(updated)
+        if let group = photoGroups.first(where: { $0.dropFirst().contains { $0.url == url } }) {
+            return await trashPhoto(url, in: group)
+        }
+        let isKept = fileGroups.contains { $0.keeper.url == url } || photoGroups.contains { $0[0].url == url }
+        return isKept
+            ? t("Salinan yang selalu disimpan nggak bisa dihapus.")
+            : t("File ini nggak ada di daftar kembar.")
+    }
+
+    private func trashFile(_ url: URL, in group: DuplicateGroup) async -> String? {
+        do {
+            let report = try await fileFinder.moveToTrash(group: group, selectedIDs: [url])
+            if report.trashedFiles.contains(where: { $0.url == url }) { return nil }
+            if report.skippedFiles.contains(url) { return CleanRefusal.excluded.text }
+            return CleanRefusal.trashFailed(report.failures.first?.message ?? "").text
+        } catch DuplicateFinderError.keeperChanged {
+            // The final check runs after the move, so the copy may be gone already.
+            return moved.withLock({ $0[url] }) == nil ? Self.keptCopyChanged : nil
+        } catch {
+            return Self.copyChanged
+        }
+    }
+
+    private func trashPhoto(_ url: URL, in group: [SimilarPhoto]) async -> String? {
+        guard let photo = group.first(where: { $0.url == url }) else { return Self.copyChanged }
+        guard !isExcluded(url) else { return CleanRefusal.excluded.text }
+        let trash = trashOperation
+        do {
+            try await photoFinder.moveToTrash(photo, keeping: group[0]) { _ = try trash($0) }
+            cleanupLog.record(
+                source: "duplicates", category: "Photos", action: .trashed, path: url.path, bytes: photo.size
+            )
+            return nil
+        } catch SimilarPhotoFinderError.keptPhotoChanged {
+            return Self.keptCopyChanged
+        } catch SimilarPhotoFinderError.photoChanged {
+            return Self.copyChanged
+        } catch {
+            return CleanRefusal.trashFailed(error.localizedDescription).text
+        }
+    }
+
+    private static var keptCopyChanged: String {
+        t("Salinan yang disimpan berubah atau hilang, jadi yang ini nggak dihapus. Scan ulang dulu.")
+    }
+
+    private static var copyChanged: String {
+        t("File ini berubah atau hilang sejak discan. Scan ulang dulu.")
+    }
+
+    private func forget(_ url: URL) {
+        fileGroups = fileGroups.compactMap { group in
+            let left = group.files.filter { $0.url != url }
+            return left.count > 1 ? DuplicateGroup(digest: group.digest, files: left) : nil
+        }
+        photoGroups = photoGroups.compactMap { group in
+            let left = group.filter { $0.url != url }
+            return left.count > 1 ? left : nil
+        }
+        if case .ready = files { files = .ready(sets(of: fileGroups)) }
+        if case .ready = photos { photos = .ready(sets(of: photoGroups)) }
+    }
+
+    private func isExcluded(_ url: URL) -> Bool {
+        CleanupExclusions.excludes(url.path, paths: CleanupExclusions.paths(in: defaults))
     }
 
     private func isDirectory(_ url: URL) -> Bool {
         var isDirectory: ObjCBool = false
         return fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
-    }
-
-    nonisolated private static func isRegularFile(_ url: URL) -> Bool {
-        var info = stat()
-        let status: Int32 = url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return Int32(-1) }
-            return lstat(path, &info)
-        }
-        return status == 0 && (info.st_mode & S_IFMT) == S_IFREG
     }
 }

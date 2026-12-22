@@ -53,38 +53,6 @@ enum VarFolderPolicy {
     }
 }
 
-/// Serializes a synchronous operation across concurrent async callers. Unlike
-/// an actor method, the work cannot interleave at an `await`.
-actor SerialGate {
-    private var locked = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    private func acquire() async {
-        if !locked {
-            locked = true
-            return
-        }
-        await withCheckedContinuation { continuation in
-            waiters.append(continuation)
-        }
-    }
-
-    private func release() {
-        if waiters.isEmpty {
-            locked = false
-        } else {
-            let next = waiters.removeFirst()
-            next.resume()
-        }
-    }
-
-    func run<T: Sendable>(_ work: @Sendable () throws -> T) async rethrows -> T {
-        await acquire()
-        defer { release() }
-        return try work()
-    }
-}
-
 /// Small thread-safe box for a synchronous callback that runs on another actor
 /// and reports back a value (the Trash destination of a removed item).
 final class LockedBox<Value>: @unchecked Sendable {

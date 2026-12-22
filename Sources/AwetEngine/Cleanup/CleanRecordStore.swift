@@ -6,6 +6,10 @@ import Foundation
 final class CleanRecordStore {
     static let maxRecords = 200
 
+    static func fileURL(home: URL) -> URL {
+        home.appendingPathComponent("Library/Application Support/Awet/history.json")
+    }
+
     private let fileURL: URL
 
     init(fileURL: URL) {
@@ -27,6 +31,17 @@ final class CleanRecordStore {
         if records.count > Self.maxRecords {
             records.removeLast(records.count - Self.maxRecords)
         }
+        write(records)
+        return records
+    }
+
+    /// Something from this record came back out of the Trash.
+    @discardableResult
+    func takeBack(_ bytes: Int64, from id: UUID) -> [CleanRecord] {
+        var records = load()
+        guard let index = records.firstIndex(where: { $0.id == id }) else { return records }
+        records[index].trashedBytes = max(0, records[index].trashedBytes - bytes)
+        if records[index].trashedBytes == 0, records[index].freedBytes == 0 { records.remove(at: index) }
         write(records)
         return records
     }

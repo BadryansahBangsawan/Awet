@@ -180,15 +180,21 @@ actor DuplicateFinder {
     }
 
     func scan(
-        folder rawFolder: URL,
+        folder: URL,
         progress: @escaping ProgressHandler = { _ in }
     ) async throws -> DuplicateScanResult {
-        let folder = rawFolder.standardizedFileURL
-        guard Self.identity(at: folder) != nil, Self.isDirectory(at: folder) else {
-            throw DuplicateFinderError.invalidFolder(folder.path)
-        }
-        guard !Self.isSymbolicLink(at: folder), !Self.isPackage(at: folder), !Self.isCloudPlaceholder(at: folder) else {
-            throw DuplicateFinderError.invalidFolder(folder.path)
+        try await scan(folders: [folder], progress: progress)
+    }
+
+    /// Several folders are compared as one, so a copy in Downloads and a copy
+    /// in Documents are found. Folders that cannot be read are left out.
+    func scan(
+        folders: [URL],
+        progress: @escaping ProgressHandler = { _ in }
+    ) async throws -> DuplicateScanResult {
+        let readable = folders.map(\.standardizedFileURL).filter(Self.canScan)
+        guard let folder = readable.first else {
+            throw DuplicateFinderError.invalidFolder(folders.first?.path ?? "")
         }
         var candidatesBySize: [Int64: [Candidate]] = [:]
         var seenPhysicalFiles: [DuplicatePhysicalFileID: URL] = [:]
@@ -203,70 +209,74 @@ actor DuplicateFinder {
             .ubiquitousItemDownloadingStatusKey,
             .contentModificationDateKey
         ]
-        guard let enumerator = fileManager.enumerator(
-            at: folder,
-            includingPropertiesForKeys: keys,
-            options: [.skipsPackageDescendants],
-            errorHandler: { url, error in
-                skipped.append(DuplicateSkippedFile(
-                    url: url.standardizedFileURL,
-                    reason: .inaccessible,
-                    detail: error.localizedDescription
-                ))
-                return true
-            }
-        ) else {
-            throw DuplicateFinderError.invalidFolder(folder.path)
-        }
-
-        while let url = enumerator.nextObject() as? URL {
-            try Task.checkCancellation()
-            let normalizedURL = url.standardizedFileURL
-            if Self.isSymbolicLink(at: normalizedURL) {
-                enumerator.skipDescendants()
-                skipped.append(DuplicateSkippedFile(url: normalizedURL, reason: .symbolicLink, detail: nil))
-                continue
-            }
-            if Self.isPackage(at: normalizedURL) {
-                enumerator.skipDescendants()
-                skipped.append(DuplicateSkippedFile(url: normalizedURL, reason: .package, detail: nil))
-                continue
-            }
-            if Self.isCloudPlaceholder(at: normalizedURL) {
-                enumerator.skipDescendants()
-                skipped.append(DuplicateSkippedFile(url: normalizedURL, reason: .cloudPlaceholder, detail: nil))
-                continue
-            }
-            guard let identity = Self.identity(at: normalizedURL), Self.isRegularFile(at: normalizedURL) else {
-                continue
+        for folder in readable {
+            guard let enumerator = fileManager.enumerator(
+                at: folder,
+                includingPropertiesForKeys: keys,
+                options: [.skipsPackageDescendants],
+                errorHandler: { url, error in
+                    skipped.append(DuplicateSkippedFile(
+                        url: url.standardizedFileURL,
+                        reason: .inaccessible,
+                        detail: error.localizedDescription
+                    ))
+                    return true
+                }
+            ) else {
+                throw DuplicateFinderError.invalidFolder(folder.path)
             }
 
-            filesInspected += 1
-            if let firstURL = seenPhysicalFiles[identity.physicalID] {
-                skipped.append(DuplicateSkippedFile(
-                    url: normalizedURL,
-                    reason: .hardLink,
-                    detail: String(localized: "Shares storage with \(firstURL.lastPathComponent)")
-                ))
-            } else {
-                seenPhysicalFiles[identity.physicalID] = normalizedURL
-                let modifiedAt = try? normalizedURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-                candidatesBySize[identity.size, default: []].append(Candidate(
-                    url: normalizedURL,
-                    identity: identity,
-                    modifiedAt: modifiedAt
-                ))
-            }
+            while let url = enumerator.nextObject() as? URL {
+                try Task.checkCancellation()
+                let normalizedURL = url.standardizedFileURL
+                if Self.isSymbolicLink(at: normalizedURL) {
+                    enumerator.skipDescendants()
+                    skipped.append(DuplicateSkippedFile(url: normalizedURL, reason: .symbolicLink, detail: nil))
+                    continue
+                }
+                if Self.isPackage(at: normalizedURL) {
+                    enumerator.skipDescendants()
+                    skipped.append(DuplicateSkippedFile(url: normalizedURL, reason: .package, detail: nil))
+                    continue
+                }
+                if Self.isCloudPlaceholder(at: normalizedURL) {
+                    enumerator.skipDescendants()
+                    skipped.append(DuplicateSkippedFile(url: normalizedURL, reason: .cloudPlaceholder, detail: nil))
+                    continue
+                }
+                // Empty files are all alike, and code depends on them (__init__.py).
+                guard let identity = Self.identity(at: normalizedURL), Self.isRegularFile(at: normalizedURL),
+                      identity.size > 0 else {
+                    continue
+                }
 
-            if filesInspected == 1 || filesInspected.isMultiple(of: 64) {
-                await progress(DuplicateScanProgress(
-                    phase: .discovering,
-                    filesInspected: filesInspected,
-                    filesToHash: 0,
-                    filesHashed: 0,
-                    bytesHashed: 0,
-                    currentURL: normalizedURL
-                ))
+                filesInspected += 1
+                if let firstURL = seenPhysicalFiles[identity.physicalID] {
+                    skipped.append(DuplicateSkippedFile(
+                        url: normalizedURL,
+                        reason: .hardLink,
+                        detail: String(localized: "Shares storage with \(firstURL.lastPathComponent)")
+                    ))
+                } else {
+                    seenPhysicalFiles[identity.physicalID] = normalizedURL
+                    let modifiedAt = try? normalizedURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+                    candidatesBySize[identity.size, default: []].append(Candidate(
+                        url: normalizedURL,
+                        identity: identity,
+                        modifiedAt: modifiedAt
+                    ))
+                }
+
+                if filesInspected == 1 || filesInspected.isMultiple(of: 64) {
+                    await progress(DuplicateScanProgress(
+                        phase: .discovering,
+                        filesInspected: filesInspected,
+                        filesToHash: 0,
+                        filesHashed: 0,
+                        bytesHashed: 0,
+                        currentURL: normalizedURL
+                    ))
+                }
             }
         }
 
@@ -408,9 +418,11 @@ actor DuplicateFinder {
             do {
                 try Self.validateKeeper(group.keeper, expectedDigest: group.digest)
                 try Self.validateSelectedFile(file, expectedDigest: group.digest)
-                try preTrashHandler?(file.url)
-                try Self.validateKeeper(group.keeper, expectedDigest: group.digest)
-                try Self.validateSelectedFile(file, expectedDigest: group.digest)
+                if let preTrashHandler {
+                    try preTrashHandler(file.url)
+                    try Self.validateKeeper(group.keeper, expectedDigest: group.digest)
+                    try Self.validateSelectedFile(file, expectedDigest: group.digest)
+                }
                 try trashHandler(file.url)
                 trashed.append(file)
                 cleanupLog.record(
@@ -444,6 +456,11 @@ actor DuplicateFinder {
         }
         try Self.validateKeeper(group.keeper, expectedDigest: group.digest)
         return DuplicateTrashReport(trashedFiles: trashed, skippedFiles: skippedFiles, failures: failures)
+    }
+
+    private static func canScan(_ folder: URL) -> Bool {
+        identity(at: folder) != nil && isDirectory(at: folder) && !isSymbolicLink(at: folder)
+            && !isPackage(at: folder) && !isCloudPlaceholder(at: folder)
     }
 
     private static func validateKeeper(_ file: DuplicateFile, expectedDigest: String) throws {

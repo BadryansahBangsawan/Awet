@@ -11,6 +11,15 @@ struct SimilarPhotoScanLimits: Hashable, Sendable {
     static let standard = SimilarPhotoScanLimits(maxPhotos: 500, maxEntries: 10_000)
 }
 
+/// A photo as it was when it was scanned. Any edit changes it.
+struct PhotoFileIdentity: Equatable, Sendable {
+    let device: UInt64
+    let inode: UInt64
+    let size: Int64
+    let modifiedSeconds: Int64
+    let modifiedNanoseconds: Int64
+}
+
 struct SimilarPhoto: Identifiable, Sendable {
     let url: URL
     let size: Int64
@@ -18,6 +27,7 @@ struct SimilarPhoto: Identifiable, Sendable {
     let pixelWidth: Int
     let pixelHeight: Int
     let thumbnailData: Data
+    let identity: PhotoFileIdentity
 
     var id: URL { url }
 }
@@ -61,9 +71,13 @@ struct SimilarPhotoScanProgress: Hashable, Sendable {
 
 enum SimilarPhotoFinderError: LocalizedError, Equatable {
     case invalidFolder(String)
+    case keptPhotoChanged
+    case photoChanged
 
     var errorDescription: String? {
         switch self {
+        case .keptPhotoChanged: return String(localized: "The photo marked Keep is missing or changed")
+        case .photoChanged: return String(localized: "The photo is missing or changed")
         case .invalidFolder(let path):
             return String(localized: "The selected folder cannot be scanned: \(path)")
         }
@@ -73,17 +87,9 @@ enum SimilarPhotoFinderError: LocalizedError, Equatable {
 actor SimilarPhotoFinder {
     typealias ProgressHandler = @Sendable (SimilarPhotoScanProgress) async -> Void
 
-    private struct FileIdentity: Equatable, Sendable {
-        let device: UInt64
-        let inode: UInt64
-        let size: Int64
-        let modifiedSeconds: Int64
-        let modifiedNanoseconds: Int64
-    }
-
     private struct Candidate: Sendable {
         let url: URL
-        let identity: FileIdentity
+        let identity: PhotoFileIdentity
         let modifiedAt: Date?
     }
 
@@ -268,7 +274,8 @@ actor SimilarPhotoFinder {
             modifiedAt: candidate.modifiedAt,
             pixelWidth: width,
             pixelHeight: height,
-            thumbnailData: thumbnailData
+            thumbnailData: thumbnailData,
+            identity: candidate.identity
         )
         return AnalyzedPhoto(photo: photo, signature: signature)
     }
@@ -439,10 +446,22 @@ actor SimilarPhotoFinder {
         return score >= 0.84 ? score : nil
     }
 
-    private static func identity(at url: URL) -> FileIdentity? {
+    /// Moves `photo` only while it and the copy that stays are the files that
+    /// were scanned. Check and move are one step on this actor, so two calls
+    /// can never both decide that the other copy is still there.
+    func moveToTrash(_ photo: SimilarPhoto, keeping kept: SimilarPhoto, trash: (URL) throws -> Void) throws {
+        guard photo.url != kept.url, Self.identity(at: kept.url) == kept.identity,
+              !Self.isCloudPlaceholder(at: kept.url) else {
+            throw SimilarPhotoFinderError.keptPhotoChanged
+        }
+        guard Self.identity(at: photo.url) == photo.identity else { throw SimilarPhotoFinderError.photoChanged }
+        try trash(photo.url)
+    }
+
+    private static func identity(at url: URL) -> PhotoFileIdentity? {
         var information = stat()
         guard lstat(url.path, &information) == 0 else { return nil }
-        return FileIdentity(
+        return PhotoFileIdentity(
             device: UInt64(information.st_dev),
             inode: UInt64(information.st_ino),
             size: Int64(information.st_size),
