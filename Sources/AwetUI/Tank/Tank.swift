@@ -65,10 +65,9 @@ public struct Tank: View {
     }
 
     private func content(_ size: CGSize) -> some View {
-        let _ = motion.frame
         let spots = floatSpots(size)
         let drawing = TankDrawing(
-            size: size, motion: motion, layers: knownLayers.isEmpty ? layers : knownLayers, number: number, status: status,
+            size: size, motion: motion, frame: motion.frame, layers: knownLayers.isEmpty ? layers : knownLayers, number: number, status: status,
             showsScale: showsScale, cordX: floats.isEmpty ? nil : size.width - floatInset - 0.25, cordEnd: spots.last?.y ?? 0,
             waterColor: water)
         return ZStack(alignment: .topLeading) {

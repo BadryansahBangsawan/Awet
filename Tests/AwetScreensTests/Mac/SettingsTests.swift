@@ -105,6 +105,8 @@ struct SettingsActionTests {
     }
 
     @Test func onlyBuiltIslandPagesAreOffered() {
-        #expect(IslandPagesPage.shown(IslandPage.available) == [.agent, .monitor, .battery, .cleaning, .music, .timer])
+        #expect(IslandPagesPage.shown(IslandPage.available) == [
+            .agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls,
+        ])
     }
 }

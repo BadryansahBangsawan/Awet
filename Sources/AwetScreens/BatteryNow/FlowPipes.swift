@@ -7,16 +7,15 @@ struct FlowPipes: View {
     let motion: FlowMotion
 
     var body: some View {
-        let _ = motion.frame
-        Canvas { context, _ in
-            for i in 0...1 { draw(i, in: context) }
+        // The pipes are captured by value: SwiftUI skips the redraw when the closure only holds the same `motion`.
+        Canvas { [pipes = motion.pipes] context, _ in
+            for i in 0...1 { draw(i, pipes[i], in: context) }
         }
         .frame(width: geometry.width, height: geometry.object)
         .accessibilityHidden(true)
     }
 
-    private func draw(_ i: Int, in context: GraphicsContext) {
-        let pipe = motion.pipes[i]
+    private func draw(_ i: Int, _ pipe: FlowMotion.Pipe, in context: GraphicsContext) {
         let range = geometry.pipe(i)
         let length = range.upperBound - range.lowerBound
         let h = geometry.pipeHeight

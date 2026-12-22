@@ -87,7 +87,7 @@ struct CoreAudioSource: SoundSource {
             address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
         }
 
-        func get<Value>(from object: AudioObjectID, _ empty: Value) -> Value? {
+        func get<Value: BitwiseCopyable>(from object: AudioObjectID, _ empty: Value) -> Value? {
             var address = address, value = empty, size = UInt32(MemoryLayout<Value>.size)
             guard AudioObjectHasProperty(object, &address),
                 AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr
@@ -102,7 +102,7 @@ struct CoreAudioSource: SoundSource {
             return AudioObjectHasProperty(object, &address) && AudioObjectIsPropertySettable(object, &address, &answer) == noErr && answer.boolValue
         }
 
-        func set<Value>(_ value: Value, on object: AudioObjectID) {
+        func set<Value: BitwiseCopyable>(_ value: Value, on object: AudioObjectID) {
             var address = address, value = value
             AudioObjectSetPropertyData(object, &address, 0, nil, UInt32(MemoryLayout<Value>.size), &value)
         }
