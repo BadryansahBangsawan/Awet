@@ -163,12 +163,17 @@ extension LiveSetupService {
     }
 
     private func openByItself(_ call: Call) async {
-        guard var plan = await plan(for: call.setup.id, only: nil) else { return }
+        // A dock brings a display and a disk moments apart, and both may start the same setup.
+        func isOpenAlready() -> Bool { activeID == call.setup.id || run?.setup.id == call.setup.id }
+        guard var plan = await plan(for: call.setup.id, only: nil), !isOpenAlready() else { return }
         let others = plan.closes
         // Closing waits for a yes, unless the user allowed it for this setup. Running work always waits.
         if !call.setup.automaticMayClose { plan.closes = [] }
         plan.questions.removeAll { if case .runningWork = $0 { !call.setup.automaticMayClose } else { false } }
-        guard await open(plan, answers: SwitchAnswers(), automatic: true) != nil else { return offer(call) }
+        guard await open(plan, answers: SwitchAnswers(), automatic: true) != nil else {
+            if !isOpenAlready() { offer(call) }
+            return
+        }
         guard !call.setup.automaticMayClose, !others.isEmpty else { return }
         waitingOffers.append(SetupOffer(
             setupID: call.setup.id, name: call.setup.name, reason: .closeOthers(others),
