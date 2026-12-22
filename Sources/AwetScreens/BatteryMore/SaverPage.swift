@@ -106,10 +106,10 @@ private struct SaverContent: View {
         let cap: Double? = battery.settings.maxBatteryWatts
         return VStack(alignment: .leading, spacing: 8) {
             PillButton(
-                below == nil ? t("Hemat daya mati") : t("Hemat daya nyala"), icon: .leaf, look: .onWater, height: 32, isBusy: isBusy
+                below == nil ? t("Hemat daya mati") : t("Hemat daya nyala"), icon: .leaf, look: .card, height: 32, isBusy: isBusy
             ) { set(below == nil ? Self.usual : nil) }
                 .tip(t("Hemat daya otomatis"), t("Low Power Mode nyala sendiri di bawah angka ini"))
-            PillButton(t("Batas watt: %@", cap.map { Fmt.watts($0) } ?? t("Bebas")), icon: .gauge, look: .onWater, height: 32) {
+            PillButton(t("Batas watt: %@", cap.map { Fmt.watts($0) } ?? t("Bebas")), icon: .gauge, look: .card, height: 32) {
                 showsCap = true
             }
             .tip(t("Batas watt"), WattCapCard.explanation)

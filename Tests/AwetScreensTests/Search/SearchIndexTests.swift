@@ -41,6 +41,13 @@ struct SearchIndexTests {
         #expect(find("", in: ["Safari"]).isEmpty && find("  .", in: ["Safari"]).isEmpty && find("qwerty", in: ["Safari"]).isEmpty)
     }
 
+    @MainActor @Test(arguments: ["perlambat app", "slow down"]) func slowingAppsIsFound(query: String) {
+        let saver = SearchCatalog.pages.filter { $0.id == "page.battery.saver" }
+        #expect(saver.flatMap(\.aliases).contains { $0.localizedCaseInsensitiveCompare(query) == .orderedSame })
+        let entries = SearchCatalog.pages.map { SearchIndex.Entry(id: $0.id, name: $0.name ?? $0.title, aliases: $0.aliases) }
+        #expect(SearchIndex(entries).search(query).first == "page.battery.saver")
+    }
+
     @Test func otherScriptsMatch() { #expect(find("微", in: ["微信", "QQ"]) == ["微信"]) }
 
     @Test func fiveHundredAppsStayUnderFiveMilliseconds() {
