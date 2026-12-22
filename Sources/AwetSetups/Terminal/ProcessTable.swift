@@ -8,11 +8,11 @@ struct ProcessEntry: Sendable, Equatable {
     var group: Int32
     var user: UInt32
     /// The controlling terminal, nil for a process without one.
-    var terminal: Int32?
+    var terminal: Int32? = nil
     var name: String
     /// nil when macOS does not let us read it, as for processes of another user.
-    var arguments: [String]?
-    var path: String?
+    var arguments: [String]? = nil
+    var path: String? = nil
 }
 
 protocol ProcessListing: Sendable {
