@@ -168,8 +168,9 @@ final class FakeMac: AppControl, FileLooking, PageReading, WindowControl, Survey
         calendar.timeZone = zone
         return calendar
     }
-    /// Waiting costs a moment of real time and none of the fake one.
-    func sleep(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(1)) }
+    /// Waiting costs a moment of real time and none of the fake one. Not less than this: 20 seconds are 200 looks, and
+    /// real work that is slow on a busy Mac must be done before they are over.
+    func sleep(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(10)) }
     func wait(until date: Date) async {
         await withCheckedContinuation { done in
             let passed = locked {

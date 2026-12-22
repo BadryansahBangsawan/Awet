@@ -1002,5 +1002,7 @@
   "Ngoding": "Coding",
   "Kuliah": "Study",
   "Bengkel": "Workshop",
-  "Meeting": "Meeting"
+  "Meeting": "Meeting",
+  "Waktu Mac tidur, baterai sempat keisi lewat batas. Sekarang udah dijaga lagi.": "While your Mac slept, the battery charged past the limit. It's being held again now.",
+  "Ini Awet versi uji coba, jadi pembantunya nggak dipasang. Pakai versi rilis.": "This is a test build of Awet, so its helper isn't installed. Use the release version."
 }
