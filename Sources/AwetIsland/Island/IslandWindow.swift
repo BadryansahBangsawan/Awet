@@ -27,6 +27,11 @@ final class IslandWindow {
         host.sizingOptions = []
         panel.contentView = host
         host.onHover = { [weak self] in self?.pointerMoved() }
+        host.onFiles = { [weak self] in
+            self?.model.files($0)
+            // During a drag the pointer sends no events of its own.
+            self?.pointerMoved()
+        }
         host.onSwipe = { [weak self] in self?.swiped($0) }
     }
 
@@ -38,6 +43,7 @@ final class IslandWindow {
         isShown = true
         panel.setFrame(target, display: true)
         panel.orderFrontRegardless()
+        host.takesFiles = model.pages.contains(.files)
         track()
     }
 
@@ -72,6 +78,7 @@ final class IslandWindow {
     }
 
     private func follow() {
+        host.takesFiles = model.pages.contains(.files)
         let next = target
         // Room for the spring to go a little past its goal.
         let room = panel.frame.union(next)
@@ -102,9 +109,10 @@ final class IslandWindow {
             return
         }
         leaving = Task { [weak self] in
-            // Long enough to forgive a pointer that slips over the edge.
-            try? await Task.sleep(for: .seconds(0.45))
-            if !Task.isCancelled { self?.model.close() }
+            // Long enough to forgive a pointer that slips over the edge, and never in the middle of a drag.
+            repeat { try? await Task.sleep(for: .seconds(0.45)) } while !Task.isCancelled && NSEvent.pressedMouseButtons != 0
+            // Hands on the keyboard: the pointer may be anywhere. A click elsewhere or Escape still closes.
+            if !Task.isCancelled, self?.isWriting != true { self?.model.close() }
         }
     }
 
@@ -114,6 +122,7 @@ final class IslandWindow {
         let phase: SwipeReader.Phase =
             event.phase == .began ? .began : event.phase.isEmpty || event.phase.contains(.ended) || event.phase.contains(.cancelled) ? .ended : .moved
         guard let step = swipe.read(dx: event.scrollingDeltaX * sign, dy: event.scrollingDeltaY * sign, phase: phase) else { return }
+        if model.keepsVerticalSwipe, step == .up || step == .down { return }
         model.step(step)
     }
 
@@ -141,12 +150,24 @@ final class IslandWindow {
         monitors = [keys, swipes, clicks].compactMap { $0 }
     }
 
+    /// An empty field has the focus too, but nobody is busy with it.
+    private var isWriting: Bool {
+        guard panel.isKeyWindow, let text = panel.firstResponder as? NSText else { return false }
+        return model.stage == .open(.page(.notes)) || !text.string.isEmpty
+    }
+
     private func pressed(_ event: NSEvent) -> Bool {
         guard event.window === panel else { return false }
+        // While the user writes, every key but Escape belongs to the words.
+        if isWriting, event.keyCode != 53 { return false }
         switch event.keyCode {
         case 53: model.close()
         case 123: model.step(.previous)
         case 124: model.step(.next)
+        case 125: return model.keys.move(1)
+        case 126: return model.keys.move(-1)
+        case 36, 76: return model.keys.press(isSpace: false)
+        case 49: return model.keys.press(isSpace: true)
         default: return false
         }
         return true
@@ -192,7 +213,43 @@ final class IslandHost: NSHostingView<IslandView> {
         super.scrollWheel(with: event)
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    // MARK: files from outside
+
+    /// Only while the shelf is switched on; otherwise the island does not take part in any drag.
+    var takesFiles = false {
+        didSet {
+            guard takesFiles != oldValue else { return }
+            takesFiles ? registerForDraggedTypes([.fileURL]) : unregisterDraggedTypes()
+        }
+    }
+    var onFiles: (FileDrop) -> Void = { _ in }
+
+    /// A row that is on its way out does not land on the shelf again.
+    private func accepts(_ drag: any NSDraggingInfo) -> Bool { takesFiles && !(drag.draggingSource is FileDragView) }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        guard accepts(sender) else { return [] }
+        onFiles(.near)
+        return Self.answer(to: sender.draggingSourceOperationMask)
+    }
+    /// A link is all the shelf needs. Never a move, which would make the other app delete its file.
+    static func answer(to offered: NSDragOperation) -> NSDragOperation { [.link, .copy, .generic].first(where: offered.contains) ?? [] }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        accepts(sender) ? Self.answer(to: sender.draggingSourceOperationMask) : []
+    }
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) { onFiles(.gone) }
+    override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool { accepts(sender) }
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let files = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        guard accepts(sender), !files.isEmpty else { return false }
+        onFiles(.dropped(files))
+        return true
+    }
 }
+
+enum FileDrop: Equatable { case near, gone, dropped([URL]) }
 
 extension IslandView {
     @MainActor var isOpen: Bool { model.stage.isOpen }

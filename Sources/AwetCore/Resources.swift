@@ -24,10 +24,16 @@ public enum L10n {
 
     /// Call once at launch and after a language change, before any screen is drawn.
     public static func load(_ preferred: String?) {
+        load(preferred, from: AwetResources.url("strings"))
+    }
+    static func load(_ preferred: String?, from folder: URL) {
         let wanted = preferred ?? Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "en"
-        code = available.contains(wanted) ? wanted : "en"
-        table = code == "id" ? [:] : (try? JSONDecoder().decode(
-            [String: String].self, from: Data(contentsOf: AwetResources.url("strings/\(code).json")))) ?? [:]
+        let chosen = available.contains(wanted) ? wanted : "en"
+        let strings = chosen == "id" ? nil : try? JSONDecoder().decode(
+            [String: String].self, from: Data(contentsOf: folder.appendingPathComponent("\(chosen).json")))
+        table = strings ?? [:]
+        // Without its strings the text stays Indonesian, so numbers and dates must too.
+        code = strings == nil ? "id" : chosen
     }
     public static var locale: Locale { Locale(identifier: code == "id" ? "id_ID" : code) }
     static func lookup(_ key: String) -> String { table[key] ?? key }

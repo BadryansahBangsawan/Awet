@@ -1,4 +1,5 @@
 import AwetCore
+import AwetUI
 import SwiftUI
 
 /// The marks of other products, shown next to their name or number as in the approved design.
@@ -43,7 +44,7 @@ enum BrandMark: CaseIterable {
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
         } else {
-            IconView(icon: self == .spotify ? .music : self == .claude ? .bot : .terminal, size: size)
+            Icon(self == .spotify ? .music : self == .claude ? .bot : .terminal, size: size)
                 .foregroundStyle(onLight ? Ink.onWater : Ink.text)
         }
     }

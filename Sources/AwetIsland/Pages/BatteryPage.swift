@@ -46,10 +46,10 @@ struct BatteryPage: View {
             }
             .help(t("Pakai adaptor aja, baterai istirahat"))
             FlowObject(x: 192, name: t("Mac"), detail: reading.systemWatts.map(Fmt.watts), chosen: false) {
-                Vessel(kind: .laptop, size: 92)
+                IslandVessel(.laptop, size: 92)
             }
             source(
-                .battery, t("Baterai"), level: reading.level / 100, x: 366, chosen: status.mode == .batteryOnly
+                .batteryMedium, t("Baterai"), level: reading.level / 100, x: 366, chosen: status.mode == .batteryOnly
             ) { set(.batteryOnly, status) }
             .help(t("Pakai baterai aja, colokan istirahat"))
             LimitFloat(limit: draggedLimit ?? status.effectiveLimit) { limit, done in
@@ -66,7 +66,7 @@ struct BatteryPage: View {
         _ kind: VesselKind, _ name: String, level: Double, x: CGFloat, chosen: Bool, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            FlowObject(x: 0, name: name, detail: nil, chosen: chosen) { Vessel(kind: kind, size: 92, level: level) }
+            FlowObject(x: 0, name: name, detail: nil, chosen: chosen) { IslandVessel(kind, size: 92, level: level) }
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(name)
@@ -78,7 +78,7 @@ struct BatteryPage: View {
         let on = status.mode == .chargeToFull
         return Button { set(.chargeToFull, status) } label: {
             VStack(spacing: 7) {
-                IconView(icon: .fill, size: 20)
+                Icon(.arrowUpToLine, size: 20)
                 Text("100").font(.awet(13, .semibold))
             }
             .foregroundStyle(on ? Ink.onLight : Ink.text)
@@ -113,7 +113,7 @@ struct BatteryPage: View {
     private func footer(_ status: BatteryStatus) -> some View {
         if let problem = problem(status) {
             HStack(spacing: 12) {
-                IconView(icon: .warning, size: 18).foregroundStyle(Ink.float)
+                Icon(.triangleAlert, size: 18).foregroundStyle(Ink.float)
                 Text(problem.text).font(.awet(14, .semibold)).foregroundStyle(Ink.text).lineLimit(1)
                 PillButton(title: problem.button, prominent: false, action: problem.action)
             }
@@ -121,15 +121,15 @@ struct BatteryPage: View {
             HStack(spacing: 22) {
                 let limit = draggedLimit ?? status.effectiveLimit
                 fact(.lock, "\(limit)%", t("Berhenti ngecas di %d%%", limit), color: Ink.float)
-                fact(.bolt, "\(Fmt.number(Double(status.reading.currentMA))) mA", t("Arus baterai"))
+                fact(.zap, "\(Fmt.number(Double(status.reading.currentMA))) mA", t("Arus baterai"))
                 fact(.thermometer, Fmt.celsius(status.reading.temperatureC), t("Suhu baterai"))
             }
         }
     }
 
-    private func fact(_ icon: LineIcon, _ text: String, _ tip: String, color: Color = Ink.text) -> some View {
+    private func fact(_ icon: IconName, _ text: String, _ tip: String, color: Color = Ink.text) -> some View {
         HStack(spacing: 8) {
-            IconView(icon: icon, size: 18).foregroundStyle(color)
+            Icon(icon, size: 18).foregroundStyle(color)
             Text(text).font(.awet(17, .semibold)).foregroundStyle(Ink.text).contentTransition(.numericText())
         }
         .help(tip)

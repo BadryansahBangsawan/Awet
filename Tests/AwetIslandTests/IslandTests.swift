@@ -15,7 +15,7 @@ private func model(_ change: (DemoAgents, Preferences) -> Void = { _, _ in }) ->
     let defaults = MemoryDefaults()
     services.preferences = Preferences(defaults: defaults)
     change(agents, services.preferences)
-    return IslandModel(services: services, notch: laptop, music: MusicModel(fixed: .noApp), timer: TimerModel())
+    return IslandModel(services: services, notch: laptop, isLive: false)
 }
 
 struct NotchTests {
@@ -84,7 +84,7 @@ struct IslandModelTests {
     }
 
     @Test func aPageThatIsOffIsNowhere() {
-        let island = model { $1.islandPages = [.battery, .calendar] }
+        let island = model { $1.islandPages = [.battery] }
         #expect(island.pages == [.battery])
         island.show(.page(.agent))
         #expect(island.stage == .closed)
@@ -141,9 +141,9 @@ struct IslandModelTests {
         #expect(island.stage == .closed)
     }
 
-    @Test func onlyBuiltPagesHaveANameInTheGrid() {
-        #expect(IslandModel.built == [.agent, .monitor, .battery, .cleaning, .music, .timer])
-        #expect(IslandPage.initial.isSubset(of: IslandModel.built))
+    @Test func everyPageIsBuiltOnce() {
+        #expect(IslandModel.built.count == Set(IslandModel.built).count)
+        #expect(Set(IslandModel.built) == Set(IslandPage.allCases))
     }
 }
 

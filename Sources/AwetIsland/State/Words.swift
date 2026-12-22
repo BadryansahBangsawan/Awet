@@ -13,5 +13,11 @@ enum Words {
         return minutes % 60 == 0 ? t("%d jam", hours) : t("%d jam %d menit", hours, minutes % 60)
     }
 
+    /// The number macOS and the window show. `reading.level` is finer and only draws the water.
+    static func battery(_ reading: BatteryReading) -> String { "\(reading.percent)%" }
+
+    /// Time that is still left, for a label: never "0m" while something still runs.
+    static func left(_ seconds: TimeInterval) -> String { Fmt.duration(max(1, (seconds / 60).rounded(.up)) * 60) }
+
     static func short(_ tool: AgentTool) -> String { tool == .claudeCode ? "Claude" : "Codex" }
 }

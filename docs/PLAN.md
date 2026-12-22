@@ -26,12 +26,17 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 - [ ] N Mac, Setelan, Pilih maskot, Halaman island
 - [ ] O First run, search, menu bar panel
 
+## 3b. Added by the owner on 2026-12-22 (after the screens above)
+
+- [ ] P Jaga SSD: engine, then screens (`specs/jaga-ssd.md`)
+- [ ] Q Setup kerja: engine, then screens (`specs/setup-kerja.md`)
+
 ## 4. Together
 
 - [ ] App wired with real services, menu bar, Finder service, notifications
 - [ ] English strings
 - [ ] Every screen clicked through, light and dark, Reduce Motion, VoiceOver labels
-- [ ] Energy and memory measured against the 80 MB target
+- [ ] Performance pass over the whole app, last of all: memory first (80 MB target, measured with `footprint` over 24 hours), then energy, start time and own disk writes
 - [ ] Island pages of order 2 and 3
 - [ ] Hard cutoff tested on the owner's Mac (BatFi off, needs the owner), then the 72-hour log
 - [ ] Legacy folder removed, README, CHANGELOG, LICENSE notices rewritten for Awet

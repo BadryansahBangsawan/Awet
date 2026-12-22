@@ -99,10 +99,10 @@ struct ClosedBar: View {
         } else if let quota = model.facts.shownQuota?.shown {
             Text(Words.percent(quota.remaining)).foregroundStyle(quota.remaining <= Quota.low ? Ink.floatText : Ink.text)
                 .contentTransition(.numericText())
-        } else if let level = model.services.battery.status?.reading.level {
+        } else if let reading = model.services.battery.status?.reading {
             HStack(spacing: 6) {
-                IconView(icon: .battery, size: 17)
-                Text(Words.percent(level / 100))
+                Icon(.batteryMedium, size: 17)
+                Text(Words.battery(reading))
             }
         }
     }
@@ -116,5 +116,5 @@ struct ClosedBar: View {
 
 private struct VesselGlyph: View {
     let kind: VesselKind
-    var body: some View { Vessel(kind: kind, size: 15, level: 0.6) }
+    var body: some View { IslandVessel(kind, size: 15, level: 0.6) }
 }

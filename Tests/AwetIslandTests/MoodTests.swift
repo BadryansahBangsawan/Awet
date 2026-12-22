@@ -76,3 +76,17 @@ struct NewsTests {
         #expect(News.detect(from: low, to: lower, now: noon).isEmpty)
     }
 }
+
+@MainActor
+struct BatteryNumberTests {
+    /// macOS rounds in its own way. Awet shows that number everywhere, never its finer one.
+    @Test func theNumberIsTheOneOfTheMac() throws {
+        let battery = DemoBattery(level: 79.4)
+        battery.status?.reading.percent = 81
+        let services = Demo.services(battery: battery)
+        let reading = try #require(battery.status?.reading)
+        #expect(Words.percent(reading.level / 100) == "79%")
+        #expect(Words.battery(reading) == "81%")
+        #expect(LocalAnswer(services: services, now: Demo.now).battery.contains("81%"))
+    }
+}

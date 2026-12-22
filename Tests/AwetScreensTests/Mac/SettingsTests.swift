@@ -85,7 +85,7 @@ struct SettingsActionTests {
         let model = SettingsModel()
         await model.removeAwet(DemoBattery(), hooks)
         #expect(model.finishInFinder && hooks.revealed && !hooks.removed)
-        let parts = UninstallPage.parts(canRemoveAwet: false)
+        let parts = RemoveAwetPage.parts(canRemoveAwet: false)
         #expect(!parts.gone.contains { $0.text == "App Awet" } && parts.stays.contains { $0.text == "App Awet" })
     }
 
@@ -105,6 +105,11 @@ struct SettingsActionTests {
     }
 
     @Test func onlyBuiltIslandPagesAreOffered() {
-        #expect(IslandPagesPage.shown(IslandPage.available) == [.agent, .monitor, .battery, .cleaning, .music, .timer])
+        #expect(IslandPagesPage.shown(IslandPage.available) == [
+            .agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound,
+            .clipboard, .notes, .camera, .capture, .files, .controls, .tools, .watch,
+        ])
+        // These read the clipboard, the camera, files or the network, so the user switches them on.
+        #expect(IslandPage.initial.isDisjoint(with: [.clipboard, .notes, .camera, .capture, .files, .tools, .watch]))
     }
 }

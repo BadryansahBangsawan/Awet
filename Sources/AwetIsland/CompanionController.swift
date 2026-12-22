@@ -32,7 +32,7 @@ public final class CompanionController {
         folder = mascotFolder
         let notch = NotchGeometry.home.map(NotchGeometry.init)
             ?? NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeTop: 0, left: nil, right: nil, menuBar: 24)
-        island = IslandModel(services: services, notch: notch, music: MusicModel(), timer: TimerModel())
+        island = IslandModel(services: services, notch: notch)
         chat = ChatModel(services: services)
         talk = TalkWindows(chat: chat)
         island.openMainWindow = { [weak self] in self?.openMainWindow($0) }
@@ -59,6 +59,7 @@ public final class CompanionController {
         calmDown?.cancel()
         watch.stop()
         closeIsland()
+        island.models.control.sleepAgain()
         closeMascot()
         setAgents(false)
         facts = nil
@@ -84,7 +85,11 @@ public final class CompanionController {
         let preferences = services.preferences
         let placement = preferences.placement
         setAgents(placement != .off && preferences.islandPages.contains(.agent))
-        placement == .both || placement == .island ? openIsland() : closeIsland()
+        if placement == .both || placement == .island { openIsland() } else {
+            closeIsland()
+            // Its switch is gone with the island.
+            island.models.control.sleepAgain()
+        }
         placement == .both || placement == .desktop ? openMascot() : closeMascot()
         if placement == .off { sheetID = nil } else { loadSheet(preferences.mascotID) }
         if size != preferences.mascotSize {
@@ -143,6 +148,7 @@ public final class CompanionController {
             let more = wait > 0 ? t(" Keisi lagi %@.", Words.span(wait)) : ""
             chat.remark(t("Kuota %@ tinggal %@.", Words.short(tool), Words.percent(left)) + more)
         case .timerDone: chat.remark(t("Waktunya habis!"))
+        case .watched: chat.remark(news.title + ".")
         }
     }
 
@@ -159,10 +165,12 @@ public final class CompanionController {
         let made = IslandWindow(model: island)
         made.onFrame = { [weak self] in self?.placeTalk() }
         window = made
+        island.isRunning = true
     }
 
     private func closeIsland() {
         guard let window else { return }
+        island.isRunning = false
         island.close()
         window.hide()
         self.window = nil
@@ -208,6 +216,8 @@ public final class CompanionController {
 
     private func presenceChanged() {
         island.isCovered = watch.isFullScreen
+        island.isAway = watch.isAway
+        if watch.isAway { island.close() }
         watch.isAway ? window?.hide() : window?.show()
         mascot?.setPaused(watch.isAway || watch.isFullScreen)
         if watch.isAway || watch.isFullScreen { talk.close() } else { placeTalk() }
@@ -253,12 +263,12 @@ public final class CompanionController {
 
 enum FolderPicker {
     @MainActor
-    static func pick() async -> URL? {
+    static func pick(button: String = t("Pakai folder ini"), words: String = t("Agent kerja di folder mana?")) async -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.prompt = t("Pakai folder ini")
-        panel.message = t("Agent kerja di folder mana?")
+        panel.prompt = button
+        panel.message = words
         NSApp.activate()
         return await panel.begin() == .OK ? panel.url : nil
     }
