@@ -94,6 +94,14 @@ enum SSDSnapshots {
             $0.setIgnored("/Applications/Discord.app", true)
             $0.setIgnored("bin:node", true)
         }
+        add("ssd-perintah") { storage in
+            storage.appsToday = [
+                AppWrite(id: "bin:node", name: "node", bytes: 12_400_000_000),
+                AppWrite(id: "bin:long", name: "gradle-worker-daemon-arm64", bytes: 8_100_000_000),
+                storage.appsToday[0],
+                AppWrite(id: AppWrite.systemID, name: "Sistem", bytes: 3_000_000_000),
+            ]
+        }
         add("ssd-besar", size: CGSize(width: 1280, height: 900), .healthy, drawn)
         add("ssd-riwayat-besar", request: "ssd.history", size: CGSize(width: 1280, height: 900))
         registry.snapshot("ssd-notifikasi", size: CGSize(width: 312, height: 450)) {

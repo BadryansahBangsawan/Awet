@@ -103,8 +103,10 @@ struct SSDHome: View {
     private func writer(_ app: AppWrite, largest: Int64, hot: Bool) -> some View {
         let amount = SSDFacts.text(app.bytes)
         let name = app.isSystem ? t("Sistem") : app.name
+        // A command line tool has the generic icon, which says nothing by itself.
+        let isNameless = !app.isSystem && app.bundleID == nil && app.bundleURL == nil
         return ShelfTile(
-            amount, size: CGSize(width: 104, height: 150), objectSize: CGSize(width: 76, height: 76),
+            amount, word: isNameless ? name : "", size: CGSize(width: 104, height: 150), objectSize: CGSize(width: 76, height: 76),
             label: t("%@, sekitar %@ hari ini", name, amount),
             hint: app.isSystem ? t("Tulisan macOS sendiri") : "",
             action: app.isSystem ? nil : { model.openApp = app.id }
