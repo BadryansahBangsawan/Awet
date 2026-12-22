@@ -7,17 +7,13 @@ import SwiftUI
 enum CleanupSnapshots {
     static func register(in registry: RoomRegistry) {
         window(registry, "bersihkan") { (CleanModel(), DemoCleanup()) }
-        window(registry, "bersihkan-konfirmasi", card: (312, { model in
-            AnyView(CleanQuestion(permanent: model.askedPermanent, trash: model.askedTrash, cancel: {}, confirm: {}))
-        })) {
+        window(registry, "bersihkan-konfirmasi") {
             let cleanup = DemoCleanup(), model = CleanModel()
             model.ask(cleanup.groups)
             return (model, cleanup)
         }
         window(registry, "bersihkan-sudah") { done(failures: []) }
-        window(registry, "bersihkan-gagal", card: (360, { model in
-            AnyView(FailureList(failures: model.failures, retry: {}, close: {}))
-        })) {
+        window(registry, "bersihkan-gagal") {
             let (model, cleanup) = done(failures: [
                 .init(path: "/demo/Gradle", reason: t("Lagi dipakai app lain")),
                 .init(path: "/demo/Xcode.xip", reason: t("Nggak punya izin")),
@@ -25,6 +21,8 @@ enum CleanupSnapshots {
             model.failures = model.report?.result.failures ?? []
             return (model, cleanup)
         }
+        window(registry, "bersihkan-cari", request: "junk.developer") { (CleanModel(), DemoCleanup()) }
+        window(registry, "bersihkan-sudah-cari", request: "junk.mail") { done(failures: []) }
         window(registry, "rincian-cache") {
             let model = CleanModel()
             model.opened = .cache
@@ -60,7 +58,7 @@ enum CleanupSnapshots {
         map(registry, "peta-ruang-kosong") { $0.nodes = .ready([]) }
         twins(registry, "file-kembar") { _, _ in }
         twins(registry, "foto-mirip") { model, _ in model.kind = .photos }
-        twins(registry, "file-kembar-konfirmasi", asks: true) { _, _ in }
+        twins(registry, "file-kembar-konfirmasi") { model, _ in model.isConfirming = true }
         twins(registry, "file-kembar-memuat") { _, service in service.files = .loading(progress: 0.4) }
         twins(registry, "file-kembar-kosong") { _, service in service.files = .ready([]) }
         twins(registry, "file-kembar-gagal") { _, service in service.files = .failed(t("Folder nggak bisa dibaca")) }
@@ -84,7 +82,7 @@ enum CleanupSnapshots {
     }
 
     private static func twins(
-        _ registry: RoomRegistry, _ name: String, asks: Bool = false,
+        _ registry: RoomRegistry, _ name: String,
         _ prepare: @escaping @MainActor (DuplicateModel, DemoDuplicates) -> Void
     ) {
         registry.snapshot(name) {
@@ -96,15 +94,7 @@ enum CleanupSnapshots {
             CleanupRooms.add(to: pages, clean: CleanModel(), twins: model, map: SpaceMapModel())
             let navigator = Navigator()
             navigator.open(.cleanup, page: "duplicates")
-            let shell = ShellView(services: services, registry: pages, navigator: navigator, isSnapshot: true)
-            guard asks else { return AnyView(shell) }
-            let sets = model.sets(duplicates.files.value ?? [])
-            return AnyView(AwetRoot(reduceMotion: true) {
-                shell.modalCard(isPresented: .constant(true), width: 312) {
-                    DuplicateQuestion(
-                        files: true, count: model.selected(sets).count, bytes: model.bytes(sets), cancel: {}, confirm: {})
-                }
-            })
+            return ShellView(services: services, registry: pages, navigator: navigator, isSnapshot: true)
         }
     }
 
@@ -122,10 +112,8 @@ enum CleanupSnapshots {
         return (model, cleanup)
     }
 
-    /// Cards are drawn around the shell here: the picture renderer does not draw the view `windowCard` adds.
     private static func window(
-        _ registry: RoomRegistry, _ name: String, size: CGSize = Metrics.windowSize,
-        card: (width: CGFloat, view: @MainActor (CleanModel) -> AnyView)? = nil,
+        _ registry: RoomRegistry, _ name: String, size: CGSize = Metrics.windowSize, request: String? = nil,
         _ make: @escaping @MainActor () -> (CleanModel, DemoCleanup)
     ) {
         registry.snapshot(name, size: size) {
@@ -133,13 +121,9 @@ enum CleanupSnapshots {
             let pages = RoomRegistry()
             CleanupRooms.add(to: pages, clean: model, twins: DuplicateModel(), map: SpaceMapModel())
             let navigator = Navigator()
-            navigator.open(.cleanup, page: "clean")
-            let shell = ShellView(
+            navigator.open(.cleanup, page: "clean", request: request)
+            return ShellView(
                 services: Demo.services(cleanup: cleanup), registry: pages, navigator: navigator, isSnapshot: true)
-            guard let card else { return AnyView(shell) }
-            return AnyView(AwetRoot(reduceMotion: true) {
-                shell.modalCard(isPresented: .constant(true), width: card.width) { card.view(model) }
-            })
         }
     }
 }

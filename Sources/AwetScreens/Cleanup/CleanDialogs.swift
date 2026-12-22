@@ -9,14 +9,14 @@ struct CleanDialogs: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .windowCard(isPresented: Binding(get: { model.isConfirming }, set: { model.isConfirming = $0 }), width: 312) {
+            .modalCard(isPresented: Binding(get: { model.isConfirming }, set: { model.isConfirming = $0 }), width: 312) {
                 CleanQuestion(permanent: model.askedPermanent, trash: model.askedTrash) {
                     model.isConfirming = false
                 } confirm: {
                     Task { await model.confirm(services.cleanup) }
                 }
             }
-            .windowCard(
+            .modalCard(
                 isPresented: Binding(get: { !model.failures.isEmpty }, set: { if !$0 { model.failures = [] } }), width: 360
             ) {
                 FailureList(
