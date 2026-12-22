@@ -6,6 +6,7 @@ import Foundation
 package struct HoldEngine: Sendable {
     /// Above the limit by more than this, the battery is drained back. Less is left alone to save wear.
     private static let deadBand = 1.0
+    static let widestMargin = 1.5
     /// Repeats of the stop command, about 40 s, before the adapter is cut.
     private static let attemptsBeforeCut = 5
     private static let brokenStopRange = 5
@@ -46,6 +47,10 @@ package struct HoldEngine: Sendable {
     private var levelAtStop: Double?
     private var lastGoal: Goal?
     private var limitPending = false
+    /// Since when this charge has kept the Mac awake, and for how long it may.
+    private var vigil: (since: TimeInterval, seconds: TimeInterval)?
+
+    package var isAsleep: Bool { sleepingSince != nil }
 
     package init() {}
 
@@ -53,7 +58,7 @@ package struct HoldEngine: Sendable {
         let rule = RuleSchedule.active(input.rules, at: input.now, calendar: input.calendar)
         let settings = RuleSchedule.effective(input.settings, rule: rule)
         var out = EngineOutput(
-            phase: .unsupported, mode: input.mode, limit: settings.limit, resume: settings.resume, nextCheck: 10)
+            phase: .unreadable, mode: input.mode, limit: settings.limit, resume: settings.resume, nextCheck: 10)
         if rule?.id != lastRule, rule != nil { out.events.append(.ruleStarted) }
         lastRule = rule?.id
         let dt = lastUptime.map { max(0, input.uptime - $0) } ?? 0
@@ -68,6 +73,7 @@ package struct HoldEngine: Sendable {
             let since = unreadableSince ?? input.uptime
             unreadableSince = since
             if input.uptime - since >= Self.unreadableAfter { out.commands = release() }
+            vigil = nil
             out.nextCheck = 2
             return out
         }
@@ -77,6 +83,8 @@ package struct HoldEngine: Sendable {
         let goal = decide(input, sample.reading, settings, dt: dt, &out)
         out.averageWatts = budget?.averageWatts
         steer(to: goal, input, sample, &out)
+        out.wantsCharge = goal == .charge(to: settings.limit) && budget == nil
+        out.keepsAwake = keepsAwake(for: goal, sample.reading, settings, input.uptime)
         out.nextCheck = pause(goal, sample.reading, limit: settings.limit)
         return out
     }
@@ -161,6 +169,26 @@ package struct HoldEngine: Sendable {
         return budget?.isResting == true ? .pace : .charge(to: limit)
     }
 
+    /// True while a sleeping Mac would stay below the limit. A charge that may run to full goes on in sleep by itself.
+    private mutating func keepsAwake(
+        for goal: Goal, _ reading: BatteryReading, _ settings: ChargeSettings, _ uptime: TimeInterval
+    ) -> Bool {
+        let target: Int
+        switch goal {
+        case .charge(let to): target = to
+        // Both rest only until the charge goes on.
+        case .pace, .heat: target = settings.limit
+        case .hold, .adapterOnly, .batteryOnly, .drain, .unplugged:
+            vigil = nil
+            return false
+        }
+        if sleepingSince != nil || (goal == .charge(to: 100) && budget == nil) { return false }
+        let current = vigil
+            ?? (uptime, KeepAwakeLimit.seconds(for: reading, limit: target, cap: settings.maxBatteryWatts))
+        vigil = current
+        return uptime - current.since < current.seconds
+    }
+
     private func mayCut(_ input: EngineInput) -> Bool {
         input.canCutAdapter && input.sample?.lidClosed == false && sleepingSince == nil && input.uptime >= noCutBefore
             && !input.macOSWantsFull
@@ -174,7 +202,10 @@ package struct HoldEngine: Sendable {
         } else if filling == nil || level <= Double(settings.resume) || limit > (lastLimit ?? limit) {
             filling = true
         }
-        if limit != lastLimit { drainEnd = nil }
+        if limit != lastLimit {
+            drainEnd = nil
+            vigil = nil
+        }
         lastLimit = limit
     }
 
@@ -236,7 +267,7 @@ package struct HoldEngine: Sendable {
         if sleepingSince != nil {
             // Nobody watches while the Mac sleeps: only a charge that may run to full goes on, and the adapter stays in.
             guard case .charge(let to) = goal else { return Target(charging: goal == .unplugged, adapter: true) }
-            return Target(charging: belowFloor || to == 100, adapter: true)
+            return Target(charging: belowFloor || to == 100 || (input.mayChargeAsleep && budget == nil), adapter: true)
         }
         switch goal {
         case .charge: return Target(charging: true, adapter: true)
@@ -269,7 +300,7 @@ package struct HoldEngine: Sendable {
             reportedFailure = false
             if next.adapter { stopIsBroken = false }
             if let start = levelAtStop {
-                margin = min(max(sample.reading.level - start + 0.3, 0.3), 1.5)
+                margin = min(max(sample.reading.level - start + 0.3, 0.3), Self.widestMargin)
                 levelAtStop = nil
             }
         }
@@ -350,12 +381,15 @@ package struct HoldEngine: Sendable {
         proof = nil
         drainEnd = nil
         filling = nil
+        vigil = nil
         foreignChanges = []
         return [.connectAdapter, .allowCharging, .ledSystem]
     }
 
     private func pause(_ goal: Goal, _ reading: BatteryReading, limit: Int) -> TimeInterval {
         if let proof, !proof.isHeld, goal != .unplugged { return 1 }
+        // A dark wake lasts seconds, so look often.
+        if sleepingSince != nil { return 2 }
         switch goal {
         case .unplugged: return 30
         case .charge: return budget != nil || reading.level > Double(limit) - 3 ? 2 : 5

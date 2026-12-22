@@ -24,7 +24,9 @@ final class HelperDaemon {
             history: HistoryStore(folder: HelperStore.folder.appendingPathComponent("history", isDirectory: true)),
             around: HelperSurroundings(
                 conflicts: ConflictDetector.live, macOSWantsFull: { (MacOSChargePolicy.current() ?? 0) >= 100 },
-                isLowPowerModeOn: { ProcessInfo.processInfo.isLowPowerModeEnabled }, setLowPowerMode: LowPowerSwitch.set))
+                isLowPowerModeOn: { ProcessInfo.processInfo.isLowPowerModeEnabled }, setLowPowerMode: LowPowerSwitch.set,
+                setKeepAwake: KeepAwake().set, scheduleWake: WakeSchedule.book, cancelWake: WakeSchedule.cancelAll,
+                wokenByTimer: WakeSchedule.wasUsed, system: ProcessInfo.processInfo.operatingSystemVersionString))
         // The hung loop may hold the first SMC connection, so this restore opens its own. launchd starts a new helper.
         heartbeat = HeartbeatGuard {
             _ = restoreCharging()

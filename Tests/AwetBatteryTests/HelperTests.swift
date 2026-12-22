@@ -9,6 +9,12 @@ final class HelperBench {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("awet-test-\(UUID().uuidString)")
     var conflicts: [String] = []
     var lowPowerSwitches: [Bool] = []
+    /// What macOS would do with the helper's requests.
+    private(set) var keepsAwake = false
+    private(set) var bookedWake: Date?
+    var refusesWakes = false
+    var wakesByTimer = true
+    var system = "26.6.2"
     private(set) var core: HelperCore!
 
     init(level: Double, limit: Int = 80, supported: Bool = true) {
@@ -31,6 +37,12 @@ final class HelperBench {
                 conflicts: { [unowned self] in conflicts }, macOSWantsFull: { false },
                 isLowPowerModeOn: { [unowned self] in lowPowerSwitches.last ?? false },
                 setLowPowerMode: { [unowned self] in lowPowerSwitches.append($0) },
+                setKeepAwake: { [unowned self] in keepsAwake = $0 },
+                scheduleWake: { [unowned self] in
+                    if !refusesWakes { bookedWake = $0 }
+                    return !refusesWakes
+                },
+                cancelWake: { [unowned self] in bookedWake = nil }, wokenByTimer: { [unowned self] in wakesByTimer }, system: system,
                 now: { [mac] in Date(timeIntervalSince1970: mac.uptime) }, uptime: { [mac] in mac.uptime }))
     }
 
@@ -38,6 +50,30 @@ final class HelperBench {
         let end = mac.uptime + seconds
         while mac.uptime < end { mac.advance(min(core.tick(), end - mac.uptime)) }
         core.tick()
+    }
+
+    func allowSleepCharging() throws { try Data().write(to: folder.appendingPathComponent("sleep-charging")) }
+
+    /// Sleeps with the lid closed. Only a booked wake ends the sleep, `late` seconds after it is due, and each dark wake
+    /// lasts 20 s and ends without a warning.
+    func sleep(hours: Double, late: TimeInterval = 1) {
+        let end = mac.uptime + hours * 3600
+        mac.lidClosed = true
+        core.prepareForSleep { mac.advance($0) }
+        mac.isFullyAwake = false
+        while mac.uptime < end {
+            let wake = bookedWake.map { $0.timeIntervalSince1970 + late } ?? end
+            bookedWake = nil
+            mac.advance(max(0, min(wake, end) - mac.uptime))
+            guard mac.uptime < end else { break }
+            for _ in 0..<10 { mac.advance(core.tick()) }
+        }
+    }
+
+    func wakeUp() {
+        mac.isFullyAwake = true
+        mac.lidClosed = false
+        core.tick(.didWake)
     }
 
     var phase: ChargePhase? { core.snapshot().status?.phase }
@@ -91,7 +127,7 @@ final class HelperBench {
         bench.mac.unreadable = true
         bench.run(30)
         #expect(bench.mac.isNormal)
-        #expect(bench.phase == .unsupported)
+        #expect(bench.phase == .unreadable)
     }
 
     @Test func provesTheStopBeforeSleep() {
