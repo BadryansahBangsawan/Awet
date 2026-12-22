@@ -42,8 +42,10 @@ import Testing
         let steps = [
             "/bin/cp -X '/Applications/Awet.app/Contents/MacOS/awet-helper' /Library/PrivilegedHelperTools/com.awet.helper.new",
             "/usr/sbin/chown root:wheel /Library/PrivilegedHelperTools/com.awet.helper.new",
-            "/bin/chmod 755 /Library/PrivilegedHelperTools/com.awet.helper.new",
+            // Nobody else may read the copy until it is known to be the helper.
+            "/bin/chmod 700 /Library/PrivilegedHelperTools/com.awet.helper.new",
             "= '\(digest)'",
+            "/bin/chmod 755 /Library/PrivilegedHelperTools/com.awet.helper.new",
             "/usr/sbin/chown root:wheel /Library/LaunchDaemons/com.awet.helper.plist",
             "/bin/chmod 644 /Library/LaunchDaemons/com.awet.helper.plist",
             "/bin/launchctl bootout system/com.awet.helper",

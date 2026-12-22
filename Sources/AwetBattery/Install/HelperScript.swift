@@ -31,8 +31,9 @@ enum HelperScript {
         """
 
     /// `sha256` is of the file the app checked. The copy is compared with it after it is out of the user's reach, so
-    /// swapping the file at any time gains nothing. The copy's signature is checked too, because the app's own check
-    /// was of a file that could still change. A failed check leaves the old helper running.
+    /// swapping the file at any time gains nothing. Until then only root can read the copy, so a link to a secret file
+    /// shows nothing. The copy's signature is checked too, because the app's own check was of a file that could still
+    /// change. A failed check leaves the old helper running.
     /// `--restore` runs between the two helpers: a hung one is killed with its stop in place, and the new one may not start.
     static func install(from source: String, sha256: String, signature: String? = nil) -> String? {
         guard isPlainPath(source), sha256.count == 64, sha256.allSatisfy({ $0.isHexDigit && $0.isASCII }) else { return nil }
@@ -46,11 +47,12 @@ enum HelperScript {
             /bin/rm -f \(program).new
             /bin/cp -X \(quoted(source)) \(program).new
             /usr/sbin/chown root:wheel \(program).new
-            /bin/chmod 755 \(program).new
+            /bin/chmod 700 \(program).new
             if ! { \(isSame)\(isSigned); }; then
               /bin/rm -f \(program).new
               exit \(changedFile)
             fi
+            /bin/chmod 755 \(program).new
             /usr/bin/printf '%s' \(quoted(plistText)) > \(plist)
             /usr/sbin/chown root:wheel \(plist)
             /bin/chmod 644 \(plist)
