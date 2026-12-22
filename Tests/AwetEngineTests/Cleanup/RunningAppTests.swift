@@ -25,8 +25,7 @@ struct RunningAppTests {
         let app = Self.apps[index]
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Application Support/\(app.folder)/Code Cache/b.bin"))
         let isOpen = LockedBox(true)
         let service = makeCleanupService(
@@ -50,8 +49,7 @@ struct RunningAppTests {
     @Test func anAppOpenedAfterTheScanKeepsItsCache() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         let file = try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Application Support/Slack/GPUCache/a.bin"))
         let running = LockedBox<Set<String>>([])
         let service = makeCleanupService(
@@ -72,8 +70,7 @@ struct RunningAppTests {
     @Test func anEditorsCacheIsInOneTileAndWaitsForTheEditor() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         for editor in ["Cursor", "Windsurf", "Code", "Claude"] {
             let folder = sandbox.home.appendingPathComponent("Library/Application Support/\(editor)/Code Cache")
             try makeFixtureFile(folder.appendingPathComponent("a.bin"), size: 409_600)
@@ -95,8 +92,7 @@ struct RunningAppTests {
     @Test func jetBrainsAppleAndOpenAppsAreNotTickedInCaches() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         let caches = sandbox.home.appendingPathComponent("Library/Caches")
         for name in ["JetBrains/IntelliJIdea2026.1/LocalHistory", "com.spotify.client", "com.apple.Safari", "BraveSoftware", "Idle"] {
             try makeFixtureFile(caches.appendingPathComponent("\(name)/x.bin"))
@@ -118,8 +114,7 @@ struct RunningAppTests {
     @Test func swiftSettingsAreNotTickedAndGoToTheTrash() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         try makeFixtureFile(sandbox.home.appendingPathComponent("Library/org.swift.swiftpm/security/fingerprints/a.json"))
         let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [.xcodeJunk])
         await service.scan()

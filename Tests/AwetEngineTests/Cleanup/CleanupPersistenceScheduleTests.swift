@@ -8,11 +8,10 @@ struct CleanupPersistenceScheduleTests {
     @Test func historyExclusionsAndSchedulePersistAcrossInstances() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         let historyURL = sandbox.root.appendingPathComponent("history.json")
         let historyStoreURL = sandbox.root.appendingPathComponent("history2.json")
-        let attachment = try makeFixtureFile(
+        try makeFixtureFile(
             sandbox.home.appendingPathComponent("Library/Mail Downloads/recover.bin"),
             size: 8192
         )

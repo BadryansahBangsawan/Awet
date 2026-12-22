@@ -10,12 +10,12 @@ struct WeeklyCleanTests {
     @MainActor
     private struct Week {
         let sandbox: TestSandbox
-        let defaults: TestDefaults
+        let defaults: MemoryDefaults
         let clock = LockedBox(Date(timeIntervalSince1970: 1_767_000_000))
 
         init() throws {
             sandbox = try TestSandbox()
-            defaults = try makeTestDefaults()
+            defaults = MemoryDefaults()
         }
 
         func service(
@@ -41,7 +41,6 @@ struct WeeklyCleanTests {
         }
 
         func cleanUp() {
-            defaults.cleanUp()
             sandbox.cleanUp()
         }
     }

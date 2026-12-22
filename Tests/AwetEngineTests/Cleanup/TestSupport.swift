@@ -74,24 +74,6 @@ final class FakeTrash: @unchecked Sendable {
     }
 }
 
-struct TestDefaults {
-    let name: String
-    let defaults: UserDefaults
-
-    func cleanUp() {
-        defaults.removePersistentDomain(forName: name)
-    }
-}
-
-func makeTestDefaults() throws -> TestDefaults {
-    let name = "awet.tests.\(UUID().uuidString)"
-    guard let defaults = UserDefaults(suiteName: name) else {
-        throw TestFailure("cannot create UserDefaults suite")
-    }
-    defaults.removePersistentDomain(forName: name)
-    return TestDefaults(name: name, defaults: defaults)
-}
-
 @discardableResult
 func makeFixtureFile(_ url: URL, size: Int = 4096, fill: UInt8 = 7) throws -> URL {
     try FileManager.default.createDirectory(
@@ -184,7 +166,7 @@ func writeTestPNG(to url: URL, width: Int = 64, height: Int = 64, gray: CGFloat 
 @MainActor
 func makeCleanupService(
     sandbox: TestSandbox,
-    defaults: TestDefaults,
+    defaults: UserDefaults,
     varFolderRoots: [URL] = [],
     projectFolders: [URL] = [],
     legacyCategories: Set<CleaningCategory>? = nil,
@@ -201,7 +183,7 @@ func makeCleanupService(
 ) -> LiveCleanupService {
     LiveCleanupService(
         homeDirectory: sandbox.home,
-        defaults: defaults.defaults,
+        defaults: defaults,
         now: now,
         calendar: calendar,
         varFolderRoots: varFolderRoots,

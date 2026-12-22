@@ -9,8 +9,7 @@ struct NewJunkPlacesTests {
     @Test func applicationSupportCachesAreFoundAndSuggestedOnlyWhenAppIsNotRunning() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
 
         let gpuCache = sandbox.home.appendingPathComponent(
             "Library/Application Support/com.example.Browser/GPUCache/data.bin"
@@ -54,8 +53,7 @@ struct NewJunkPlacesTests {
         #expect(!chrome.suggested)
         #expect(chrome.note?.contains("Google Chrome") == true)
 
-        let idleDefaults = try makeTestDefaults()
-        defer { idleDefaults.cleanUp() }
+        let idleDefaults = MemoryDefaults()
         let idleService = makeCleanupService(
             sandbox: sandbox,
             defaults: idleDefaults,
@@ -82,8 +80,7 @@ struct NewJunkPlacesTests {
     @Test func gradleAndCargoAreSuggestedWhileMavenIsNotAndAllAreAllowListed() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
 
         let gradleDir = try makeFixtureFile(
             sandbox.home.appendingPathComponent(".gradle/caches/modules/data.bin")
@@ -128,8 +125,7 @@ struct NewJunkPlacesTests {
     @Test func varFolderEntriesOfferOnlyOldDirectoriesUnsuggestedAndAllowListed() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
 
         let rootC = sandbox.root.appendingPathComponent("varC", isDirectory: true)
         let rootT = sandbox.root.appendingPathComponent("varT", isDirectory: true)
@@ -171,8 +167,7 @@ struct NewJunkPlacesTests {
     @Test func androidAVDsAreUnsuggestedInLargeFilesAndAllowListed() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
 
         let avd = sandbox.home.appendingPathComponent(
             ".android/avd/Pixel.avd/userdata.img"
@@ -224,8 +219,7 @@ struct NewJunkPlacesTests {
     @Test func personalKindsAreNeverSuggested() async throws {
         let sandbox = try TestSandbox(shared: true)
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
 
         try makeSparseFile(
             sandbox.home.appendingPathComponent("Downloads/PersonalVideo.bin"),

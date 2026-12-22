@@ -9,19 +9,19 @@ struct DuplicateGuardTests {
     @MainActor
     private struct Desk {
         let sandbox: TestSandbox
-        let defaults: TestDefaults
+        let defaults: MemoryDefaults
         var folder: URL { sandbox.root.appendingPathComponent("files") }
         var pictures: URL { sandbox.root.appendingPathComponent("pictures") }
 
         init() throws {
             sandbox = try TestSandbox()
-            defaults = try makeTestDefaults()
+            defaults = MemoryDefaults()
         }
 
         func service(_ folders: [URL]? = nil, trash: ((URL) throws -> String?)? = nil) -> LiveDuplicateService {
             LiveDuplicateService(
                 homeDirectory: sandbox.home, fileFolders: folders ?? [folder], photoFolders: [pictures],
-                defaults: defaults.defaults, trashOperation: trash ?? { try sandbox.trash.trash($0) }
+                defaults: defaults, trashOperation: trash ?? { try sandbox.trash.trash($0) }
             )
         }
 
@@ -43,7 +43,6 @@ struct DuplicateGuardTests {
         }
 
         func cleanUp() {
-            defaults.cleanUp()
             sandbox.cleanUp()
         }
     }
@@ -94,8 +93,8 @@ struct DuplicateGuardTests {
         await service.scanPhotos()
         let photoSet = try #require(service.photos.value?.first)
         let photo = try #require(photoSet.files.first { $0 != photoSet.keep })
-        CleanupExclusions.add(desk.folder.path, in: desk.defaults.defaults)
-        CleanupExclusions.add(desk.pictures.path, in: desk.defaults.defaults)
+        CleanupExclusions.add(desk.folder.path, in: desk.defaults)
+        CleanupExclusions.add(desk.pictures.path, in: desk.defaults)
 
         let result = await service.trash([files[1], photo])
 

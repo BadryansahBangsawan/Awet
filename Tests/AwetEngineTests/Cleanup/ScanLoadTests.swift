@@ -40,8 +40,7 @@ struct ScanLoadTests {
     @Test func scanningLargeFoldersLeavesTheMainActorFree() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         let project = try makeProject(sandbox, files: 50_000)
         try fillWithEmptyFiles(sandbox.home.appendingPathComponent("Library/Application Support/Big"), count: 50_000)
         let service = makeCleanupService(
@@ -58,8 +57,7 @@ struct ScanLoadTests {
     @Test func movingAProjectFolderDoesNotRunOnTheMainThread() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         let project = try makeProject(sandbox, files: 1)
         let ranOnMain = LockedBox<[Bool]>([])
         let service = makeCleanupService(
@@ -80,8 +78,7 @@ struct ScanLoadTests {
     @Test func stoppingAScanStopsTheWalkItStarted() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         try fillWithEmptyFiles(sandbox.home.appendingPathComponent("Library/Application Support/Big"), count: 60_000)
         let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [])
         let before = processorSeconds()

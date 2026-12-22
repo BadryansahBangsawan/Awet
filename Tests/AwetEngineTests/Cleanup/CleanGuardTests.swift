@@ -10,8 +10,7 @@ struct CleanGuardTests {
     @Test func itemsThatNoScanFoundAreRefused() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [])
         await service.scan()
 
@@ -31,8 +30,7 @@ struct CleanGuardTests {
     @Test func aScannedItemWithAnotherPathIsRefused() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Caches/App/data.bin"))
         let other = try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Caches/Other.bin"))
         let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [.userCache])
@@ -71,8 +69,7 @@ struct CleanGuardTests {
     @Test func thePersonalFilesGoToTheTrashWhateverTheCallerSays() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         let emulator = sandbox.home.appendingPathComponent(".android/avd/Pixel.avd")
         try makeFixtureFile(emulator.appendingPathComponent("userdata.img"))
         let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [])
@@ -90,8 +87,7 @@ struct CleanGuardTests {
     @Test func aFolderExcludedAfterTheScanStays() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         let file = try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Caches/App/data.bin"))
         let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [.userCache])
         await service.scan()
@@ -107,8 +103,7 @@ struct CleanGuardTests {
     @Test func aFolderLockedAfterTheScanStays() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         let folder = try makeFixtureFile(
             sandbox.home.appendingPathComponent("Library/Caches/App/data.bin")
         ).deletingLastPathComponent()
@@ -126,8 +121,7 @@ struct CleanGuardTests {
     @Test func aFolderSwappedForALinkAfterTheScanStays() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         let folder = try makeFixtureFile(
             sandbox.home.appendingPathComponent("Library/Caches/App/data.bin")
         ).deletingLastPathComponent()
@@ -149,8 +143,7 @@ struct CleanGuardTests {
     @Test func aFailedTrashMoveIsExplainedAsThat() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         let file = try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Mail Downloads/excluded trash.pdf"))
         let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [.mailAttachments])
         await service.scan()

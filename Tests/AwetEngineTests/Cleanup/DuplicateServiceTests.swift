@@ -8,8 +8,7 @@ struct DuplicateServiceTests {
     @Test func duplicateFilesNeverTrashLastCopyEvenWhenCallsRace() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
 
         let folder = sandbox.root.appendingPathComponent("files", isDirectory: true)
         let older = try makeFixtureFile(folder.appendingPathComponent("a.txt"), size: 2048, fill: 1)
@@ -21,7 +20,7 @@ struct DuplicateServiceTests {
             homeDirectory: sandbox.home,
             fileFolders: [folder],
             photoFolders: [folder],
-            defaults: defaults.defaults,
+            defaults: defaults,
             trashOperation: { try sandbox.trash.trash($0) }
         )
         await service.scanFiles()
@@ -57,7 +56,7 @@ struct DuplicateServiceTests {
             homeDirectory: sandbox.home,
             fileFolders: [pairFolder],
             photoFolders: [pairFolder],
-            defaults: defaults.defaults,
+            defaults: defaults,
             trashOperation: { try sandbox.trash.trash($0) }
         )
         await raceService.scanFiles()
@@ -84,8 +83,7 @@ struct DuplicateServiceTests {
     @Test func duplicatePhotosNeverTrashLastCopyEvenWhenCallsRace() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
 
         let folder = sandbox.root.appendingPathComponent("photos", isDirectory: true)
         let first = folder.appendingPathComponent("photo-a.png")
@@ -98,7 +96,7 @@ struct DuplicateServiceTests {
             homeDirectory: sandbox.home,
             fileFolders: [folder],
             photoFolders: [folder],
-            defaults: defaults.defaults,
+            defaults: defaults,
             trashOperation: { try sandbox.trash.trash($0) }
         )
         await service.scanPhotos()

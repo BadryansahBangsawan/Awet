@@ -20,8 +20,7 @@ struct CleanupServiceBasicsTests {
     @Test func groupsAreEightInOrderWithProgressPerGroup() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         try makeFixtureFile(
             sandbox.home.appendingPathComponent("Library/Caches/TestCache/data.bin")
         )
@@ -62,8 +61,7 @@ struct CleanupServiceBasicsTests {
     @Test func scanMapsOldCategoriesAndNewSourcesToTheirTiles() async throws {
         let sandbox = try TestSandbox(shared: true)
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
 
         // cache: old user cache
         try makeFixtureFile(
@@ -175,8 +173,7 @@ struct CleanupServiceBasicsTests {
     @Test func missingFullDiskAccessMarksEveryGroup() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         let service = makeCleanupService(
             sandbox: sandbox,
             defaults: defaults,

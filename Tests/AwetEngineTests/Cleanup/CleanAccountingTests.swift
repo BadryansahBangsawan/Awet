@@ -16,8 +16,7 @@ struct CleanAccountingTests {
     @Test func everyFolderOfAnItemGoesAndCounts() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         try makeSlackCaches(sandbox)
         let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [])
         await service.scan()
@@ -36,8 +35,7 @@ struct CleanAccountingTests {
     @Test func anItemThatLostOnlySomeFoldersStaysWithTheRest() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         try makeSlackCaches(sandbox)
         let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [])
         await service.scan()
@@ -62,8 +60,7 @@ struct CleanAccountingTests {
     @Test func aFileThatWasAlreadyGoneCountsAsNothing() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         let file = try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Caches/App/data.bin"), size: 409_600)
         let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [.userCache])
         await service.scan()
@@ -81,8 +78,7 @@ struct CleanAccountingTests {
     @Test func freeSpaceIsReadAgainAfterACleanNotGuessed() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Caches/App/data.bin"))
         let free = LockedBox<Int64>(100)
         let service = makeCleanupService(
@@ -100,8 +96,7 @@ struct CleanAccountingTests {
     @Test func holesAndFilesSharedWithAStoreGiveNothingBack() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         try makeSparseFile(sandbox.home.appendingPathComponent("Downloads/vm.img"), size: 101 * 1024 * 1024)
         let installer = try makeSparseFile(sandbox.home.appendingPathComponent("Downloads/old.dmg"), size: 50 * 1024 * 1024)
         try setModifiedDaysAgo(installer, 40)
@@ -137,8 +132,7 @@ struct CleanAccountingTests {
     @Test func twoCleansAtOnceRunOneAfterTheOther() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         for index in 0..<100 {
             try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Caches/App\(index)/data.bin"))
         }
@@ -165,8 +159,7 @@ struct CleanAccountingTests {
     @Test func puttingBackRestoresTheFileTheHistoryAndNeverOverwrites() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
-        let defaults = try makeTestDefaults()
-        defer { defaults.cleanUp() }
+        let defaults = MemoryDefaults()
         let file = try makeFixtureFile(
             sandbox.home.appendingPathComponent("Library/Mail Downloads/recover.bin"), size: 8192, fill: 9
         )
