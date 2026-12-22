@@ -44,6 +44,7 @@ struct LocalAnswer {
         case .calibrating: t("macOS lagi kalibrasi, nanti balik sendiri.")
         case .helperMissing: t("Batas casnya belum jalan karena pengaturnya belum dipasang.")
         case .conflict(let apps): t("Batas casnya rebutan sama %@.", apps.joined(separator: ", "))
+        case .unreadable: t("Itu angka terakhir, sekarang baterainya belum kebaca.")
         case .unsupported: t("Cas di Mac ini belum bisa diatur.")
         }
     }

@@ -101,10 +101,8 @@ struct BatteryPage: View {
     }
 
     private func save(limit: Int) {
-        var settings = battery.settings
-        settings.limit = limit
         Task {
-            await battery.apply(settings)
+            await battery.changeLimit(to: limit)
             draggedLimit = nil
         }
     }
@@ -146,6 +144,7 @@ struct BatteryPage: View {
             return (t("Masih ngecas, belum mau berhenti"), t("Coba lagi"), { Task { await battery.retryCutoff() } })
         case .helperMissing: return (t("Pengatur casnya belum dipasang"), t("Pasang"), look)
         case .conflict(let apps): return (t("Rebutan sama %@", apps.joined(separator: ", ")), t("Lihat"), look)
+        case .unreadable: return (t("Baterainya belum kebaca"), t("Lihat"), look)
         case .unsupported: return (t("Cas di Mac ini belum bisa diatur"), t("Lihat"), look)
         default: return battery.lastError.map { ($0, t("Lihat"), look) }
         }

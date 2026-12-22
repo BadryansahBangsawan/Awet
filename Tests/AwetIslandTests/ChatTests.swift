@@ -94,8 +94,18 @@ struct ChatTests {
     @Test func setsTheLimit() async {
         ask("batas cas 75")
         await until { chat.bubble != nil && !chat.isThinking }
-        #expect(battery.settings.limit == 75)
+        // A rule is in force in the demo, so the limit that counts is the rule's.
+        #expect(battery.status?.effectiveLimit == 75)
         #expect(chat.bubble?.text == "Oke, cas saya potong di 75%.")
+    }
+
+    @Test func setsTheLimitWithoutARuleAndSwitchesItOn() async {
+        battery.rules = []
+        battery.settings.enabled = false
+        ask("batas cas 75")
+        await until { chat.bubble != nil && !chat.isThinking }
+        #expect(battery.settings.limit == 75)
+        #expect(battery.settings.enabled)
     }
 
     @Test func aSentenceNeverDeletesOnlyTheClickDoes() async {

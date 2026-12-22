@@ -182,10 +182,14 @@ final class ChatModel {
     }
 
     private func setLimit(_ limit: Int) {
-        var settings = services.battery.settings
-        settings.limit = limit
-        settings.enabled = true
-        act({ await $0.apply(settings) }, done: t("Oke, cas saya potong di %d%%.", limit))
+        act({ battery in
+            if !battery.settings.enabled {
+                var settings = battery.settings
+                settings.enabled = true
+                await battery.apply(settings)
+            }
+            await battery.changeLimit(to: limit)
+        }, done: t("Oke, cas saya potong di %d%%.", limit))
     }
 
     private func act(_ work: @escaping (any BatteryService) async -> Void, done: String) {
