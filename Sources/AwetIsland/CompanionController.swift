@@ -53,7 +53,7 @@ public final class CompanionController {
     }
 
     /// True while the island or the mascot is where the user can see it, so it says the news and macOS need not.
-    public var isAttended: Bool { isStarted && !watch.isAway && (window != nil || mascot != nil && !watch.isFullScreen) }
+    private var isAttended: Bool { isStarted && !watch.isAway && (window != nil || mascot != nil && !watch.isFullScreen) }
 
     /// Says a storage notice. False when nothing is there to say it.
     public func tell(_ notice: StorageNotice) -> Bool {

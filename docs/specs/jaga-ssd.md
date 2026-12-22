@@ -39,10 +39,15 @@ Not tried: a real sleep with eject before sleep on, a physical unplug, macOS 27'
 - [x] History of 7, 30 and 90 days
 - [x] Eject flow: free, in use (which apps), ejected, refused
 - [x] States: first day without history, helper missing, no external disk, health unreadable, life used above 80 %
-- [ ] Mascot and island tell it: budget passed, unusual writing, safe to unplug
+- [x] Mascot and island tell it: budget passed, unusual writing, safe to unplug
 - [x] Search finds the page; notices have a switch; Indonesian and English
 
 ## Not in this feature
 - Backup reminder: proposed, not chosen by the owner
 - Health of USB SSDs: macOS gives no way
 - Slowing an app's writing down: no supported way per app
+
+## Who tells it
+
+One voice: island or mascot says an SSD notice, and macOS only when neither can be seen. A kind that is switched off is told nowhere.
+"Masih ngecas" is the exception: it always goes to macOS notifications too, because it must not be missed.

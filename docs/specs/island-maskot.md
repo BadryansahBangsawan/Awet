@@ -39,7 +39,8 @@ Awet must be our own.
 **Before selling:** the Claude logo in the island and the prompt field needs Anthropic's written permission; the plain text name "Claude Code" does
 not. Check OpenAI's rules for its logo the same way. Without permission, use a neutral icon with the name.
 
-**Island.** Closed: mascot left, quota right. It grows only for news (agent finished, agent needs you, quota low, cutoff failed).
+**Island.** Closed: mascot left, quota right. It grows only for news: agent finished or needs you, quota low, cutoff failed, timer done, a watched
+thing changed, SSD notices, safe to unplug, and setup offers when there is no mascot. News waits its turn, most urgent first.
 Open: Agent, Mac, Baterai, Setup, Musik, Semua, Setelan.
 A click on the mascot also shows the work setups (`setup-kerja.md`). Notifikasi shows only the news of Awet and the agents: macOS lets no app
 read the notifications of others. Brightness has no control for the same reason: there is no supported way.

@@ -195,20 +195,5 @@ struct OneVoiceTests {
         storage.onNotice?(notice)
         #expect(said.count == 1 && sender.sent == [.ssdSpace])
     }
-
-    @Test func aBatteryNoticeTheCompanionSaysIsNotSentToo() {
-        let battery = DemoBattery(level: 80, watts: 0, phase: .stillCharging)
-        var services = Demo.services(battery: battery)
-        services.preferences = Preferences(defaults: MemoryDefaults())
-        for said in [true, false] {
-            let sender = Sender()
-            let watcher = NotificationWatcher(
-                services: services, sender: sender, defaults: MemoryDefaults(), freeBytes: { nil }, isInFront: { false },
-                companionSays: { _ in said })
-            watcher.check(now: Date(timeIntervalSinceReferenceDate: 0))
-            watcher.check(now: Date(timeIntervalSinceReferenceDate: 100))
-            #expect(sender.sent == (said ? [] : [.cutoffFailed]))
-        }
-    }
 }
 

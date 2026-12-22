@@ -101,9 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard !isDemo, let sender = SystemNoticeSender(onOpen: { [weak self] in self?.openNotice($0, subject: $1) }) else { return }
         let watcher = NotificationWatcher(
             services: services, sender: sender, freeBytes: { Volume.space()?.freeBytes },
-            isInFront: { NSApp.isActive && NSApp.windows.contains { $0.isKeyWindow } },
-            // Of the news this watcher words, the island and the mascot say only this one.
-            companionSays: { [weak self] in $0 == .cutoffFailed && self?.companion?.isAttended == true })
+            isInFront: { NSApp.isActive && NSApp.windows.contains { $0.isKeyWindow } })
         notices = watcher
         watcher.start()
         Composition.followStorage(services, sender: sender) { [weak self] in self?.companion?.tell($0) == true }

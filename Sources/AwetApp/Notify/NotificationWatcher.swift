@@ -10,8 +10,6 @@ final class NotificationWatcher {
     private let defaults: UserDefaults
     private let freeBytes: () -> Int64?
     private let isInFront: () -> Bool
-    /// True when the island or the mascot is saying this now.
-    private let companionSays: (NoticeKind) -> Bool
     private var rules: NotificationRules
     private var wasEnabled: Bool
     private var clock: Task<Void, Never>?
@@ -24,15 +22,13 @@ final class NotificationWatcher {
 
     init(
         services: AppServices, sender: any NoticeSender, defaults: UserDefaults = .standard,
-        freeBytes: @escaping () -> Int64?, isInFront: @escaping () -> Bool,
-        companionSays: @escaping (NoticeKind) -> Bool = { _ in false }
+        freeBytes: @escaping () -> Int64?, isInFront: @escaping () -> Bool
     ) {
         self.services = services
         self.sender = sender
         self.defaults = defaults
         self.freeBytes = freeBytes
         self.isInFront = isInFront
-        self.companionSays = companionSays
         let saved = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(NotificationMemory.self, from: $0) }
         rules = NotificationRules(memory: saved ?? NotificationMemory())
         wasEnabled = services.preferences.notifications
@@ -72,7 +68,7 @@ final class NotificationWatcher {
             defaults.set(data, forKey: Self.key)
         }
         // With notifications off the memory still moves on, so turning them on does not replay old news.
-        if services.preferences.notifications { notices.filter { !companionSays($0.kind) }.forEach(sender.send) }
+        if services.preferences.notifications { notices.forEach(sender.send) }
     }
 
     private func observe() {
