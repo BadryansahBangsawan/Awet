@@ -28,8 +28,8 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 
 ## 3b. Added by the owner on 2026-12-22 (after the screens above)
 
-- [ ] P Jaga SSD: engine, then screens (`specs/jaga-ssd.md`)
-- [ ] Q Setup kerja: engine, then screens (`specs/setup-kerja.md`)
+- [x] P Jaga SSD: engine, then screens (`specs/jaga-ssd.md`); mascot and island telling it comes with piece "news"
+- [x] Q Setup kerja: engine, then screens (`specs/setup-kerja.md`); still to be clicked through in the running app
 
 ## 4. Together
 

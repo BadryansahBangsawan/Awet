@@ -105,7 +105,7 @@
 	<key>SUVerifyUpdateBeforeExtraction</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Awet perlu ngontrol app lain, misalnya buat muter musik atau nutup app sebelum dihapus.</string>
+	<string>Awet perlu ngontrol app lain, misalnya buat muter musik, nutup app sebelum dihapus, atau baca tab yang mau direkam ke setup.</string>
 	<key>NSSystemAdministrationUsageDescription</key>
 	<string>Awet butuh izin admin buat pasang pembantu baterai dan hapus app sampai bersih.</string>
 	<key>NSDesktopFolderUsageDescription</key>

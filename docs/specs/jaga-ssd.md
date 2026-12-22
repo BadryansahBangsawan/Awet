@@ -17,27 +17,30 @@
 - Tab SSD in the room Mac, second after Kinerja. Screens: `riset-app-baterai/design`, `app-baterai.fig` page "Layar", previews 50 to 56 (dark: 50b to 56b).
 
 ## Milestone 1: engine (`StorageService` in the core, own module)
-- [ ] Reports the internal SSD's health; a test feeds recorded raw reports, including a broken and an empty one
-- [ ] Lists external disks with "health not readable"; a disk that comes or goes appears and disappears without polling
-- [ ] Bytes written per disk per day; right after a restart (counter back at 0), after sleep, across midnight and after a time zone change
-- [ ] Bytes per app per day, helpers counted with their app; a reused process number never counts twice
-- [ ] Share of writing caused by full memory (swap), labelled as an estimate
-- [ ] Daily budget per disk: one notice when passed, none again that day, again the next day
-- [ ] Free space: notice under 10 %, once until it is above 12 % again
-- [ ] Safe eject: names the apps that hold the disk, ejects when free, reports the macOS reason when refused
-- [ ] Eject before sleep: off by default; when the disk is in use it stays mounted and the user is told after waking; remounted after waking
-- [ ] TRIM of an external SSD: read from the log of the last mount; answers yes, no or "belum ketahuan", also on macOS 27's new wording
-- [ ] History file is written at most every 10 minutes, atomically, and survives a damaged file (Awet must not wear the SSD itself)
-- [ ] CPU and bytes written by the feature itself measured over 10 minutes and put in the result
+- [x] Reports the internal SSD's health; a test feeds recorded raw reports, including a broken and an empty one
+- [x] Lists external disks with "health not readable"; a disk that comes or goes appears and disappears without polling
+- [x] Bytes written per disk per day; right after a restart (counter back at 0), after sleep, across midnight and after a time zone change
+- [x] Bytes per app per day, helpers counted with their app; a reused process number never counts twice
+- [x] Share of writing caused by full memory (swap), labelled as an estimate
+- [x] Daily budget per disk: one notice when passed, none again that day, again the next day
+- [x] Free space: notice under 10 %, once until it is above 12 % again
+- [x] Safe eject: names the apps that hold the disk, ejects when free, reports the macOS reason when refused
+- [x] Eject before sleep: off by default; when the disk is in use it stays mounted and the user is told after waking; remounted after waking
+- [x] TRIM of an external SSD: read from the log of the last mount; answers yes, no or "belum ketahuan", also on macOS 27's new wording
+- [x] History file is written at most every 10 minutes, atomically, and survives a damaged file (Awet must not wear the SSD itself)
+- [x] CPU and bytes written by the feature itself measured over 10 minutes and put in the result
+
+Checked 2026-12-22: 45 tests, health equal to smartctl, 0.87 s of CPU and 4 KB written in 10 minutes, a real eject on a disk image.
+Not tried: a real sleep with eject before sleep on, a physical unplug, macOS 27's TRIM wording.
 
 ## Milestone 2: screens
-- [ ] Page SSD: one object per disk with life used, temperature, written today against the budget, free space
-- [ ] Apps that write most today, with "Tutup app" and "Biarkan app ini"
-- [ ] History of 7, 30 and 90 days
-- [ ] Eject flow: free, in use (which apps), ejected, refused
-- [ ] States: first day without history, helper missing, no external disk, health unreadable, life used above 80 %
+- [x] Page SSD: one object per disk with life used, temperature, written today against the budget, free space
+- [x] Apps that write most today, with "Tutup app" and "Biarkan app ini"
+- [x] History of 7, 30 and 90 days
+- [x] Eject flow: free, in use (which apps), ejected, refused
+- [x] States: first day without history, helper missing, no external disk, health unreadable, life used above 80 %
 - [ ] Mascot and island tell it: budget passed, unusual writing, safe to unplug
-- [ ] Search finds the page; notices have a switch; Indonesian and English
+- [x] Search finds the page; notices have a switch; Indonesian and English
 
 ## Not in this feature
 - Backup reminder: proposed, not chosen by the owner

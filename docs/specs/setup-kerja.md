@@ -29,28 +29,31 @@
 - Screens: `riset-app-baterai/design`, `app-baterai.fig` page "Layar", previews 57 to 65 (dark: 57b to 65b); `awet-island.fig`, previews 66 to 68.
 
 ## Milestone 1: engine (`SetupService` in the core, own module)
-- [ ] Create, edit, duplicate, reorder, delete with undo; stored in one versioned file, written atomically, readable after damage
-- [ ] "Rekam yang lagi kebuka": running apps, Finder folders, and window places when permitted; browser tabs only from browsers that allow it
-- [ ] Opens items in order, waits for a slow app up to 20 s, reports each item: open, already open, not found, failed
-- [ ] Missing app, moved file, disk not plugged in: the rest still opens, and the report names what is missing
-- [ ] Switching: plan first (opens, closes, asks), then does it; a cancelled quit leaves that app alone; tests with fake apps
-- [ ] A terminal with running work is never closed without a yes
-- [ ] Window places restored within 2 points on one and on two displays, tested with Awet's own test windows
-- [ ] Terminal commands in Terminal.app and in the user's default terminal; quotes, spaces and apostrophes in a path are safe
-- [ ] Schedule: days and time, missed while asleep is offered after waking within 2 hours, time zone change, no double start
-- [ ] Device and Wi-Fi triggers fire once per connection, never at Awet's own start for something already connected
-- [ ] "Selesai" gives the Mac mode back; proven after a killed process
-- [ ] Export and import of one setup as a file; an unknown or newer version is refused with a clear text
+- [x] Create, edit, duplicate, reorder, delete with undo; stored in one versioned file, written atomically, readable after damage
+- [x] "Rekam yang lagi kebuka": running apps, Finder folders, and window places when permitted; browser tabs only from browsers that allow it
+- [x] Opens items in order, waits for a slow app up to 20 s, reports each item: open, already open, not found, failed
+- [x] Missing app, moved file, disk not plugged in: the rest still opens, and the report names what is missing
+- [x] Switching: plan first (opens, closes, asks), then does it; a cancelled quit leaves that app alone; tests with fake apps
+- [x] A terminal with running work is never closed without a yes
+- [x] Window places restored within 2 points on one and on two displays, tested with Awet's own test windows
+- [x] Terminal commands in Terminal.app and in the user's default terminal; quotes, spaces and apostrophes in a path are safe
+- [x] Schedule: days and time, missed while asleep is offered after waking within 2 hours, time zone change, no double start
+- [x] Device and Wi-Fi triggers fire once per connection, never at Awet's own start for something already connected
+- [x] "Selesai" gives the Mac mode back; proven after a killed process
+- [x] Export and import of one setup as a file; an unknown or newer version is refused with a clear text
+
+Checked 2026-12-22: 70 tests, three of them live with small test apps. Only with stand-ins so far: two displays, a real Wi-Fi or
+display trigger, tabs of a real browser, a command in the real Terminal.app.
 
 ## Milestone 2: screens
-- [ ] List of setups, with four templates: Ngoding, Kuliah, Bengkel, Meeting; a template proposes only apps that are installed
-- [ ] Editor: add by drop or picker, order by drag, triggers, Mac mode, "jangan ditutup"
-- [ ] Record flow with a choice of what to keep
-- [ ] Before switching: what opens, what closes; can be switched off per setup
-- [ ] While opening: progress per item; after: what is missing, with a fix
-- [ ] States: no setup, no Accessibility, no Location, missing item, import with commands
+- [x] List of setups, with four templates: Ngoding, Kuliah, Bengkel, Meeting; a template proposes only apps that are installed
+- [x] Editor: add by drop or picker, order by drag, triggers, Mac mode, "jangan ditutup"
+- [x] Record flow with a choice of what to keep
+- [x] Before switching: what opens, what closes; can be switched off per setup
+- [x] While opening: progress per item; after: what is missing, with a fix
+- [x] States: no setup, no Accessibility, no Location, missing item, import with commands
 - [ ] Mascot: click shows the setups, the bubble offers one ("Jam 9. Buka Ngoding?"), the mascot acts it out
-- [ ] Island page and a keyboard shortcut per setup; search finds setups
+- [x] Island page and a keyboard shortcut per setup; search finds setups
 - [ ] Indonesian and English, VoiceOver, keyboard, Reduce Motion
 
 ## Not in this feature

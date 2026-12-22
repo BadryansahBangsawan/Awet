@@ -1,4 +1,4 @@
-"NSAppleEventsUsageDescription" = "Awet needs to control other apps, for example to play music or to quit an app before removing it.";
+"NSAppleEventsUsageDescription" = "Awet needs to control other apps, for example to play music, to quit an app before removing it, or to read the tabs you record in a setup.";
 "NSSystemAdministrationUsageDescription" = "Awet needs admin permission to install the battery helper and to remove apps completely.";
 "NSDesktopFolderUsageDescription" = "Awet checks the Desktop for junk and leftover files, and shows screenshots on the island.";
 "NSDocumentsFolderUsageDescription" = "Awet checks Documents for junk and leftover files.";
