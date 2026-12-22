@@ -16,7 +16,7 @@ struct SearchLiveTests {
         let navigator = Navigator()
 
         init(still: Bool) throws {
-            let defaults = try #require(UserDefaults(suiteName: "awet.test.search.live.\(UUID().uuidString)"))
+            let defaults = try #require(UserDefaults.temporary())
             services.preferences.onboardingDone = true
             let registry = RoomRegistry()
             for room in Room.allCases { registry.add(room) { Color.clear } }
@@ -79,6 +79,30 @@ struct SearchLiveTests {
         await second.stage.click(602, 132)
         #expect(!second.navigator.isSearching)
         second.stage.window.close()
+    }
+
+    /// Every result lands on a real page, and the page takes the request it was sent.
+    @Test func theRealRoomsAnswerEveryResult() async throws {
+        let services = Demo.services()
+        services.preferences.onboardingDone = true
+        let navigator = Navigator()
+        let defaults = try #require(UserDefaults.temporary())
+        let model = SearchModel(defaults: defaults)
+        let apps = services.apps.apps.value ?? []
+        let stage = WelcomeStage(ShellView(services: services, navigator: navigator, reduceMotion: true))
+        await stage.rest(0.4)
+        let app = try #require(apps.first { $0.name == "Spotify" })
+        let targets = SearchCatalog.targets(apps: [app], groups: services.cleanup.groups) + SearchCatalog.row(for: app)
+        for target in targets {
+            model.open(target, with: navigator, apps: services.apps)
+            await stage.rest(0.25)
+            let pages = RoomRegistry.standard.pages[target.room]?.map(\.id) ?? []
+            #expect(navigator.room == target.room && pages.contains(target.page ?? "main"), "\(target.id)")
+            #expect(target.page == nil || navigator.page[target.room] == target.page, "\(target.id)")
+            #expect(navigator.request == nil && services.apps.requestedUninstall == nil, "\(target.id) was not taken")
+        }
+        #expect(services.apps.apps.value?.count == apps.count)
+        stage.window.close()
     }
 
     @Test func nothingRunsAtRest() async throws {

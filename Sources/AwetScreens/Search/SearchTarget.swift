@@ -121,9 +121,11 @@ enum SearchCatalog {
 
     static var settings: [SearchTarget] {
         func setting(_ id: String, _ title: String, _ kind: VesselKind, _ aliases: [String]) -> SearchTarget {
-            SearchTarget(
+            // A setting has a page of its own, or is a tile that the home page points out on request.
+            let route = SettingsRoute("settings." + id)
+            return SearchTarget(
                 id: "settings." + id, title: title, word: t("Setelan"), look: .solid(kind), room: .settings,
-                request: "settings." + id, aliases: aliases)
+                page: route?.page, request: route?.tile == nil ? nil : "settings." + id, aliases: aliases)
         }
         return [
             setting("mascot", t("Maskot"), .circle, ["Mascot", "Oyen", "Peliharaan", "Pet"]),
@@ -140,6 +142,9 @@ enum SearchCatalog {
             setting("history", t("Riwayat kuras"), .scrollText, ["Cleaning history", "Catatan"]),
             setting("version", t("Versi Awet"), .refreshCw, ["Version", "About", "Tentang", "Update Awet"]),
             setting("uninstall", t("Copot Awet"), .trash2, ["Uninstall Awet", "Hapus Awet", "Remove Awet"]),
+            SearchTarget(
+                id: "settings.licenses", title: t("Lisensi"), word: t("Setelan"), look: .solid(.fileText), room: .settings,
+                page: "licenses", aliases: ["Licenses", "Open source", "Credits"]),
         ]
     }
 

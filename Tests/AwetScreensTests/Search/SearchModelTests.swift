@@ -9,9 +9,7 @@ struct SearchModelTests {
     private let defaults: UserDefaults
 
     init() throws {
-        let name = "awet.test.search.\(UUID().uuidString)"
-        defaults = try #require(UserDefaults(suiteName: name))
-        defaults.removePersistentDomain(forName: name)
+        defaults = try #require(UserDefaults.temporary())
     }
 
     private func model(_ query: String = "", apps: [AppInfo]? = nil) -> SearchModel {
@@ -47,7 +45,7 @@ struct SearchModelTests {
 
     /// Fails when a room adds a page nobody can search for.
     @Test func everyPageOfTheAppCanBeFound() {
-        let known = Set(SearchCatalog.pages.map { "\($0.room.rawValue).\($0.page ?? "main")" })
+        let known = Set((SearchCatalog.pages + SearchCatalog.settings).map { "\($0.room.rawValue).\($0.page ?? "main")" })
         for (room, pages) in RoomRegistry.standard.pages {
             for page in pages { #expect(known.contains("\(room.rawValue).\(page.id)"), "\(room) \(page.id)") }
         }
