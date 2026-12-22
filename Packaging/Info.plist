@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- scripts/build-app.sh fills the version, SUFeedURL and SUPublicEDKey. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>id</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>id</string>
+		<string>en</string>
+	</array>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleExecutable</key>
+	<string>Awet</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.awet.app</string>
+	<key>CFBundleName</key>
+	<string>Awet</string>
+	<key>CFBundleDisplayName</key>
+	<string>Awet</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleIconFile</key>
+	<string>Awet</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0</string>
+	<key>CFBundleVersion</key>
+	<string>0</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<!-- Menu bar and island app: no Dock icon until the app switches to .regular for its window. -->
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>Hak cipta 2026. Lisensi MIT.</string>
+	<key>SUFeedURL</key>
+	<string></string>
+	<key>SUPublicEDKey</key>
+	<string></string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Awet perlu ngontrol app lain, misalnya buat muter musik atau nutup app sebelum dihapus.</string>
+	<key>NSSystemAdministrationUsageDescription</key>
+	<string>Awet butuh izin admin buat pasang pembantu baterai dan hapus app sampai bersih.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Awet ngecek Desktop buat cari sampah dan file sisa.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Awet ngecek Dokumen buat cari sampah dan file sisa.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Awet ngecek Unduhan buat cari sampah dan file sisa.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Awet ngecek disk eksternal buat cari sampah dan file sisa.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Awet ngecek disk jaringan buat cari sampah dan file sisa.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Awet baca kalender buat nampilin jadwal kamu di island.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Awet pakai kamera buat cermin di island.</string>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Hapus pakai Awet</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>uninstallApp</string>
+			<key>NSPortName</key>
+			<string>Awet</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>com.apple.application-bundle</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

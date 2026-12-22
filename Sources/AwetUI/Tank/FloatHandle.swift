@@ -37,6 +37,7 @@ struct FloatHandle: View {
             hovering = inside
             if inside { NSCursor.openHand.push() } else { NSCursor.pop() }
         }
+        .onDisappear { if hovering { NSCursor.pop() } }
         .gesture(drag)
         .focusable()
         .focused($focused)
@@ -45,10 +46,10 @@ struct FloatHandle: View {
             nudge(press.key == .upArrow ? 1 : -1)
             return .handled
         }
-        .accessibilityElement()
-        .accessibilityLabel(float.label)
-        .accessibilityValue("\(Int(value))%")
-        .accessibilityAdjustableAction { direction in nudge(direction == .increment ? 1 : -1) }
+        .accessibilityRepresentation {
+            Slider(value: Binding(get: { value }, set: { nudge($0 - value) }), in: float.range, step: 1) { Text(float.label) }
+                .accessibilityValue("\(Int(value))%")
+        }
     }
 
     private var drag: some Gesture {
