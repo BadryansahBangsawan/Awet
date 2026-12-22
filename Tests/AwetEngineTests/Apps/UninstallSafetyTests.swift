@@ -275,6 +275,26 @@ import AwetCore
         #expect(plan.leftovers.first { $0.kind == .permissions }?.tickedByDefault != true)
     }
 
+    /// Only macOS knows a copy on another disk or in the Downloads folder; the Applications folders do not show it.
+    @Test func secondCopyOutsideApplicationsKeepsItsSettings() async throws {
+        let fixture = try Fixture()
+        fixture.configureCodesign()
+        let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+        let copy = try fixture.makeApp(at: "Elsewhere/Fixture.app", bundleID: "com.example.fixture", name: "Fixture")
+        let settings = try fixture.writeFile("home/Library/Preferences/com.example.fixture.plist")
+        let cache = try fixture.writeFile("home/Library/Caches/com.example.fixture/data").deletingLastPathComponent()
+        fixture.env.appLocations = { $0 == "com.example.fixture" ? [app.url, copy.url] : [] }
+        let service = LiveAppsService(environment: fixture.env)
+        let plan = await service.plan(for: app)
+        for url in [settings, cache] { #expect(item(plan, url)?.tickedByDefault != true, "\(url.lastPathComponent)") }
+
+        for gone in [fixture.trashDirectory.appendingPathComponent("Fixture.app"), fixture.url("Nowhere/Fixture.app")] {
+            fixture.env.appLocations = { _ in [app.url, gone] }
+            let alone = await LiveAppsService(environment: fixture.env).plan(for: app)
+            #expect(item(alone, settings)?.tickedByDefault == true, "\(gone.path) is no copy")
+        }
+    }
+
     @Test func anotherAppWithALongerIDKeepsItsFiles() async throws {
         let fixture = try Fixture()
         fixture.configureCodesign()

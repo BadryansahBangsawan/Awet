@@ -261,12 +261,28 @@ public final class LiveAppsService: AppsService {
         let result = await Task.detached(priority: .userInitiated) { () -> (AppEvidence, [InstalledAppSummary]) in
             let evidence = remembered ?? BundleEvidenceCollector(env: environment).collect(app: app)
             let path = app.url.standardizedFileURL.path
+            let installed = (known ?? LiveAppsService.scanApplications(in: environment))
+                .filter { $0.url.standardizedFileURL.path != path }
             let others = InstalledAppSummaryBuilder.summaries(
-                for: (known ?? LiveAppsService.scanApplications(in: environment)).filter { $0.url.standardizedFileURL.path != path })
+                for: installed + LiveAppsService.copiesElsewhere(of: app, besides: installed, in: environment))
             return (evidence, InstalledAppSummaryBuilder.withSharedParts(others, target: evidence, env: environment))
         }.value
         evidenceCache[app.id] = result.0
         return result
+    }
+
+    /// The same app outside the Applications folders, on another disk for example. It uses the same settings.
+    nonisolated private static func copiesElsewhere(
+        of app: AppInfo, besides known: [AppInfo], in env: AppEnvironment
+    ) -> [AppInfo] {
+        let own = app.url.standardizedFileURL.path
+        let seen = ([app] + known).compactMap { FileIdentity(path: $0.url.path) }
+        return env.appLocations(app.bundleID).compactMap { url in
+            let path = url.standardizedFileURL.path
+            guard let identity = FileIdentity(path: path), !seen.contains(identity), !path.hasPrefix(own + "/"),
+                  !path.contains("/.Trash"), !path.hasPrefix(env.trashDirectory.path + "/") else { return nil }
+            return AppInfo(url: url, bundleID: app.bundleID, name: app.name, version: app.version, isProtected: false)
+        }
     }
 
     nonisolated static func scanApplications(in env: AppEnvironment) -> [AppInfo] {
