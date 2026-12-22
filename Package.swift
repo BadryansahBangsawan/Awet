@@ -50,5 +50,6 @@ let package = Package(
         .testTarget(name: "AwetUITests", dependencies: ["AwetUI"]),
         .testTarget(name: "AwetScreensTests", dependencies: ["AwetScreens"]),
         .testTarget(name: "AwetIslandTests", dependencies: ["AwetIsland"]),
+        .testTarget(name: "AwetAppTests", dependencies: ["AwetApp"]),
     ]
 )

@@ -1,0 +1,178 @@
+import AwetCore
+import AwetScreens
+import Foundation
+
+enum NoticeKind: String, CaseIterable, Sendable {
+    case cutoffFailed, helperLost, limitReached, chargedToFull, heatPaused, conflict, update, diskFull
+
+    /// Where a click on the notification goes.
+    var place: (room: Room, page: String?) {
+        switch self {
+        case .cutoffFailed, .helperLost, .limitReached, .chargedToFull, .heatPaused, .conflict: (.battery, "now")
+        case .update: (.settings, nil)
+        case .diskFull: (.cleanup, "clean")
+        }
+    }
+}
+
+struct Notice: Equatable, Sendable {
+    var kind: NoticeKind
+    var title: String
+    var body: String
+}
+
+/// What the rules look at, taken from the services at one moment.
+struct NotificationFacts: Equatable {
+    var now: Date
+    var phase: ChargePhase?
+    var mode: PowerMode = .normal
+    var percent: Int = 0
+    var updateVersion: String?
+    var freeBytes: Int64?
+    /// The user is looking at Awet.
+    var isInFront = false
+}
+
+/// What was already said, kept across launches.
+struct NotificationMemory: Codable, Equatable {
+    var helperSeen = false
+    var saidCutoff = false
+    var saidHelperLost = false
+    var saidLimit = false
+    var saidFull = false
+    var saidConflict: [String] = []
+    var heatSeen: Date?
+    var updateVersion: String?
+    var diskDay: Date?
+}
+
+/// Turns changes of state into the few things worth interrupting for.
+struct NotificationRules {
+    private(set) var memory: NotificationMemory
+    private var previous: NotificationFacts?
+    private var stuckSince: Date?
+    private var lostSince: Date?
+    private var conflictSince: Date?
+
+    /// How long a state has to stay before it is believed.
+    private static let stuckFor: TimeInterval = 60
+    private static let lostFor: TimeInterval = 30
+    private static let conflictFor: TimeInterval = 60
+    /// A heat pause this long after the last one is a new episode.
+    private static let heatGap: TimeInterval = 600
+    /// Decimal, as Finder counts.
+    private static let lowDisk: Int64 = 10_000_000_000
+
+    init(memory: NotificationMemory = NotificationMemory()) {
+        self.memory = memory
+    }
+
+    mutating func evaluate(_ facts: NotificationFacts) -> [Notice] {
+        var notices: [Notice] = []
+        battery(facts, into: &notices)
+        other(facts, into: &notices)
+        previous = facts
+        return notices
+    }
+
+    private mutating func battery(_ facts: NotificationFacts, into notices: inout [Notice]) {
+        guard let phase = facts.phase else { return }
+        if phase.isControlled {
+            memory.helperSeen = true
+            memory.saidHelperLost = false
+            memory.saidConflict = []
+            if phase != .stillCharging { memory.saidCutoff = false }
+        }
+        if phase == .unplugged { memory.saidLimit = false }
+        if facts.percent < 95 { memory.saidFull = false }
+
+        stuckSince = phase == .stillCharging ? stuckSince ?? facts.now : nil
+        if let stuckSince, facts.now.timeIntervalSince(stuckSince) >= Self.stuckFor, !memory.saidCutoff {
+            memory.saidCutoff = true
+            notices.append(Notice(
+                kind: .cutoffFailed, title: t("Masih ngecas"),
+                body: t("Baterai tetap keisi padahal harusnya berhenti. Cek di Awet atau cabut chargernya.")))
+        }
+
+        lostSince = phase == .helperMissing ? lostSince ?? facts.now : nil
+        if lostSince != nil, memory.helperSeen, !memory.saidHelperLost {
+            // Looking at Awet while it goes away: the user removed it, or the screen already says so.
+            if facts.isInFront {
+                memory.saidHelperLost = true
+            } else if let lostSince, facts.now.timeIntervalSince(lostSince) >= Self.lostFor {
+                memory.saidHelperLost = true
+                notices.append(Notice(
+                    kind: .helperLost, title: t("Pembantu baterai berhenti"),
+                    body: t("Batas ngecas sekarang nggak dijaga. Buka Awet buat pasang lagi.")))
+            }
+        }
+
+        if case .holding = phase, let before = previous, before.phase?.isFilling == true, facts.mode == .normal,
+           facts.percent < 100, !memory.saidLimit {
+            memory.saidLimit = true
+            notices.append(Notice(
+                kind: .limitReached, title: t("Udah sampai batas"), body: t("Baterai %@%%, ngecas dihentikan.", "\(facts.percent)")))
+        }
+
+        if let before = previous, before.mode == .chargeToFull, facts.percent >= 100,
+           facts.mode != .chargeToFull || before.percent < 100, !memory.saidFull {
+            memory.saidFull = true
+            notices.append(Notice(
+                kind: .chargedToFull, title: t("Baterai penuh"), body: t("Udah 100%%. Habis dicabut, balik ke batas biasa.")))
+        }
+
+        if case .heatPaused(let celsius) = phase {
+            if memory.heatSeen.map({ facts.now.timeIntervalSince($0) > Self.heatGap }) ?? true {
+                notices.append(Notice(
+                    kind: .heatPaused, title: t("Ngecas istirahat dulu"),
+                    body: t("Baterai %@, ngecas lanjut kalau udah adem.", Fmt.celsius(celsius))))
+            }
+            memory.heatSeen = facts.now
+        }
+
+        if case .conflict(let apps) = phase {
+            conflictSince = conflictSince ?? facts.now
+            if let conflictSince, facts.now.timeIntervalSince(conflictSince) >= Self.conflictFor, memory.helperSeen,
+               memory.saidConflict != apps {
+                memory.saidConflict = apps
+                notices.append(Notice(
+                    kind: .conflict, title: t("Bentrok sama %@", apps.first ?? t("app lain")),
+                    body: t("Dua aplikasi yang ngatur ngecas bikin batasnya kacau. Tutup salah satu.")))
+            }
+        } else {
+            conflictSince = nil
+        }
+    }
+
+    private mutating func other(_ facts: NotificationFacts, into notices: inout [Notice]) {
+        if let version = facts.updateVersion, version != memory.updateVersion {
+            memory.updateVersion = version
+            notices.append(Notice(kind: .update, title: t("Awet %@ udah ada", version), body: t("Klik buat lihat pembaruannya.")))
+        }
+        if let free = facts.freeBytes, free < Self.lowDisk {
+            let day = Calendar.current.startOfDay(for: facts.now)
+            if day != memory.diskDay {
+                memory.diskDay = day
+                notices.append(Notice(
+                    kind: .diskFull, title: t("Disk hampir penuh"), body: t("Sisa %@. Buka Bersihkan buat nguras.", Fmt.bytes(free))))
+            }
+        }
+    }
+}
+
+extension ChargePhase {
+    /// The helper answers and decides.
+    fileprivate var isControlled: Bool {
+        switch self {
+        case .unplugged, .charging, .holding, .pacing, .heatPaused, .adapterOnly, .batteryOnly, .drainingToLimit,
+             .stillCharging, .calibrating: true
+        case .helperMissing, .conflict, .unreadable, .unsupported: false
+        }
+    }
+    fileprivate var isFilling: Bool {
+        switch self {
+        case .charging, .pacing: true
+        default: false
+        }
+    }
+}
