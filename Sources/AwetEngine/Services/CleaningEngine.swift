@@ -26,6 +26,7 @@ actor CleaningEngine {
     /// fixture CLI instead of the user's Docker installation.
     private let dockerBinaryPaths: [String]
     private let cleanupLog: CleanupLog
+    private let varFolderRoots: [URL]
 
     init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
@@ -34,13 +35,15 @@ actor CleaningEngine {
         },
         trashOperation: @escaping (URL) throws -> String? = systemTrashItem,
         dockerBinaryPaths: [String] = ["/usr/local/bin/docker", "/opt/homebrew/bin/docker"],
-        cleanupLog: CleanupLog = .shared
+        cleanupLog: CleanupLog = .shared,
+        varFolderRoots: [URL] = VarFolderPolicy.defaultRoots
     ) {
         self.homeDirectory = XcodeBuildMCPDerivedDataSupport.canonicalHomeDirectory(homeDirectory)
         self.isAppRunning = isAppRunning
         self.trashOperation = trashOperation
         self.dockerBinaryPaths = dockerBinaryPaths
         self.cleanupLog = cleanupLog
+        self.varFolderRoots = varFolderRoots
     }
 
     struct CleaningResult {
@@ -56,6 +59,9 @@ actor CleaningEngine {
         /// lets callers and tests distinguish recoverable Trash moves from
         /// irreversible removals.
         var trashedPaths: Set<String> = []
+        /// Source path -> destination path for every item moved to the Trash,
+        /// so the public cleanup service can restore it with `putBack`.
+        var trashedDestinations: [String: String] = [:]
         // Items that user-level FileManager.removeItem refused with EACCES /
         // EPERM. These are root-owned and need an admin-privileged second
         // pass via cleanWithAdminPrivileges(items:).
@@ -293,6 +299,20 @@ actor CleaningEngine {
                 }
             }
 
+            if item.category == .systemJunk, VarFolderPolicy.isEntry(item.path, roots: varFolderRoots) {
+                let inspection = TmpJunkPolicy.inspect(
+                    path: item.path,
+                    now: Date(),
+                    fileManager: fileManager
+                )
+                guard inspection.isOfferable else {
+                    let reason = "Item sementara masih dipakai atau belum berumur 3 hari."
+                    result.skippedPaths[item.path] = reason
+                    recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
+                    continue
+                }
+            }
+
             do {
                 let itemURL = URL(fileURLWithPath: item.path)
                 guard !hasUnexpectedSymlink(in: item.path) else {
@@ -341,6 +361,17 @@ actor CleaningEngine {
                     continue
                 }
 
+                // Re-check immutability and SIP protection right before the
+                // delete: a flag can be set between the scan and the click.
+                if FileProtection.isProtectedFromDeletion(path: resolved) {
+                    let reason = "Protected by macOS (SIP)."
+                    result.protectedPaths.insert(item.path)
+                    result.skippedPaths[item.path] = reason
+                    Logger.shared.log("Skipping protected path: \(item.path)", level: .info)
+                    recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
+                    continue
+                }
+
                 let isManagedDerivedData = XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
                     item.path,
                     homeDirectory: homeDirectory
@@ -355,12 +386,13 @@ actor CleaningEngine {
                     // every AI row there, cache or history. A session's
                     // companion folder goes with the transcript, and the item
                     // only counts as cleaned when both are gone.
-                    let useTrash = unattended || (AIToolCleanupCatalog.entry(
+                    let useTrash = unattended || item.movesToTrash || (AIToolCleanupCatalog.entry(
                         for: item.path,
                         home: homeDirectory.path
                     )?.isOptIn ?? false)
                     if let trashed = try removeAIPath(at: resolvedURL, useTrash: useTrash) {
                         result.trashedPaths.insert(trashed)
+                        result.trashedDestinations[item.path] = trashed
                     }
                     var removalError: String?
                     var removedCompanions: [String] = []
@@ -390,6 +422,7 @@ actor CleaningEngine {
                         }
                         if let trashed = try removeAIPath(at: companionURL, useTrash: useTrash) {
                             result.trashedPaths.insert(trashed)
+                            result.trashedDestinations[companion] = trashed
                         }
                         removedCompanions.append(companion)
                     }
@@ -461,6 +494,7 @@ actor CleaningEngine {
                     // cleanup. XcodeBuildMCP DerivedData must not be unlinked.
                     if let trashedPath = try trashOperation(resolvedURL) {
                         result.trashedPaths.insert(trashedPath)
+                        result.trashedDestinations[item.path] = trashedPath
                     }
                     // Trashed, not unlinked: the bytes are still on disk until
                     // the Trash is emptied (which records them itself), so this
@@ -474,6 +508,7 @@ actor CleaningEngine {
                     // for the same reason: nobody is watching to undo it.
                     if let trashedPath = try trashOperation(resolvedURL) {
                         result.trashedPaths.insert(trashedPath)
+                        result.trashedDestinations[item.path] = trashedPath
                     }
                     result.trashedSpace += item.size
                     logAction = .trashed
@@ -1006,6 +1041,10 @@ actor CleaningEngine {
             "\(home)/.docker/cli-plugins/.cache",
             "\(home)/.docker/buildx/cache",
             "\(home)/.orbstack/log",
+            "\(home)/.gradle/caches",
+            "\(home)/.cargo/registry",
+            "\(home)/.m2/repository",
+            "\(home)/.android/avd",
             "/Library/Caches",
             "/Library/Logs",
             "/opt/homebrew/Library/Caches",
@@ -1025,6 +1064,7 @@ actor CleaningEngine {
         // sits strictly inside one. The trailing "/" on the prefix match
         // prevents siblings like "/tmpfoo" from sneaking past "/tmp".
         let normalized = (resolvedPath as NSString).standardizingPath
+        if VarFolderPolicy.isEntry(normalized, roots: varFolderRoots) { return true }
         return allowedRoots.contains { root in
             if normalized == root { return true }
             let rootWithSeparator = root.hasSuffix("/") ? root : root + "/"

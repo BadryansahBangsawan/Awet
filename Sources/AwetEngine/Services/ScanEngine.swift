@@ -14,10 +14,14 @@ actor ScanEngine {
     /// Disk capacity and purgeable space. Injected so the Purgeable Space
     /// category can be tested without a disk that reports purgeable space.
     private let diskInfoProvider: @Sendable () -> DiskInfo
+    /// System roots scanned as System Junk. Injected by tests so they never walk
+    /// the host's /Library/Caches or /private/var/log.
+    private let systemRoots: [String]
 
     init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         tmpRoots: [String] = TmpJunkPolicy.roots,
+        systemRoots: [String]? = nil,
         now: @escaping () -> Date = Date.init,
         isAppRunning: @escaping (String) -> Bool = { bundleID in
             RunningAppGuard.systemIsRunning(bundleIdentifier: bundleID, appURL: nil)
@@ -26,6 +30,7 @@ actor ScanEngine {
     ) {
         home = XcodeBuildMCPDerivedDataSupport.canonicalHomeDirectory(homeDirectory).path
         self.tmpRoots = tmpRoots
+        self.systemRoots = systemRoots ?? ["/Library/Caches", "/Library/Logs", "/private/var/log"]
         self.now = now
         self.isAppRunning = isAppRunning
         self.diskInfoProvider = diskInfoProvider
@@ -154,12 +159,7 @@ actor ScanEngine {
         var items: [CleanableItem] = []
         var totalSize: Int64 = 0
 
-        let systemPaths = [
-            "/Library/Caches",
-            "/Library/Logs",
-            "/private/var/log",
-            "\(home)/Library/Logs",
-        ]
+        let systemPaths = systemRoots + ["\(home)/Library/Logs"]
 
         // AI tool log folders under ~/Library/Logs are rows in the AI tools
         // category. Listing them here as well made the dashboard count the
@@ -202,11 +202,12 @@ actor ScanEngine {
             let path = (root as NSString).appendingPathComponent(name)
             report(path)
             let inspection = TmpJunkPolicy.inspect(path: path, now: clock, fileManager: fileManager)
-            guard inspection.isOfferable, inspection.size > 1024 else { continue }
+            let privateSize = FileSizeCalculator.privateSize(of: URL(fileURLWithPath: path)) ?? inspection.size
+            guard inspection.isOfferable, privateSize > 1024 else { continue }
             items.append(CleanableItem(
                 name: name,
                 path: path,
-                size: inspection.size,
+                size: privateSize,
                 category: .systemJunk,
                 isSelected: false,
                 lastModified: inspection.newestModification
@@ -1462,7 +1463,8 @@ actor ScanEngine {
                     }
                 } else {
                     if let attrs = try? fileManager.attributesOfItem(atPath: fullPath),
-                       let size = attrs[.size] as? Int64, size > 1024 {
+                       let rawSize = attrs[.size] as? Int64, rawSize > 1024 {
+                        let size = FileSizeCalculator.privateFileSize(atPath: fullPath) ?? rawSize
                         items.append(CleanableItem(
                             name: item,
                             path: fullPath,
@@ -1513,8 +1515,9 @@ actor ScanEngine {
         }
 
         guard let attrs = try? fileManager.attributesOfItem(atPath: path),
-              let size = attrs[.size] as? Int64,
-              size > minimumSize else { return nil }
+              let rawSize = attrs[.size] as? Int64,
+              rawSize > minimumSize else { return nil }
+        let size = FileSizeCalculator.privateFileSize(atPath: path) ?? rawSize
 
         return CleanableItem(
             name: name,
@@ -1574,13 +1577,14 @@ actor ScanEngine {
         for case let fileURL as URL in enumerator {
             if Task.isCancelled { break }
             report(fileURL.path)
-            guard let values = try? fileURL.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey, .isRegularFileKey]),
-                  let isFile = values.isRegularFile, isFile else { continue }
-            // Allocated size counts actual on-disk blocks (accurate for
-            // sparse/cloned files); fall back to logical size when the
-            // volume doesn't report it.
-            if let size = values.totalFileAllocatedSize ?? values.fileSize {
-                totalSize += Int64(size)
+            guard let values = try? fileURL.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]),
+                  let isFile = values.isRegularFile, isFile, values.isSymbolicLink != true else { continue }
+            // Private size excludes blocks shared with an APFS clone, so a
+            // cloned app or cache never reports space that would not be freed.
+            if let privateSize = FileSizeCalculator.privateFileSize(atPath: fileURL.path) {
+                totalSize = totalSize.saturatedSum(privateSize)
+            } else if let size = values.totalFileAllocatedSize ?? values.fileSize {
+                totalSize = totalSize.saturatedSum(Int64(size))
             }
         }
 
@@ -1593,7 +1597,7 @@ actor ScanEngine {
 
     private func fileSize(path: String) -> Int64? {
         guard let size = try? fileManager.attributesOfItem(atPath: path)[.size] as? Int64 else { return nil }
-        return size
+        return FileSizeCalculator.privateFileSize(atPath: path) ?? size
     }
 
 }

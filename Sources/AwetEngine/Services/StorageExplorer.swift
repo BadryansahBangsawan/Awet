@@ -319,9 +319,11 @@ actor StorageExplorer {
         guard status == 0 else { return nil }
 
         let blocks = max(Int64(0), Int64(fileStat.st_blocks))
+        // Private size excludes blocks shared with an APFS clone or snapshot.
+        let size = FileSizeCalculator.privateFileSize(atPath: url.path) ?? blocks.saturatedProduct(512)
         return FileMetadata(
             identity: FileIdentity(device: UInt64(fileStat.st_dev), inode: UInt64(fileStat.st_ino)),
-            allocatedSize: blocks.saturatedProduct(512),
+            allocatedSize: size,
             isDataless: fileStat.st_flags & UInt32(SF_DATALESS) != 0
         )
     }

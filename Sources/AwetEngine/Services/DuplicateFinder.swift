@@ -160,16 +160,19 @@ actor DuplicateFinder {
     private let trashHandler: TrashHandler
     private let preTrashHandler: PreTrashHandler?
     private let cleanupLog: CleanupLog
+    private let exclusionProvider: () -> [String]
 
     init(
         fileManager: FileManager = .default,
         trashHandler: TrashHandler? = nil,
         preTrashHandler: PreTrashHandler? = nil,
-        cleanupLog: CleanupLog = .shared
+        cleanupLog: CleanupLog = .shared,
+        exclusions: @escaping () -> [String] = { CleanupExclusions.paths() }
     ) {
         self.fileManager = fileManager
         self.preTrashHandler = preTrashHandler
         self.cleanupLog = cleanupLog
+        self.exclusionProvider = exclusions
         self.trashHandler = trashHandler ?? { url in
             var resultingURL: NSURL?
             try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
@@ -323,7 +326,7 @@ actor DuplicateFinder {
             ))
         }
 
-        let exclusions = CleanupExclusions.paths()
+        let exclusions = exclusionProvider()
         let groups = filesByDigest.values
             .filter { $0.count > 1 }
             .map { files in
@@ -372,7 +375,7 @@ actor DuplicateFinder {
         }
 
         // Exclusions can be added after the scan, so re-check at removal time.
-        let exclusions = CleanupExclusions.paths()
+        let exclusions = exclusionProvider()
         let skippedFiles = selectedFiles
             .filter { CleanupExclusions.excludes($0.url.path, paths: exclusions) }
             .map(\.url)

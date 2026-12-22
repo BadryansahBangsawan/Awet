@@ -1,0 +1,42 @@
+import Foundation
+
+/// Persists the public cleanup history as JSON. Kept small: the newest 200
+/// cleanups are enough for the history screen and the ringkas chart.
+final class CleanRecordStore {
+    static let maxRecords = 200
+
+    private let fileURL: URL
+
+    init(fileURL: URL) {
+        self.fileURL = fileURL
+    }
+
+    func load() -> [CleanRecord] {
+        guard let data = try? Data(contentsOf: fileURL) else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let records = try? decoder.decode([CleanRecord].self, from: data) else { return [] }
+        return records.sorted { $0.date > $1.date }
+    }
+
+    @discardableResult
+    func append(_ record: CleanRecord) -> [CleanRecord] {
+        var records = load()
+        records.insert(record, at: 0)
+        if records.count > Self.maxRecords {
+            records.removeLast(records.count - Self.maxRecords)
+        }
+        write(records)
+        return records
+    }
+
+    private func write(_ records: [CleanRecord]) {
+        let directory = fileURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(records) else { return }
+        try? data.write(to: fileURL, options: .atomic)
+    }
+}

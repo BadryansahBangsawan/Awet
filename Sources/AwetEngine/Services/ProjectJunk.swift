@@ -581,15 +581,21 @@ struct ProjectJunkFinder: Sendable {
     /// store, for example) stay on disk after the folder is removed, so they
     /// are not counted as space you get back.
     static func reclaimableSize(of folder: URL) -> Int64 {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .linkCountKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .linkCountKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
         guard let enumerator = FileManager().enumerator(at: folder, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true }) else {
             return 0
         }
         var total: Int64 = 0
         while let url = enumerator.nextObject() as? URL {
-            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
+            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
+                  values.isSymbolicLink != true else { continue }
             if let links = values.linkCount, links > 1 { continue }
-            total += Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
+            // Private size excludes blocks shared with an APFS clone.
+            if let privateSize = FileSizeCalculator.privateFileSize(atPath: url.path) {
+                total = total.saturatedSum(privateSize)
+            } else {
+                total = total.saturatedSum(Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0))
+            }
         }
         return total
     }
