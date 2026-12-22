@@ -148,6 +148,7 @@ struct IslandNewsTests {
     }
 }
 
+@MainActor
 struct NewsDetectionTests {
     @Test func aDiskThatBecameSafeToUnplugIsNewsOnce() {
         let old = CompanionFacts()
@@ -160,7 +161,6 @@ struct NewsDetectionTests {
         #expect(News.ejected(disk: "d", name: "SSD Kerja").title == t("%@ aman dicabut", "SSD Kerja"))
     }
 
-    @MainActor
     @Test func beresCountsFromTheLastTask() {
         func facts(_ state: AgentSession.State, asked: Date) -> CompanionFacts {
             var facts = CompanionFacts()
