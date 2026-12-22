@@ -107,7 +107,10 @@ public final class LiveBatteryService: BatteryService {
         await change(.setLowPowerMode(below: lowPowerModeBelow))
     }
 
-    public func retryCutoff() async { await change(.retry) }
+    public func retryCutoff() async {
+        await probe.forgetConflicts()
+        await change(.retry)
+    }
 
     public func samples(since: Date) async -> [BatterySample] {
         let history = history
@@ -249,8 +252,10 @@ public final class LiveBatteryService: BatteryService {
         fetchedHistoryAt = Date()
         let history = history
         let known = await Task.detached { history.newestDates(before: Date()) }.value
-        let since = min(known.sample ?? .distantPast, known.event ?? .distantPast)
-        guard let page = try? await link.history(since: since) else { return }
+        // Each from its own newest: a Mac that stays plugged in has no event for weeks, but a sample every minute.
+        let answer = try? await link.history(
+            samplesSince: known.sample ?? .distantPast, eventsSince: known.event ?? .distantPast)
+        guard let page = answer else { return }
         await Task.detached { history.merge(samples: page.samples, events: page.events) }.value
     }
 

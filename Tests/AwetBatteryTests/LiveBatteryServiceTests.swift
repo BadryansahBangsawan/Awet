@@ -39,9 +39,13 @@ private final class FakeLink: HelperLink, @unchecked Sendable {
         sent.append(command)
         bench.core.run(command)
     }
-    func history(since: Date) async throws -> HistoryPage {
+    /// How many samples each answer held.
+    private(set) var copied: [Int] = []
+    func history(samplesSince: Date, eventsSince: Date) async throws -> HistoryPage {
         guard !isDead else { throw HelperLinkError.unreachable }
-        return bench.core.history(since: since)
+        let page = bench.core.history(samplesSince: samplesSince, eventsSince: eventsSince)
+        copied.append(page.samples.count)
+        return page
     }
 }
 
@@ -221,6 +225,25 @@ private final class FakeLink: HelperLink, @unchecked Sendable {
         #expect(await service.events(since: .distantPast).map(\.kind) == [.limitReached])
         await service.refresh()
         #expect(await service.events(since: .distantPast).count == 1)
+    }
+
+    /// The only event is old, but that is no reason to send every sample since then again.
+    @Test func copiesOnlyTheSamplesItDoesNotHave() async {
+        bench.run(3600)
+        installer.isInstalled = true
+        await service().refresh()
+        await service().refresh()
+        #expect(link.copied.count == 2 && link.copied[0] >= 55 && link.copied[1] <= 2)
+    }
+
+    @Test func tryAgainWithoutTheHelperLooksAtOnce() async {
+        conflicts.names = ["BatFi"]
+        let service = service()
+        await service.refresh()
+        #expect(service.status?.phase == .conflict(["BatFi"]))
+        conflicts.names = []
+        await service.retryCutoff()
+        #expect(service.status?.phase == .helperMissing)
     }
 
     @Test func offersANewerHelper() async {

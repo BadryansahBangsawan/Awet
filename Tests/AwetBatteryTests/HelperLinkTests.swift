@@ -27,7 +27,7 @@ import Testing
             received = HelperCommand.decode(command)
             reply(received != nil)
         }
-        func history(since: Date, reply: @escaping (Data?) -> Void) { reply(nil) }
+        func history(samplesSince: Date, eventsSince: Date, reply: @escaping (Data?) -> Void) { reply(nil) }
     }
 
     private func link(to server: Server, requirement: CallerRequirement) -> XPCHelperLink {
@@ -55,7 +55,7 @@ import Testing
         await #expect(throws: HelperLinkError.self) {
             try await link.send(.setLowPowerMode(below: 400))
         }
-        await #expect(throws: HelperLinkError.self) { try await link.history(since: .now) }
+        await #expect(throws: HelperLinkError.self) { try await link.history(samplesSince: .now, eventsSince: .now) }
         server.listener.invalidate()
     }
 

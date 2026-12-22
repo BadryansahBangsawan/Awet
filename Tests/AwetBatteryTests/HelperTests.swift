@@ -18,6 +18,8 @@ final class HelperBench {
     var wakesByTimer = true
     var system = "26.6.2"
     var app = AppPresence.present
+    /// Places that differ from `app`.
+    var places: [String: AppPresence] = [:]
     private(set) var core: HelperCore!
 
     init(level: Double, limit: Int = 80, supported: Bool = true) {
@@ -47,7 +49,7 @@ final class HelperBench {
                     return !refusesWakes
                 },
                 cancelWake: { [unowned self] in bookedWakes = [] }, wokenByTimer: { [unowned self] in wakesByTimer }, system: system,
-                findApp: { [unowned self] _ in app },
+                findApp: { [unowned self] in places[$0] ?? app },
                 now: { [mac] in Date(timeIntervalSince1970: mac.uptime) }, uptime: { [mac] in mac.uptime }))
     }
 
@@ -100,8 +102,8 @@ final class HelperBench {
         bench.run(1200)
         #expect(bench.phase == .holding(at: 80))
         #expect(bench.mac.level <= 80)
-        #expect(bench.core.history(since: .distantPast).events.map(\.kind) == [.limitReached])
-        #expect(bench.core.history(since: .distantPast).samples.count >= 19)
+        #expect(bench.core.history(samplesSince: .distantPast, eventsSince: .distantPast).events.map(\.kind) == [.limitReached])
+        #expect(bench.core.history(samplesSince: .distantPast, eventsSince: .distantPast).samples.count >= 19)
     }
 
     @Test func aCrashDuringAStopStartsFromNormalCharging() {
@@ -135,7 +137,7 @@ final class HelperBench {
         bench.mac.shownPercent = 82
         bench.run(120)
         #expect(bench.core.snapshot().status?.shownPercentIsBehind == true)
-        #expect(bench.core.history(since: .distantPast).events.isEmpty)
+        #expect(bench.core.history(samplesSince: .distantPast, eventsSince: .distantPast).events.isEmpty)
         bench.mac.shownPercent = 76
         bench.run(20)
         #expect(bench.core.snapshot().status?.shownPercentIsBehind == nil)
@@ -188,6 +190,20 @@ final class HelperBench {
             bench.core.appIsHere("/Applications/Awet.app")
         }
         #expect(!bench.core.shouldLeave)
+    }
+
+    /// Another copy was opened once and thrown away. The one in Applications is still there.
+    @Test func aDeletedSecondCopyKeepsTheLimit() {
+        let bench = HelperBench(level: 79.8)
+        bench.core.appIsHere("/Applications/Awet.app")
+        bench.core.appIsHere("/Users/a/Downloads/Awet.app")
+        bench.restart()
+        bench.places["/Users/a/Downloads/Awet.app"] = .missing
+        bench.run(3600)
+        #expect(!bench.core.shouldLeave && bench.mac.stopKeySet)
+        bench.places["/Applications/Awet.app"] = .missing
+        bench.run(3600)
+        #expect(bench.core.shouldLeave)
     }
 
     @Test func looksForTheAppOnTheRightDisk() throws {
@@ -369,6 +385,16 @@ final class HelperBench {
         bench.run(120)
         #expect(bench.phase == .conflict(["BatFi"]))
         #expect(!bench.mac.writes.contains(.stopCHTE))
+    }
+
+    @Test func tryAgainLooksForOtherLimitersAtOnce() {
+        let bench = HelperBench(level: 60)
+        bench.conflicts = ["BatFi"]
+        bench.run(40)
+        #expect(bench.phase == .conflict(["BatFi"]))
+        bench.conflicts = []
+        bench.core.run(.retry)
+        #expect(bench.phase == .charging(to: 80))
     }
 
     @Test func forecastsWhenTheLimitIsReached() throws {

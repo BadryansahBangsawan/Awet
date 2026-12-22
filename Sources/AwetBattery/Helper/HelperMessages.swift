@@ -5,7 +5,7 @@ package enum HelperInfo {
     package static let label = "com.awet.helper"
     package static let appIdentifier = "com.awet.app"
     /// Raise by one whenever the helper or its messages change. The app then offers to replace an older helper.
-    package static let build = 3
+    package static let build = 4
 }
 
 /// Everything the app may ask of the helper. There is no way to name a key or a value.
@@ -38,7 +38,7 @@ package struct HistoryPage: Codable, Sendable, Equatable {
 @objc(AwetHelperXPC) package protocol HelperXPC {
     func snapshot(reply: @escaping (Data?) -> Void)
     func send(_ command: Data, reply: @escaping (Bool) -> Void)
-    func history(since: Date, reply: @escaping (Data?) -> Void)
+    func history(samplesSince: Date, eventsSince: Date, reply: @escaping (Data?) -> Void)
 }
 
 extension HelperCommand {

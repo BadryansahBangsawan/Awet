@@ -52,7 +52,9 @@ final class HelperServer: NSObject, NSXPCListenerDelegate, HelperXPC {
         }
     }
 
-    func history(since: Date, reply: @escaping (Data?) -> Void) {
-        queue.async { [core] in reply(try? JSONEncoder().encode(core.history(since: since))) }
+    func history(samplesSince: Date, eventsSince: Date, reply: @escaping (Data?) -> Void) {
+        queue.async { [core] in
+            reply(try? JSONEncoder().encode(core.history(samplesSince: samplesSince, eventsSince: eventsSince)))
+        }
     }
 }

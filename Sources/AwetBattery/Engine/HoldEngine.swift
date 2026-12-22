@@ -312,8 +312,9 @@ package struct HoldEngine: Sendable {
             return
         }
         var next = budget ?? WattBudget()
+        // Awake it looks at least twice a minute. A longer gap was a sleep, and what flowed then is not known.
         next.advance(
-            to: input.uptime, after: dt, watts: reading.batteryWatts, cap: cap,
+            to: input.uptime, after: min(dt, 60), watts: reading.batteryWatts, cap: cap,
             charging: pluggedIn && target?.charging == true)
         budget = next
     }

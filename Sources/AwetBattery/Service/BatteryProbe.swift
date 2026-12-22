@@ -24,6 +24,9 @@ actor BatteryProbe {
         return BatteryProbe(source: BatteryReader(smc: smc), support: .probe(smc), conflicts: { ConflictDetector.live() })
     }
 
+    /// The next look asks again which other apps control charging.
+    func forgetConflicts() { conflicts = nil }
+
     func look() -> Look {
         let now = Uptime.now
         if let last = conflicts, now - last.at < Self.conflictInterval {

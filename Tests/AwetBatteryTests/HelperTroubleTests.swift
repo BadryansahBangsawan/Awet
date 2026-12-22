@@ -68,7 +68,7 @@ import Testing
         bench.wakeUp()
         let wokeAt = bench.mac.uptime
         bench.run(600)
-        #expect(bench.core.history(since: .distantPast).events.filter { $0.kind == .cutoffFailed }.count == 1)
+        #expect(bench.core.history(samplesSince: .distantPast, eventsSince: .distantPast).events.filter { $0.kind == .cutoffFailed }.count == 1)
         #expect(bench.passedLimit == Date(timeIntervalSince1970: wokeAt))
         // The app may start only after the helper did.
         bench.restart()

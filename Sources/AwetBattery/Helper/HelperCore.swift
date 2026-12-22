@@ -49,6 +49,7 @@ package final class HelperCore {
     /// The app must be missing at this many looks in a row. An update replaces it within seconds.
     private static let looksBeforeGone = 10
     private static let appInterval: TimeInterval = 60
+    private static let placesKept = 4
     /// Longest stretch of history sent in one answer.
     private static let historyWindow: TimeInterval = 31 * 86_400
 
@@ -207,7 +208,10 @@ package final class HelperCore {
         case .setMode(let mode): state.mode = mode
         case .saveRules(let rules): state.rules = rules
         case .setLowPowerMode(let level): state.lowPowerModeBelow = level
-        case .retry: tick(.retry)
+        case .retry:
+            // The user may have closed the other app a moment ago.
+            conflicts = nil
+            tick(.retry)
         case .prepareForRemoval:
             removalUntil = around.uptime() + Self.removalWindow
             engine = HoldEngine(memory: engine.memory, restored: shutDown())
@@ -236,9 +240,10 @@ package final class HelperCore {
             lastCommand: lastCommand)
     }
 
-    package func history(since date: Date) -> HistoryPage {
-        let start = max(date, around.now().addingTimeInterval(-Self.historyWindow))
-        return HistoryPage(samples: history.samples(since: start), events: history.events(since: start))
+    package func history(samplesSince: Date, eventsSince: Date) -> HistoryPage {
+        let oldest = around.now().addingTimeInterval(-Self.historyWindow)
+        return HistoryPage(
+            samples: history.samples(since: max(samplesSince, oldest)), events: history.events(since: max(eventsSince, oldest)))
     }
 
     /// Awet.app itself is talking to the helper from this place.
@@ -254,7 +259,9 @@ package final class HelperCore {
             return
         }
         guard state.appPath != path || state.appIsGone == true else { return }
+        let known = [state.appPath].compactMap { $0 } + (state.otherAppPaths ?? [])
         state.appPath = path
+        state.otherAppPaths = Array(known.filter { $0 != path }.prefix(Self.placesKept))
         state.appIsGone = nil
         store.save(state)
     }
@@ -262,7 +269,14 @@ package final class HelperCore {
     private func lookForApp() {
         guard let path = state.appPath, around.uptime() >= nextAppLook else { return }
         nextAppLook = around.uptime() + Self.appInterval
-        switch around.findApp(path) {
+        let found = around.findApp(path)
+        // The copy that talked last was thrown away; one that talked before may still be there.
+        if found == .missing, let other = state.otherAppPaths?.first(where: { around.findApp($0) != .missing }) {
+            missingLooks = 0
+            if around.findApp(other) == .present { appIsHere(other) }
+            return
+        }
+        switch found {
         case .unknown: missingLooks = 0
         case .present: appIsHere(path)
         case .missing:

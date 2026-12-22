@@ -372,6 +372,22 @@ import Testing
         #expect(!bench.events.contains(.resumed))
     }
 
+    /// Unplugged and asleep for hours: the first look after the wake already sees the full current of the new charger.
+    @Test func aLongSleepIsNotBilledAtTheCurrentOfTheFirstLook() {
+        let bench = Bench(level: 50)
+        bench.settings.maxBatteryWatts = 10
+        bench.mac.pluggedIn = false
+        bench.mac.systemWatts = 0.5
+        bench.run(60)
+        bench.mac.advance(2 * 3600)
+        bench.mac.pluggedIn = true
+        bench.mac.advance(1)
+        let start = bench.mac.mAh
+        bench.run(3600)
+        let watts = (bench.mac.mAh - start) / 1000 * 12
+        #expect(abs(watts - 10) <= 1.5, "average \(watts) W")
+    }
+
     @Test func reportsTheMeasuredAverage() throws {
         let bench = Bench(level: 20)
         bench.settings.maxBatteryWatts = 20

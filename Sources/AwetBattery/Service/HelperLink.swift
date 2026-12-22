@@ -6,7 +6,7 @@ enum HelperLinkError: Error { case unreachable, refused }
 protocol HelperLink: Sendable {
     func snapshot() async throws -> HelperSnapshot
     func send(_ command: HelperCommand) async throws
-    func history(since: Date) async throws -> HistoryPage
+    func history(samplesSince: Date, eventsSince: Date) async throws -> HistoryPage
 }
 
 /// XPC to the LaunchDaemon. It answers only a program signed like this app, and this app talks only to a helper
@@ -34,8 +34,8 @@ actor XPCHelperLink: HelperLink {
         guard accepted else { throw HelperLinkError.refused }
     }
 
-    func history(since date: Date) async throws -> HistoryPage {
-        try decode(try await ask { $0.history(since: date, reply: $1) })
+    func history(samplesSince: Date, eventsSince: Date) async throws -> HistoryPage {
+        try decode(try await ask { $0.history(samplesSince: samplesSince, eventsSince: eventsSince, reply: $1) })
     }
 
     private func decode<Value: Decodable>(_ data: Data?) throws -> Value {
