@@ -2,12 +2,17 @@ import AwetCore
 import AwetUI
 import SwiftUI
 
-/// Owned by the agent that builds these pages: replace the placeholders, keep the ids.
+/// The pages of "Bersihkan". Each model lives as long as the registry, so a tab change keeps its state.
 @MainActor
 enum CleanupRooms {
     static func register(in registry: RoomRegistry) {
+        add(to: registry, clean: CleanModel())
+        CleanupSnapshots.register(in: registry)
+    }
+
+    static func add(to registry: RoomRegistry, clean: CleanModel) {
         registry.add(.cleanup, id: "clean", title: t("Bisa dikuras"), icon: .brushCleaning, order: 0) {
-            PlaceholderPage(title: t("Bisa dikuras"))
+            CleanPage(model: clean)
         }
         registry.add(.cleanup, id: "duplicates", title: t("File kembar"), icon: .copy, order: 1) {
             PlaceholderPage(title: t("File kembar"))
