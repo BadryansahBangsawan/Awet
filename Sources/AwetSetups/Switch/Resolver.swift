@@ -48,6 +48,13 @@ struct Resolver: Sendable {
         }
     }
 
+    /// Opening this can run code: by its kind, or because the "folder" is a program or an app.
+    func runsCode(_ content: SetupItem.Content) -> Bool {
+        if content.runsCode { return true }
+        guard case .folder(let path) = content else { return false }
+        return outside.files.exists(expand(path)) && !outside.files.isFolder(expand(path))
+    }
+
     private func usual(_ kind: DefaultApp) async -> AppReference? {
         guard let url = await outside.apps.defaultApp(for: kind) else { return nil }
         return await outside.apps.describe(url)

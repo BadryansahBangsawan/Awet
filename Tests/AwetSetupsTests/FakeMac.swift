@@ -93,6 +93,9 @@ final class FakeMac: AppControl, FileLooking, PageReading, WindowControl, Survey
     var paths: Set<String> = []
     var disksByName: Set<String> = []
     func exists(_ path: String) -> Bool { locked { path == "/Users/tes" || paths.contains(path) } }
+    /// Paths that exist but are a program or an app, not a folder.
+    var programs: Set<String> = []
+    func isFolder(_ path: String) -> Bool { exists(path) && !locked { programs.contains(path) } }
     func diskNames() -> Set<String> { locked { disksByName } }
 
     // Pages
