@@ -62,6 +62,7 @@ public final class LiveAgentService: AgentService {
     @ObservationIgnored private var run = 0
     @ObservationIgnored private var isReading = false
     @ObservationIgnored private var changedMeanwhile = false
+    @ObservationIgnored private let codexLogs = CodexLogs()
 
     private struct ActiveChat {
         var id: UUID
@@ -217,7 +218,7 @@ public final class LiveAgentService: AgentService {
             return
         }
         isReading = true
-        let reader = SessionsReader(homeDirectory: dependencies.homeDirectory, isProcessAlive: dependencies.isProcessAlive)
+        let reader = SessionsReader(homeDirectory: dependencies.homeDirectory, isProcessAlive: dependencies.isProcessAlive, codexLogs: codexLogs)
         let now = dependencies.now()
         let asked = run
         sessionQueue.async { [weak self] in
