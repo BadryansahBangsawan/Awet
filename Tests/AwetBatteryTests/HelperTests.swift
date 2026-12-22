@@ -143,6 +143,18 @@ final class HelperBench {
         #expect(bench.core.snapshot().status?.shownPercentIsBehind == nil)
     }
 
+    @Test func saysThatTheBatteryComesDownOnceTheLidIsOpen() {
+        let bench = HelperBench(level: 90)
+        bench.mac.lidClosed = true
+        bench.run(60)
+        #expect(bench.phase == .holding(at: 90))
+        #expect(bench.core.snapshot().status?.waitsForLid == true)
+        bench.mac.lidClosed = false
+        bench.run(60)
+        #expect(bench.phase == .drainingToLimit(80))
+        #expect(bench.core.snapshot().status?.waitsForLid == nil)
+    }
+
     // MARK: Awet was deleted
 
     @Test func aDeletedAppGivesChargingBackAndEndsTheHelper() {

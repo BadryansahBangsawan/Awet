@@ -123,7 +123,7 @@ package final class HelperCore {
             state.engine = engine.memory
             store.save(state)
         }
-        if let reading = sample?.reading ?? status?.reading { publish(reading, out) }
+        if let reading = sample?.reading ?? status?.reading { publish(reading, out, lidClosed: sample?.lidClosed == true) }
         if let reading = sample?.reading {
             for kind in out.events {
                 history.add(BatteryEvent(
@@ -306,8 +306,9 @@ package final class HelperCore {
         return found
     }
 
-    private func publish(_ reading: BatteryReading, _ out: EngineOutput) {
+    private func publish(_ reading: BatteryReading, _ out: EngineOutput, lidClosed: Bool) {
         publish(reading, phase: out.phase, limit: out.limit, resume: out.resume, average: out.averageWatts)
+        if case .holding(let at) = out.phase, at > out.limit, lidClosed, canCutAdapter { status?.waitsForLid = true }
     }
 
     private func publish(

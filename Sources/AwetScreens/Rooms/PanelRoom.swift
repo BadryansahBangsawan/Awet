@@ -17,6 +17,11 @@ enum PanelRoom {
         add(registry, "panel-izin") { DemoBattery(level: 91, phase: .helperMissing) }
         add(registry, "panel-bentrok") { DemoBattery(level: 71, phase: .conflict(["AlDente"])) }
         add(registry, "panel-belum-kebaca") { DemoBattery(watts: 0, phase: .unreadable) }
+        add(registry, "panel-layar-ditutup") {
+            let battery = DemoBattery(level: 91, watts: 0, phase: .holding(at: 91))
+            battery.status?.waitsForLid = true
+            return battery
+        }
         add(registry, "panel-izin-lama") {
             let battery = DemoBattery()
             battery.helperUpdateAvailable = true

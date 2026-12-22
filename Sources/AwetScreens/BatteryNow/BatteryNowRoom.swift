@@ -23,6 +23,11 @@ enum BatteryNowRoom {
         snapshot(registry, "baterai-adaptor") { DemoBattery(watts: 0, phase: .adapterOnly, mode: .adapterOnly) }
         snapshot(registry, "baterai-pakai-baterai") { DemoBattery(watts: -19, phase: .batteryOnly, mode: .batteryOnly) }
         snapshot(registry, "baterai-nahan") { DemoBattery(level: 80, watts: 0, phase: .holding(at: 80)) }
+        snapshot(registry, "baterai-layar-ditutup") {
+            let battery = DemoBattery(level: 91, watts: 0, phase: .holding(at: 91))
+            battery.status?.waitsForLid = true
+            return battery
+        }
         snapshot(registry, "baterai-panas") { DemoBattery(level: 71, watts: 0, phase: .heatPaused(temperatureC: 41), temperature: 41) }
         snapshot(registry, "baterai-pelan") { DemoBattery(watts: 20, phase: .pacing(watts: 20)) }
         snapshot(registry, "baterai-dicabut") { DemoBattery(level: 9, watts: -12, phase: .unplugged) }

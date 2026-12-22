@@ -130,6 +130,9 @@ public struct BatteryStatus: Codable, Sendable, Equatable {
     /// True while the percentage macOS shows is above the limit although the real level is below it: macOS is late with
     /// its number, for example after a sleep. The limit works; charging waits so the number does not climb further.
     public var shownPercentIsBehind: Bool?
+    /// True while the battery stays above the limit only because the lid is closed: a Mac on its display must not lose the
+    /// adapter, so the battery comes down once the lid is open.
+    public var waitsForLid: Bool?
     /// When the Mac last woke above the limit after a charge in sleep that nobody asked for. It stays after the battery
     /// is back at the limit, so tell the user once for each date.
     public var passedLimitAsleepAt: Date?

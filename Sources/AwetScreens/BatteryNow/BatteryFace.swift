@@ -69,7 +69,10 @@ struct BatteryFace: Equatable {
                 spoken += ", " + t("sampai jam %@", Fmt.clock(done))
             }
             return (status, spoken)
-        case .holding(let at): return ([TankStatus(.pause, "\(at)%")], t("berhenti di %@%%", "\(at)"))
+        case .holding(let at):
+            let spoken = t("berhenti di %@%%", "\(at)")
+            let why = s.waitsForLid == true ? t("Turun pas layar dibuka") : s.shownPercentIsBehind == true ? t("Angka macOS telat") : nil
+            return ([TankStatus(.pause, why ?? "\(at)%")], why.map { spoken + ", " + $0 } ?? spoken)
         case .pacing(let watts):
             return ([TankStatus(.zap, "\(s.effectiveLimit)%"), TankStatus(.gauge, Fmt.watts(watts))], t("ngecas pelan, rata-rata %@", Fmt.watts(watts)))
         case .heatPaused(let c):

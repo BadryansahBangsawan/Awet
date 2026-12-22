@@ -20,6 +20,15 @@ struct BatteryFaceTests {
         #expect(face.adapterWatts == "0 W" && face.macWatts == "19 W" && face.batteryWatts == "19 W")
     }
 
+    @Test func aboveTheLimitSaysWhy() throws {
+        let battery = DemoBattery(level: 91, watts: 0, phase: .holding(at: 91))
+        #expect(try face(battery).status.map(\.text) == ["91%"])
+        battery.status?.shownPercentIsBehind = true
+        #expect(try face(battery).status.map(\.text) == [t("Angka macOS telat")])
+        battery.status?.waitsForLid = true
+        #expect(try face(battery).status.map(\.text) == [t("Turun pas layar dibuka")])
+    }
+
     @Test func adapterOnlyClosesTheBattery() throws {
         let face = try face(DemoBattery(watts: 0, phase: .adapterOnly, mode: .adapterOnly))
         #expect(face.adapterOpen && !face.batteryOpen && face.status.map(\.text) == ["Diam di 64%"])
