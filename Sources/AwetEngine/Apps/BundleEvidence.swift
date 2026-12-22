@@ -121,14 +121,6 @@ struct LaunchJob: Equatable, Sendable {
     let label: String
     let program: String?
     let domain: Domain
-
-    var needsAdmin: Bool { domain != .userAgent }
-    var launchdDomain: String {
-        switch domain {
-        case .userAgent: return "gui"
-        case .systemAgent, .systemDaemon: return "system"
-        }
-    }
 }
 
 enum LaunchdScanner {
