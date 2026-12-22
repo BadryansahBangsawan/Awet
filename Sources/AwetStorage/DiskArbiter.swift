@@ -15,7 +15,7 @@ final class DiskArbiter: DiskSource, DiskOperating {
     /// Volumes and media by BSD name.
     private var known: [String: DADisk] = [:]
     private var changed: (@MainActor () -> Void)?
-    private var order: [String] = []
+    private var list = DiskList()
 
     func start(changed: @escaping @MainActor () -> Void) {
         stop()
@@ -105,6 +105,10 @@ final class DiskArbiter: DiskSource, DiskOperating {
 
     func disks() -> [DiskSnapshot] {
         var found: [String: DiskSnapshot] = [:]
+        func uuid(_ description: [CFString: Any]) -> String? {
+            guard let value = description[kDADiskDescriptionVolumeUUIDKey].map({ $0 as CFTypeRef }), CFGetTypeID(value) == CFUUIDGetTypeID() else { return nil }
+            return CFUUIDCreateString(nil, (value as! CFUUID)) as String
+        }
         for (name, disk) in known.sorted(by: { $0.key.localizedStandardCompare($1.key) == .orderedAscending }) {
             guard let description = DADiskCopyDescription(disk) as? [CFString: Any],
                 description[kDADiskDescriptionVolumeNetworkKey] as? Bool != true,
@@ -125,14 +129,8 @@ final class DiskArbiter: DiskSource, DiskOperating {
                 description[kDADiskDescriptionVolumeMountableKey] as? Bool == true, volume != "EFI" else { continue }
             let url = description[kDADiskDescriptionVolumePathKey] as? URL
             let kind = description[kDADiskDescriptionVolumeKindKey] as? String
-            snapshot.volumes.append(VolumeSnapshot(bsdName: name, name: volume, mountPath: url?.path, isAPFS: kind == "apfs"))
-            if snapshot.id.isEmpty, let raw = description[kDADiskDescriptionVolumeUUIDKey] {
-                let value = raw as CFTypeRef
-                if CFGetTypeID(value) == CFUUIDGetTypeID() {
-                    snapshot.id = CFUUIDCreateString(nil, (value as! CFUUID)) as String
-                    snapshot.name = volume
-                }
-            }
+            snapshot.volumes.append(VolumeSnapshot(bsdName: name, name: volume, mountPath: url?.path, isAPFS: kind == "apfs", uuid: uuid(description)))
+            if snapshot.id.isEmpty, let id = uuid(description) { (snapshot.id, snapshot.name) = (id, volume) }
         }
         var result: [DiskSnapshot] = []
         // A second built-in disk (Fusion, Mac Pro) is left out: it must never be offered for eject.
@@ -151,9 +149,7 @@ final class DiskArbiter: DiskSource, DiskOperating {
             }
             result.append(snapshot)
         }
-        order = order.filter { id in result.contains { $0.id == id } }
-        order += result.map(\.id).filter { !order.contains($0) }.sorted()
-        return order.compactMap { id in result.first { $0.id == id } }
+        return list.arrange(result)
     }
 
     private static func internalName() -> String {
@@ -231,5 +227,31 @@ final class DiskArbiter: DiskSource, DiskOperating {
         case 0xF8DA_0008, 0xF8DA_0009: t("macOS nggak ngizinin.")
         default: t("macOS nolak (kode %@).", String(format: "0x%08X", code))
         }
+    }
+}
+
+/// The disks in a steady order, each with a name of its own. A disk and its copy share a volume UUID.
+struct DiskList {
+    private var order: [String] = []
+    /// By attachment. A disk keeps its name until it is unplugged, also when its double leaves first.
+    private var given: [String: (id: String, name: String)] = [:]
+
+    mutating func arrange(_ found: [DiskSnapshot]) -> [DiskSnapshot] {
+        func attachment(_ disk: DiskSnapshot) -> String { disk.counter.map { String($0.entry) } ?? disk.bsdName }
+        var result = found, names: [String: (id: String, name: String)] = [:]
+        for disk in found {
+            if let known = given[attachment(disk)], known.id == disk.id { names[attachment(disk)] = known }
+        }
+        for i in result.indices {
+            let id = result[i].id, key = attachment(result[i])
+            let isFree = !names.values.contains { $0.name == id }
+            let name = names[key]?.name ?? (isFree ? id : "\(id)/\(key)")
+            names[key] = (id, name)
+            result[i].id = name
+        }
+        given = names
+        order = order.filter { id in result.contains { $0.id == id } }
+        order += result.map(\.id).filter { !order.contains($0) }.sorted()
+        return order.compactMap { id in result.first { $0.id == id } }
     }
 }
