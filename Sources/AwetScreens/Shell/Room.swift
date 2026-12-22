@@ -23,7 +23,9 @@ public enum Room: String, CaseIterable, Sendable, Identifiable {
 /// One tab of a room. A room with a single page has one tab without an icon.
 public struct RoomPage: Identifiable {
     public var id: String
-    public var title: String
+    /// Read each time it is drawn: the registry is filled once, the language can change later.
+    let name: () -> String
+    public var title: String { name() }
     public var icon: IconName?
     public var order: Int
     let content: @MainActor () -> AnyView

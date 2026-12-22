@@ -44,4 +44,13 @@ struct ShellTests {
         #expect(stops == stops.sorted() && zip(stops, stops.dropFirst()).allSatisfy { $1 - $0 >= 70 })
         #expect((stops.last ?? 0) + 60 <= height)
     }
+
+    /// The registry is filled once, the language can change at any time.
+    @Test func aTabReadsItsNameEveryTime() {
+        var name = "Sekarang"
+        let registry = RoomRegistry()
+        registry.add(.battery, title: name) { Text("") }
+        name = "Now"
+        #expect(registry.pages[.battery]?.first?.title == "Now")
+    }
 }

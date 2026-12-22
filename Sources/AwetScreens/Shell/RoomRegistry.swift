@@ -32,11 +32,11 @@ public final class RoomRegistry {
 
     /// Adds a page. Tabs appear by `order`, whatever file registers first. An existing id is replaced.
     public func add<Content: View>(
-        _ room: Room, id: String = "main", title: String = "", icon: IconName? = nil, order: Int = 0,
+        _ room: Room, id: String = "main", title: @autoclosure @escaping () -> String = "", icon: IconName? = nil, order: Int = 0,
         @ViewBuilder content: @escaping @MainActor () -> Content
     ) {
         var list = (pages[room] ?? []).filter { $0.id != id }
-        list.append(RoomPage(id: id, title: title, icon: icon, order: order) { AnyView(content()) })
+        list.append(RoomPage(id: id, name: title, icon: icon, order: order) { AnyView(content()) })
         pages[room] = list.sorted { $0.order < $1.order }
     }
 
