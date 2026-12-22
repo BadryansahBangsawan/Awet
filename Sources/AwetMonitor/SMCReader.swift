@@ -94,10 +94,9 @@ final class AppleSMC {
     func read(_ key: String) -> SMCValue? {
         let code = SMCEncoding.fourCC(key)
         guard let info = call(key: code, command: Self.keyInfoCommand, dataSize: 0),
-              let size = info.dataSize, (1...32).contains(size)
+              let size = info.dataSize, let type = info.dataType, (1...32).contains(size)
         else { return nil }
-        guard let output = call(key: code, command: Self.readKeyCommand, dataSize: size),
-              let type = output.dataType
+        guard let output = call(key: code, command: Self.readKeyCommand, dataSize: size)
         else { return nil }
         let end = Self.bytesOffset + Int(size)
         guard output.buffer.count >= end else { return nil }
