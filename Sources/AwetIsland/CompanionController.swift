@@ -148,6 +148,7 @@ public final class CompanionController {
             let more = wait > 0 ? t(" Keisi lagi %@.", Words.span(wait)) : ""
             chat.remark(t("Kuota %@ tinggal %@.", Words.short(tool), Words.percent(left)) + more)
         case .timerDone: chat.remark(t("Waktunya habis!"))
+        case .watched: chat.remark(news.title + ".")
         }
     }
 
@@ -164,10 +165,12 @@ public final class CompanionController {
         let made = IslandWindow(model: island)
         made.onFrame = { [weak self] in self?.placeTalk() }
         window = made
+        island.isRunning = true
     }
 
     private func closeIsland() {
         guard let window else { return }
+        island.isRunning = false
         island.close()
         window.hide()
         self.window = nil
@@ -213,6 +216,7 @@ public final class CompanionController {
 
     private func presenceChanged() {
         island.isCovered = watch.isFullScreen
+        island.isAway = watch.isAway
         if watch.isAway { island.close() }
         watch.isAway ? window?.hide() : window?.show()
         mascot?.setPaused(watch.isAway || watch.isFullScreen)
@@ -259,12 +263,12 @@ public final class CompanionController {
 
 enum FolderPicker {
     @MainActor
-    static func pick() async -> URL? {
+    static func pick(button: String = t("Pakai folder ini"), words: String = t("Agent kerja di folder mana?")) async -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.prompt = t("Pakai folder ini")
-        panel.message = t("Agent kerja di folder mana?")
+        panel.prompt = button
+        panel.message = words
         NSApp.activate()
         return await panel.begin() == .OK ? panel.url : nil
     }

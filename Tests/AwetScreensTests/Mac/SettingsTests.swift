@@ -106,7 +106,10 @@ struct SettingsActionTests {
 
     @Test func onlyBuiltIslandPagesAreOffered() {
         #expect(IslandPagesPage.shown(IslandPage.available) == [
-            .agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls,
+            .agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound,
+            .clipboard, .notes, .camera, .capture, .files, .controls, .tools, .watch,
         ])
+        // These read the clipboard, the camera, files or the network, so the user switches them on.
+        #expect(IslandPage.initial.isDisjoint(with: [.clipboard, .notes, .camera, .capture, .files, .tools, .watch]))
     }
 }

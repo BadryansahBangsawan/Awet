@@ -26,7 +26,7 @@ struct LocalAnswer {
 
     var battery: String {
         guard let status = services.battery.status else { return t("Baterainya belum kebaca.") }
-        let level = t("Baterai %@. ", Words.percent(status.reading.level / 100))
+        let level = t("Baterai %@. ", Words.battery(status.reading))
         return level + state(status)
     }
 

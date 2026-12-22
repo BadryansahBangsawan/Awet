@@ -31,11 +31,7 @@ struct CalendarPage: View {
                 PageList(model: model, items: events, open: agenda.open) { row($0, now) }
             }
         } else {
-            VStack(spacing: 14) {
-                IslandVessel(.calendarDays, size: 74, level: 0)
-                Text(t("Kosong sampai besok")).font(.awet(14, .medium)).foregroundStyle(Ink.text)
-            }
-            .frame(maxWidth: .infinity)
+            EmptyObject(.calendarDays, t("Kosong sampai besok"))
         }
     }
 

@@ -34,8 +34,15 @@ struct OpenView: View {
         case .page(.downloads): DownloadsPage(model: model)
         case .page(.sound): SoundPage(model: model)
         case .page(.controls): ControlPage(model: model)
+        case .page(.clipboard): ClipboardPage(model: model)
+        case .page(.notes): NotesPage(model: model)
+        case .page(.camera): CameraPage(model: model)
+        case .page(.capture): CapturePage(model: model)
+        case .page(.files): FilesPage(model: model)
+        case .page(.tools): ToolsPage(model: model)
+        case .page(.watch): WatchPage(model: model)
         case .page(.notifications): NotificationsPage(model: model)
-        case .page, .all: AllPage(model: model)
+        case .all: AllPage(model: model)
         }
     }
 }

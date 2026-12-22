@@ -1,4 +1,5 @@
 import AwetCore
+import CoreGraphics
 import Foundation
 
 /// Invented contents for the pages in pictures. Nothing here reads the Mac.
@@ -14,6 +15,13 @@ enum SnapshotData {
         models.downloads = DownloadsModel(fixed: downloads(name))
         models.sound = SoundModel(fixed: sound(name))
         models.control = control(name)
+        models.clipboard = clipboard(name)
+        models.note = note(name)
+        models.camera = CameraModel(fixed: camera(name))
+        models.capture = capture(name)
+        models.shelf = shelf(name)
+        models.tools = ToolsModel(fixed: tools(name))
+        models.watch = watch(name)
         return models
     }
 
@@ -79,6 +87,91 @@ enum SnapshotData {
         case "controls-denied": ControlModel(problem: .appearanceDenied)
         default: ControlModel()
         }
+    }
+
+    private static func clipboard(_ name: String) -> ClipboardModel {
+        func clip(_ content: Clip.Content, _ minutesAgo: Double) -> Clip { Clip(content, date: Demo.now - minutesAgo * 60) }
+        let clips = [
+            clip(.text("Alamat kirim: Jl. Diponegoro 12, Serui, Kepulauan Yapen, Papua, dekat pelabuhan lama"), 2),
+            clip(.link(URL(string: "https://example.com/katalog/semen") ?? URL(fileURLWithPath: "/")), 9),
+            clip(.files([URL(fileURLWithPath: "/demo/Nota Desember.pdf"), URL(fileURLWithPath: "/demo/b.pdf")]), 31),
+            clip(.text("Semen 12\nPaku 3\nCat 5"), 48), clip(.text("0812"), 60),
+        ]
+        return ClipboardModel(fixed: name == "clipboard" ? clips : [], isDenied: name == "clipboard-denied")
+    }
+
+    private static func note(_ name: String) -> NoteModel {
+        let text = "Beli cat tembok putih 5 kg\nTelepon tukang listrik sebelum jam 4\n\nIde: rak kedua dekat kasir buat barang kecil, biar pembeli lihat sambil antre bayar dan nggak perlu nanya."
+        return NoteModel(
+            file: SavedFile(nil), fixed: name == "notes-empty" ? "" : text, state: name == "notes-unreadable" ? .unreadable : nil,
+            isUnsaved: name == "notes-unsaved")
+    }
+
+    private static func camera(_ name: String) -> CameraModel.State {
+        switch name {
+        case "camera-ask": .needsPermission
+        case "camera-denied": .denied
+        case "camera-failed": .failed
+        default: .starting
+        }
+    }
+
+    private static func capture(_ name: String) -> CaptureModel {
+        func shot(_ name: String, _ minutesAgo: Double, _ color: CGColor) -> CaptureItem {
+            let space = CGColorSpaceCreateDeviceRGB()
+            let paper = CGContext(
+                data: nil, width: 68, height: 48, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            paper?.setFillColor(color)
+            paper?.fill(CGRect(x: 0, y: 0, width: 68, height: 48))
+            return CaptureItem(url: URL(fileURLWithPath: "/demo/\(name).png"), date: Demo.now - minutesAgo * 60, picture: paper?.makeImage())
+        }
+        let scan: CaptureScan = switch name {
+        case "capture-denied": .denied
+        case "capture-empty": .items([])
+        default: .items([
+            shot("Tangkapan 2026-12-22 13.31.08", 5, CGColor(red: 0.3, green: 0.6, blue: 0.9, alpha: 1)),
+            shot("Screenshot 2026-12-22 at 11.02.44 halaman laporan penjualan cabang Serui", 154, CGColor(red: 0.9, green: 0.5, blue: 0.3, alpha: 1)),
+            shot("Screenshot 2026-12-19 at 08.10.12", 4700, CGColor(red: 0.5, green: 0.8, blue: 0.5, alpha: 1)),
+        ])
+        }
+        return CaptureModel(fixed: scan, needsPermission: name == "capture-ask", hasFailed: name == "capture-failed")
+    }
+
+    private static func shelf(_ name: String) -> ShelfModel {
+        func file(_ name: String, folder: Bool = false, missing: Bool = false) -> ShelfFile {
+            ShelfFile(url: URL(fileURLWithPath: "/demo/\(name)"), isFolder: folder, isMissing: missing)
+        }
+        let files = [
+            file("Katalog produk toko bangunan cabang Serui dan Biak edisi akhir tahun 2026.pdf"), file("Foto rak", folder: true),
+            file("nota-lama.xlsx", missing: true),
+        ]
+        let shelf = ShelfModel(saved: SavedFile(nil), fixed: name == "files" ? files : [])
+        shelf.isInviting = name == "files-drop"
+        return shelf
+    }
+
+    private static func tools(_ name: String) -> ToolsModel.Result? {
+        switch name {
+        case "tools-color": .color(PickedColor(red: 0.23, green: 0.48, blue: 0.84))
+        case "tools-plain": .plain
+        case "tools-code": .code("https://example.com/katalog/semen-putih-40kg?cabang=serui&halaman=2&urut=termurah")
+        case "tools-nothing": .nothingCopied
+        default: nil
+        }
+    }
+
+    private static func watch(_ name: String) -> WatchModel {
+        func page(_ text: String) -> Watched.Target { .web(URL(string: text) ?? URL(fileURLWithPath: "/")) }
+        let folder = Watched.Target.folder(URL(fileURLWithPath: "/demo/Pesanan masuk dari semua cabang Papua dan Maluku tahun 2026"))
+        let items: [(Watched.Target, WatchState)] = switch name {
+        case "watch-empty": []
+        case "watch-calm": [(page("https://toko.example.com/"), .up), (.process("ffmpeg"), .running)]
+        default: [
+            (page("https://toko.example.com/"), .down(Demo.now - 240)), (folder, .changed(Demo.now - 3000)), (.process("ffmpeg"), .ended(Demo.now - 900)),
+            (page("https://api.example.com/health"), .up),
+        ]
+        }
+        return WatchModel(saved: SavedFile(nil), fixed: items)
     }
 
     private static func fill(_ log: NewsLog) {

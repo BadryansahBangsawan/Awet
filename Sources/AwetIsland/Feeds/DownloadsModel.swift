@@ -108,7 +108,6 @@ final class DownloadsModel: PageFeed {
     func reveal(_ item: DownloadItem) { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
 
     func openPrivacySettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") else { return }
-        NSWorkspace.shared.open(url)
+        PrivacySettings.open("FilesAndFolders")
     }
 }

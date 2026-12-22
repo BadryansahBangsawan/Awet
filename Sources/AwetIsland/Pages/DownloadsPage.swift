@@ -1,8 +1,6 @@
-import AppKit
 import AwetCore
 import AwetUI
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct DownloadsPage: View {
     let model: IslandModel
@@ -30,11 +28,7 @@ struct DownloadsPage: View {
     }
 
     private var empty: some View {
-        VStack(spacing: 14) {
-            IslandVessel(.arrowDownToLine, size: 74, level: 0)
-            Text(t("Folder Unduhan kosong")).font(.awet(14, .medium)).foregroundStyle(Ink.text)
-        }
-        .frame(maxWidth: .infinity)
+        EmptyObject(.arrowDownToLine, t("Folder Unduhan kosong"))
     }
 
     /// The speed while something comes in, otherwise how much came in today.
@@ -56,7 +50,7 @@ struct DownloadsPage: View {
             title: item.name, detail: detail(item), fact: fact(item), tip: item.isRunning ? t("Tunjukin di Finder") : t("Buka file"),
             dragged: item.isRunning ? nil : item.url, action: { downloads.open(item) }
         ) {
-            Image(nsImage: Self.icon(item)).resizable().accessibilityHidden(true)
+            Image(nsImage: FileKind.icon(URL(fileURLWithPath: item.name), isFolder: item.bytes == nil && item.url.pathExtension.isEmpty)).resizable().accessibilityHidden(true)
         } extra: {
             IconButton(icon: .folderOpen, tip: t("Tunjukin %@ di Finder", item.name), size: 32) { downloads.reveal(item) }
         }
@@ -69,11 +63,4 @@ struct DownloadsPage: View {
     }
 
     private func fact(_ item: DownloadItem) -> String? { item.share.map(Words.percent) ?? item.bytes.map(Fmt.bytes) }
-
-    /// The icon of its kind. The file itself is not opened for it.
-    private static func icon(_ item: DownloadItem) -> NSImage {
-        let kind = item.bytes == nil && item.url.pathExtension.isEmpty
-            ? UTType.folder : UTType(filenameExtension: (item.name as NSString).pathExtension)
-        return NSWorkspace.shared.icon(for: kind ?? .data)
-    }
 }

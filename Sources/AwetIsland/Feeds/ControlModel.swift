@@ -95,8 +95,7 @@ final class ControlModel {
     func forgetProblem() { problem = nil }
 
     func openPrivacySettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") else { return }
-        NSWorkspace.shared.open(url)
+        PrivacySettings.open("Automation")
     }
 }
 
