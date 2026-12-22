@@ -93,6 +93,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         popover.contentViewController = panel
         let height = panel.view.fittingSize.height
         popover.contentSize = CGSize(width: Self.width, height: height > 100 ? height : Self.fallbackHeight)
+        // Otherwise it takes the look of the menu bar, which follows the wallpaper and not the chosen appearance.
+        popover.appearance = NSApp.effectiveAppearance
         NSApp.activate()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
