@@ -131,7 +131,7 @@ swiftc -parse-as-library -module-name Harness -I "$WORK/mod" -L "$WORK/mod" -lAw
   "$ROOT/Sources/AwetApp/Update/LiveUpdater.swift" "$ROOT/Sources/AwetApp/Update/UpdateRecord.swift" "$ROOT/scripts/tests/update-harness.swift" -o "$WORK/harness"
 APP="$WORK/installed/Awet.app"
 cp "$WORK/harness" "$APP/Contents/MacOS/Awet"
-plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$APP/Contents/Info.plist"
+plutil -replace NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$APP/Contents/Info.plist"
 open_signing_keychain
 codesign --force --sign "$AWET_SIGN_ID" --options runtime --timestamp=none \
   --entitlements "$ROOT/Packaging/Awet.entitlements" "$APP"
@@ -205,7 +205,7 @@ ok "dmg holds Awet, an Applications link and the first-open notes; no local path
 stop_server
 # The stand-in again (the update replaced it): an unreachable feed must end quietly.
 cp "$WORK/harness" "$APP/Contents/MacOS/Awet"
-plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$APP/Contents/Info.plist"
+plutil -replace NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP" 2>/dev/null
 probe="$("$APP/Contents/MacOS/Awet" probe)"
 echo "$probe"
