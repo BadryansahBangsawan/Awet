@@ -17,6 +17,7 @@ extension ChargePhase {
         case .calibrating: "calibrating"
         case .helperMissing: "helper-missing"
         case .conflict(let names): "conflict-\(names.joined(separator: "+"))"
+        case .unreadable: "unreadable"
         case .unsupported: "unsupported"
         }
     }

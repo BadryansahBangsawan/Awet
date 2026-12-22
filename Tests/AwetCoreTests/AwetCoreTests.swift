@@ -16,10 +16,14 @@ import Testing
     s.limit = 20
     s.resume = 90
     s.maxBatteryWatts = 500
+    s.safeFloor = 90
+    s.heatLimitC = 200
     let n = s.normalized
     #expect(n.limit == 50)
     #expect(n.resume == 48)
     #expect(n.maxBatteryWatts == 60)
+    #expect(n.safeFloor == 30)
+    #expect(n.heatLimitC == 50)
 }
 
 @Test func numbersFollowIndonesianStyle() {
