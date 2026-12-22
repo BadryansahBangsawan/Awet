@@ -23,6 +23,14 @@ final class CompanionPanel: NSPanel {
     /// AppKit would push the panel below the menu bar.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
+    /// A panel that keeps `takesKeys` would be the next in line when another panel of ours closes, and swallow what the
+    /// user types into their own app. So the wish ends with the focus.
+    var dropsKeys = false
+    override func resignKey() {
+        super.resignKey()
+        if dropsKeys { takesKeys = false }
+    }
+
     /// Gives the keyboard back to the app the user was in.
     func returnKeys() {
         guard isKeyWindow else { return }

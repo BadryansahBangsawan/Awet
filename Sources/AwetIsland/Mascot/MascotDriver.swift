@@ -58,7 +58,7 @@ final class MascotDriver: NSObject {
         body.ledge = ground.floor
         super.init()
         panel.contentView = view
-        panel.takesKeys = true
+        panel.dropsKeys = true
         panel.acceptsMouseMovedEvents = true
         view.onHand = { [weak self] in self?.hand($0) }
         view.menuItems = { [weak self] in self?.menu() ?? [] }
@@ -364,6 +364,7 @@ final class MascotDriver: NSObject {
     private func hand(_ hand: MascotView.Hand) {
         let now = clock
         switch hand {
+        case .touch: focus()
         case .press(let point):
             holdOffset = CGVector(dx: body.feet.x - point.x, dy: body.feet.y - point.y)
             trail = [(now, point)]
@@ -394,7 +395,9 @@ final class MascotDriver: NSObject {
         case .talk: onClick()
         case .step(let distance): walk(to: body.feet.x + distance)
         case .hop: if !reduceMotion() { hopsLeft = 1 }
-        case .escape: onEscape()
+        case .escape:
+            onEscape()
+            panel.returnKeys()
         }
         refresh()
     }
@@ -415,6 +418,7 @@ final class MascotDriver: NSObject {
     }
 
     func focus() {
+        panel.takesKeys = true
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(view)
     }

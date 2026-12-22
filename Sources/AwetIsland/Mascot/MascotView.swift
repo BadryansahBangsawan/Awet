@@ -4,7 +4,7 @@ import AwetCore
 /// Draws one frame and passes on what the hand does. It never decides anything.
 final class MascotView: NSView {
     enum Hand {
-        case press(NSPoint), drag(NSPoint, TimeInterval), release, click, hover(CGFloat, TimeInterval), leave
+        case touch, press(NSPoint), drag(NSPoint, TimeInterval), release, click, hover(CGFloat, TimeInterval), leave
         case bigger, smaller, talk, step(CGFloat), hop, escape
     }
 
@@ -147,6 +147,7 @@ final class MascotView: NSView {
         if event.modifierFlags.contains(.control) { return rightMouseDown(with: event) }
         pressedAt = NSEvent.mouseLocation
         isDragging = false
+        onHand(.touch)
     }
 
     override func mouseDragged(with event: NSEvent) {
