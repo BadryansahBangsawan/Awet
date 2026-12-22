@@ -89,8 +89,7 @@ let gb: Int64 = 1_000_000_000
     let sleep = FakeSleep()
     let trim = FakeTrim()
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("awet-storage-\(UUID().uuidString)")
-    let suite = "awet.storage.tests.\(UUID().uuidString)"
-    lazy var defaults = UserDefaults(suiteName: suite)!
+    let defaults = MemoryDefaults()
     var now = Rig.date(2026, 12, 22, 9, 0)
     var zone = TimeZone(identifier: "Asia/Jakarta")!
     var notices: [StorageNotice] = []
@@ -102,7 +101,6 @@ let gb: Int64 = 1_000_000_000
     }
     deinit {
         try? FileManager.default.removeItem(at: folder)
-        UserDefaults.standard.removePersistentDomain(forName: suite)
     }
 
     static func date(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int) -> Date {

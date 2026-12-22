@@ -10,12 +10,8 @@ import Testing
 func measureTheFeature() async throws {
     let seconds = ProcessInfo.processInfo.environment["AWET_MEASURE"].flatMap(Double.init) ?? 600
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("awet-measure-\(UUID().uuidString)")
-    let suite = "awet.storage.measure.\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suite))
-    defer {
-        try? FileManager.default.removeItem(at: folder)
-        defaults.removePersistentDomain(forName: suite)
-    }
+    let defaults = MemoryDefaults()
+    defer { try? FileManager.default.removeItem(at: folder) }
     func usage() -> (cpu: Double, written: Int64) {
         var own = rusage()
         var children = rusage()
@@ -46,5 +42,6 @@ func measureTheFeature() async throws {
     service.flush()
     let size = (try? FileManager.default.attributesOfItem(atPath: HistoryFile(folder: folder).url.path)[.size] as? Int) ?? 0
     print("MEASURE seconds=\(seconds) cpu_total=\(after.cpu - before.cpu) cpu_first8s=\(first.cpu - before.cpu) written=\(after.written - before.written) history_file=\(size ?? 0)")
+    print("MEASURE end_apps=\(service.appsToday.count) sistem=\(service.appsToday.contains { $0.isSystem }) today=\(service.disks.map(\.writtenToday))")
     service.setOn(false)
 }

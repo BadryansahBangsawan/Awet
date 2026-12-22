@@ -50,9 +50,4 @@ struct NoticeRules {
             kind: .unusualWriting, subject: app.id, title: t("%@ lagi banyak nulis", app.name),
             body: t("Sekitar %@ dalam 10 menit terakhir.", Fmt.bytes(total)))
     }
-
-    /// Readings further apart than the window say nothing about 10 minutes.
-    mutating func forgetRecent() {
-        recent = [:]
-    }
 }
