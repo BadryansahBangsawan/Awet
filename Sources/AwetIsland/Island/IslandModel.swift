@@ -239,7 +239,7 @@ final class IslandModel {
         let page: IslandPage
         switch news {
         case .ssd, .ejected: return leave(for: "mac:ssd")
-        case .offer(let offer, _): return leave(for: "setup:open.\(offer.setupID.uuidString)")
+        case .offer(let offer, _): return leave(for: offer.request)
         case .needsYou, .finished, .quotaLow, .cutoffFailed, .timerDone, .watched: page = news.page ?? .agent
         }
         open(pages.contains(page) ? .page(page) : nil)

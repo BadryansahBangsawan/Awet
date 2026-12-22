@@ -171,17 +171,36 @@ extension LiveSetupService {
     }
 
     public func accept(_ offer: SetupOffer.ID) async -> SwitchPlan? {
-        guard let taken = offers.first(where: { $0.id == offer }) else { return nil }
+        guard let taken = offers.first(where: { $0.id == offer }) ?? (accepted?.id == offer ? accepted : nil) else { return nil }
         dismiss(offer)
-        var plan = await plan(for: taken.setupID, only: nil)
-        if case .closeOthers = taken.reason {
-            plan?.opens = []
-            plan?.questions.removeAll { if case .runsCode = $0 { true } else { false } }
-        }
-        return plan
+        guard case .closeOthers(let named) = taken.reason else { return await plan(for: taken.setupID, only: nil) }
+        guard activeID == taken.setupID, taken.expires > outside.clock.now else { return nil }
+        accepted = taken
+        return await plan(for: taken.setupID, only: nil)?.onlyClosing(named, for: taken.id)
     }
 
-    public func dismiss(_ offer: SetupOffer.ID) { waitingOffers.removeAll { $0.id == offer } }
+    public func dismiss(_ offer: SetupOffer.ID) {
+        waitingOffers.removeAll { $0.id == offer }
+        if accepted?.id == offer { accepted = nil }
+    }
+
+    /// Another setup, or none: what did not belong to the last one is no longer a question.
+    func dropCloseOffers() {
+        waitingOffers.removeAll(where: \.closesOthers)
+        accepted = nil
+    }
+}
+
+extension SwitchPlan {
+    /// Leaves out everything but quitting these apps, as far as they are still in the plan.
+    func onlyClosing(_ apps: [AppReference], for offer: SetupOffer.ID) -> SwitchPlan {
+        func isNamed(_ app: AppReference) -> Bool { apps.contains { $0.isSameApp(as: app) } }
+        return SwitchPlan(
+            setup: setup, opens: [], closes: closes.filter(isNamed),
+            questions: questions.filter { if case .runningWork(let app, _) = $0 { isNamed(app) } else { false } }, closeOffer: offer)
+    }
+    /// Every app this plan may quit, also those that need a yes.
+    var leaving: [AppReference] { closes + questions.compactMap { if case .runningWork(let app, _) = $0 { app } else { nil } } }
 }
 
 private extension WiFiReading {

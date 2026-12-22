@@ -4,7 +4,7 @@ import Foundation
 
 enum NoticeKind: String, CaseIterable, Sendable {
     case cutoffFailed, helperLost, limitReached, chargedToFull, heatPaused, conflict, update, diskFull
-    case ssdBudget, ssdWriting, ssdSpace, ssdKeptMounted, ssdRemount, setupOffer, setupTrouble, weeklyClean
+    case ssdBudget, ssdWriting, ssdSpace, ssdKeptMounted, ssdRemount, setupOffer, setupClose, setupTrouble, weeklyClean
 
     init(_ storage: StorageNotice.Kind) {
         self = switch storage {
@@ -23,14 +23,15 @@ enum NoticeKind: String, CaseIterable, Sendable {
         case .update: (.settings, nil)
         case .diskFull, .weeklyClean: (.cleanup, "clean")
         case .ssdBudget, .ssdWriting, .ssdSpace, .ssdKeptMounted, .ssdRemount: (.mac, "ssd")
-        case .setupOffer, .setupTrouble: (.setup, nil)
+        case .setupOffer, .setupClose, .setupTrouble: (.setup, nil)
         }
     }
 
-    /// What a click asks of the Setup room, as a `CompanionTarget` name. `subject` is the setup's id.
+    /// What a click asks of the Setup room, as a `CompanionTarget` name. `subject` is the setup's id, or the offer's.
     func target(_ subject: String?) -> String? {
         switch self {
         case .setupOffer: subject.map { "setup:open.\($0)" }
+        case .setupClose: subject.map { "setup:close.\($0)" }
         case .setupTrouble: "setup:report"
         default: nil
         }
@@ -181,7 +182,9 @@ struct NotificationRules {
         let seen = Set(memory.seenOffers ?? [])
         if facts.isCompanionOff {
             for offer in facts.offers where !seen.contains(offer.id) {
-                notices.append(Notice(kind: .setupOffer, title: offer.name, body: offer.text, subject: offer.setupID.uuidString))
+                notices.append(Notice(
+                    kind: offer.closesOthers ? .setupClose : .setupOffer, title: offer.name, body: offer.text,
+                    subject: (offer.closesOthers ? offer.id : offer.setupID).uuidString))
             }
         }
         let pending = facts.offers.map(\.id)

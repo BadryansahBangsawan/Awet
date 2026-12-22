@@ -13,12 +13,14 @@ struct SetupSwitchCard: View {
         }
         let code: [SetupItem] = plan.questions.flatMap { question -> [SetupItem] in if case .runsCode(let items) = question { items } else { [] } }
         VStack(spacing: 14) {
-            Text(plan.closes.isEmpty && running.isEmpty ? t("Buka %@", plan.setup.name) : t("Ganti ke %@", plan.setup.name))
+            Text(title(isSwitch: !plan.closes.isEmpty || !running.isEmpty))
                 .font(.awet(22)).foregroundStyle(Color.ink).lineLimit(2).multilineTextAlignment(.center)
             ScrollView {
                 VStack(spacing: 14) {
-                    group(.arrowUpRight, t("Dibuka")) {
-                        ForEach(plan.opens) { opening in opened(opening) }
+                    if plan.closeOffer == nil {
+                        group(.arrowUpRight, t("Dibuka")) {
+                            ForEach(plan.opens) { opening in opened(opening) }
+                        }
                     }
                     if !plan.closes.isEmpty {
                         group(.x, t("Ditutup"), hint: t("Klik yang mau dibiarin kebuka")) {
@@ -34,10 +36,15 @@ struct SetupSwitchCard: View {
             .scrollBounceBehavior(.basedOnSize)
             HStack(spacing: 10) {
                 PillButton(t("Batal"), look: .inset, width: 110, height: 48) { flow.cancel() }
-                PillButton(t("Ganti"), icon: .check, width: .infinity, height: 48) { Task { await flow.confirm() } }
+                PillButton(plan.closeOffer == nil ? t("Ganti") : t("Tutup"), icon: .check, width: .infinity, height: 48) { Task { await flow.confirm() } }
                     .keyboardShortcut(.defaultAction)
             }
         }
+    }
+
+    private func title(isSwitch: Bool) -> String {
+        if plan.closeOffer != nil { return t("Tutup yang lain?") }
+        return isSwitch ? t("Ganti ke %@", plan.setup.name) : t("Buka %@", plan.setup.name)
     }
 
     private func group<Content: View>(_ icon: IconName, _ title: String, hint: String = "", @ViewBuilder content: () -> Content) -> some View {

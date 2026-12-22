@@ -157,7 +157,13 @@ public final class DemoSetups: SetupService {
     public func accept(_ offer: SetupOffer.ID) async -> SwitchPlan? {
         guard let taken = offers.first(where: { $0.id == offer }) else { return nil }
         dismiss(offer)
-        return await plan(for: taken.setupID, only: nil)
+        var plan = await plan(for: taken.setupID, only: nil)
+        if case .closeOthers(let named) = taken.reason {
+            plan?.opens = []
+            plan?.closes = named
+            plan?.closeOffer = taken.id
+        }
+        return plan
     }
     public func dismiss(_ offer: SetupOffer.ID) { offers.removeAll { $0.id == offer } }
     public func request(_ permission: SetupPermission) { permissions[permission] = .granted }

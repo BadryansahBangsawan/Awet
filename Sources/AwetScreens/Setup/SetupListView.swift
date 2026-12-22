@@ -31,9 +31,7 @@ struct SetupListView: View {
             PillButton(t("Rekam yang kebuka"), icon: .disc3, look: .card, height: 36) { flow.route = .record }
             if let offer = flow.setups.offers.first {
                 PillButton(offer.text, icon: .play, look: .card, height: 36) {
-                    Task {
-                        if await flow.setups.accept(offer.id) != nil { await flow.start(offer.setupID) }
-                    }
+                    Task { await flow.accept(offer.id) }
                 }
             } else if let report = flow.setups.lastReport, !report.isClean, report.setupID == flow.setups.activeID {
                 PillButton(t("Ada yang belum beres"), icon: .triangleAlert, look: .card, height: 36) { flow.route = .report }
