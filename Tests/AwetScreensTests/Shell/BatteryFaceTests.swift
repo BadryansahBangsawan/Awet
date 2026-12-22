@@ -38,7 +38,7 @@ struct BatteryFaceTests {
     @Test func aLimitGoesToTheRuleInForce() async throws {
         let battery = DemoBattery()
         let before = battery.settings
-        await LimitEditor(battery: battery).set(limit: 65)
+        await battery.changeLimit(to: 65)
         let rule = try #require(battery.rules.active(at: Demo.now))
         #expect(rule.limit == 65 && rule.resume == 63 && battery.settings == before)
     }
@@ -46,7 +46,7 @@ struct BatteryFaceTests {
     @Test func aLimitGoesToTheSettingsWithoutARule() async {
         let battery = DemoBattery(mode: .chargeToFull)
         battery.rules = []
-        await LimitEditor(battery: battery).set(limit: 65)
+        await battery.changeLimit(to: 65)
         #expect(battery.settings.limit == 65 && battery.settings.resume == 63 && battery.status?.mode == .normal)
     }
 
@@ -84,7 +84,7 @@ struct BatteryFaceTests {
         let short = ChargeRule(place: .work, days: Set(1...7), startMinute: 0, endMinute: 1439, limit: 70, resume: 60)
         let long = ChargeRule(place: .home, days: Set(1...7), startMinute: 0, endMinute: 0, limit: 90, resume: 80)
         battery.rules = [short, long]
-        await LimitEditor(battery: battery).set(limit: 65)
+        await battery.changeLimit(to: 65)
         #expect(battery.rules.first?.limit == 65)
         #expect(battery.rules.last?.limit == 90)
         #expect(battery.status?.effectiveLimit == 65)

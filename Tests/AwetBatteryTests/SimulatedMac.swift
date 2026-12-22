@@ -24,6 +24,7 @@ final class SimulatedMac: SMCAccess, BatterySource {
     var temperatureC = 31.0
     var chargeWatts = 48.0
     var systemWatts = 10.0
+    var adapterRatedWatts: Int? = 60
     private(set) var uptime: TimeInterval = 1000
     private(set) var writes: [ChargeWrite] = []
     var keys: [String: (info: SMCKeyInfo, bytes: [UInt8])]
@@ -92,6 +93,7 @@ final class SimulatedMac: SMCAccess, BatterySource {
                 date: Date(timeIntervalSince1970: uptime), percent: min(100, Int(level.rounded(.up))),
                 rawCurrentMAh: Int(mAh), rawMaxMAh: Int(fullMAh), nominalMAh: 4100, designMAh: 4600,
                 currentMA: published.mA, voltageMV: 12_000, isCharging: published.mA > 0, adapterConnected: pluggedIn,
+                adapterRatedWatts: pluggedIn ? adapterRatedWatts : nil,
                 temperatureC: temperatureC, cycleCount: 100),
             currentMeasuredAt: published.at, lidClosed: lidClosed, isFullyAwake: isFullyAwake)
     }

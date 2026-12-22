@@ -2,35 +2,19 @@ import AwetCore
 import AwetUI
 import Foundation
 
-/// Writes a dragged limit to the right place: the rule that applies now, or the general setting.
+/// The two floats of the battery tank.
 @MainActor
 public struct LimitEditor {
     let battery: any BatteryService
 
     func floats(_ face: BatteryFace) -> [TankFloat] {
         [
-            TankFloat(id: "limit", value: Double(face.limit), range: 50...100, label: t("Batas ngecas")) { await set(limit: Int($0)) },
+            TankFloat(id: "limit", value: Double(face.limit), range: 50...100, label: t("Batas ngecas")) { await battery.changeLimit(to: Int($0)) },
             TankFloat(
                 id: "resume", value: Double(face.resume), range: 20...98, label: t("Mulai ngecas lagi"),
                 size: CGSize(width: 32, height: 16)
-            ) { await set(resume: Int($0)) },
+            ) { await battery.changeLimit(resume: Int($0)) },
         ]
-    }
-
-    func set(limit: Int? = nil, resume: Int? = nil) async {
-        // Moving the limit by hand ends "100% once".
-        if battery.status?.mode == .chargeToFull, limit != nil { await battery.setMode(.normal) }
-        // A rule in force wins over the general setting, so the change belongs to the rule.
-        if let date = battery.status?.reading.date, var rule = battery.rules.active(at: date) {
-            rule.limit = limit ?? rule.limit
-            rule.resume = min(resume ?? rule.resume, rule.limit - 2)
-            await battery.save(rule: rule)
-        } else {
-            var settings = battery.settings
-            settings.limit = limit ?? settings.limit
-            settings.resume = min(resume ?? settings.resume, settings.limit - 2)
-            await battery.apply(settings)
-        }
     }
 }
 

@@ -5,7 +5,7 @@ package enum HelperInfo {
     package static let label = "com.awet.helper"
     package static let appIdentifier = "com.awet.app"
     /// Raise by one whenever the helper or its messages change. The app then offers to replace an older helper.
-    package static let build = 1
+    package static let build = 2
 }
 
 /// Everything the app may ask of the helper. There is no way to name a key or a value.

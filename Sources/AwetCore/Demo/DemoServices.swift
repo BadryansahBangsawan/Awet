@@ -308,6 +308,7 @@ public final class DemoUpdater: UpdaterService {
     public var currentVersion = "1.0.0"
     public var availableVersion: String?
     public var lastChecked: Date? = Demo.now
+    public var canCheck = true
     public init() {}
     public func check() {}
 }

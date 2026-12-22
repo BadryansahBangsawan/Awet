@@ -1,13 +1,17 @@
 import Foundation
 
-/// Files in `Resources/`. Inside Awet.app they sit in Contents/Resources; in tests and `swift run` they are read
-/// from the repository. SwiftPM's own resource bundles are not used because they break the app's signature.
+/// Files in `Resources/`. Inside Awet.app they sit in Contents/Resources; in debug builds outside it (tests,
+/// `swift run`) they are read from the repository. SwiftPM's own resource bundles are not used because they break the app's signature.
 public enum AwetResources {
     public static let folder: URL = {
-        if Bundle.main.bundleURL.pathExtension == "app", let url = Bundle.main.resourceURL { return url }
-        return URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Resources")
+        #if DEBUG
+        if Bundle.main.bundleURL.pathExtension != "app" {
+            return URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Resources")
+        }
+        #endif
+        return Bundle.main.resourceURL ?? Bundle.main.bundleURL
     }()
     public static func url(_ path: String) -> URL { folder.appendingPathComponent(path) }
 }

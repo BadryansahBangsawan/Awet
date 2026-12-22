@@ -1,11 +1,12 @@
 import AwetCore
+import Observation
 import SwiftUI
 
 /// Turns only while it is on screen. A still picture with Reduce Motion.
 public struct Spinner: View {
     private let size: CGFloat
     private let color: Color
-    @State private var turning = false
+    @State private var wheel = Wheel()
     @Environment(\.isStill) private var isStill: Bool
     public init(size: CGFloat = 19, color: Color = .ink2) {
         self.size = size
@@ -13,12 +14,22 @@ public struct Spinner: View {
     }
     public var body: some View {
         Icon(.loaderCircle, size: size, color: color)
-            .rotationEffect(.degrees(turning && !isStill ? 360 : 0))
-            .animation(turning && !isStill ? .linear(duration: 0.9).repeatForever(autoreverses: false) : nil, value: turning && !isStill)
-            .onAppear { turning = true }
-            .onDisappear { turning = false }
+            .rotationEffect(.degrees(isStill ? 0 : wheel.angle))
+            .onAppear { if !isStill { FrameClock.shared.wake(wheel) } }
+            .onDisappear { FrameClock.shared.rest(wheel) }
             .accessibilityElement()
             .accessibilityLabel(t("Tunggu"))
+    }
+
+    /// Turned by the shared clock: a `repeatForever` animation keeps the window busy after the spinner is gone.
+    @MainActor
+    @Observable
+    final class Wheel: FrameDriven {
+        private(set) var angle = 0.0
+        func step(_ dt: Double) -> Bool {
+            angle = (angle + dt * 400).truncatingRemainder(dividingBy: 360)
+            return true
+        }
     }
 }
 

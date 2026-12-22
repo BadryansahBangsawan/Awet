@@ -30,7 +30,7 @@ public final class LiveBatteryService: BatteryService {
         let folder = URL.applicationSupportDirectory.appendingPathComponent("Awet/Battery", isDirectory: true)
         self.init(
             probe: .live(), link: XPCHelperLink(),
-            installer: HelperInstaller(bundled: Bundle.main.url(forAuxiliaryExecutable: "awet-helper")), folder: folder)
+            installer: HelperInstaller(bundled: HelperInstaller.bundledProgram(in: .main)), folder: folder)
     }
 
     init(
@@ -164,7 +164,8 @@ public final class LiveBatteryService: BatteryService {
         helperUpdateAvailable = false
         let look = await probe.look()
         guard let reading = look.sample?.reading else {
-            status = nil
+            // Never read: this Mac may have no battery. Read before: the battery stopped answering.
+            status?.phase = .unreadable
             return
         }
         let phase: ChargePhase

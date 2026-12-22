@@ -27,3 +27,22 @@ extension [ChargeRule] {
             .min { ($0.length, -$0.startMinute, $0.id.uuidString) < ($1.length, -$1.startMinute, $1.id.uuidString) }
     }
 }
+
+extension BatteryService {
+    /// Changes the limit the user sees. A rule in force wins over the general setting, so then the change belongs to
+    /// the rule. Every screen, the island and the mascot change the limit through here.
+    public func changeLimit(to limit: Int? = nil, resume: Int? = nil) async {
+        // Moving the limit by hand ends "100% once".
+        if status?.mode == .chargeToFull, limit != nil { await setMode(.normal) }
+        if let date = status?.reading.date, var rule = rules.active(at: date) {
+            rule.limit = limit ?? rule.limit
+            rule.resume = min(resume ?? rule.resume, rule.limit - 2)
+            await save(rule: rule)
+        } else {
+            var changed = settings
+            changed.limit = limit ?? changed.limit
+            changed.resume = min(resume ?? changed.resume, changed.limit - 2)
+            await apply(changed)
+        }
+    }
+}

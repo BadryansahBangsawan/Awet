@@ -14,6 +14,14 @@ struct HelperInstaller: HelperInstalling {
     /// `awet-helper` inside the app. nil when the app was not packaged with it.
     let bundled: URL?
 
+    /// Where scripts/build-app.sh puts it: a standard place for nested code, so the app's signature covers it.
+    static let bundledPath = "Contents/Library/LaunchServices/awet-helper"
+
+    static func bundledProgram(in bundle: Bundle) -> URL? {
+        let url = bundle.bundleURL.appendingPathComponent(bundledPath)
+        return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
+    }
+
     var isInstalled: Bool { FileManager.default.isExecutableFile(atPath: HelperScript.program) }
 
     func install(prompt: String) async throws {
