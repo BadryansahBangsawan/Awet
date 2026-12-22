@@ -162,10 +162,39 @@ import AwetCore
     #expect(script.contains("'/bin/rm' '-rf' '--'"))
     #expect(script.contains(ShellQuoting.singleQuoted("system/\(daemonLabel)")))
     #expect(script.contains("'/usr/sbin/pkgutil' '--forget'"))
+    #expect(script.hasPrefix("set -e\n"))
 
+    let bootoutRange = try #require(script.range(of: ShellQuoting.singleQuoted("system/\(daemonLabel)")))
     let dashRange = try #require(script.range(of: "'--'"))
     let supportRange = try #require(script.range(of: quotedSupport))
+    let forgetRange = try #require(script.range(of: "'/usr/sbin/pkgutil' '--forget'"))
+    #expect(bootoutRange.lowerBound < dashRange.lowerBound)
     #expect(dashRange.lowerBound < supportRange.lowerBound)
+    #expect(supportRange.lowerBound < forgetRange.lowerBound)
+}
+
+@MainActor
+@Test func adminDaemonStopFailureKeepsPlistAndReports() async throws {
+    let fixture = try Fixture()
+    fixture.env.privilegedRoots = [fixture.env.systemLibrary]
+    let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+    let plist = try fixture.writePlist("Library/LaunchDaemons/com.example.fixture.daemon.plist", [
+        "Label": "com.example.fixture.daemon",
+        "ProgramArguments": [app.url.appendingPathComponent("Contents/MacOS/Fixture").path],
+    ])
+    fixture.admin.succeed = false
+
+    let service = LiveAppsService(environment: fixture.env)
+    let plan = await service.plan(for: app)
+    let daemonLeftover = try #require(plan.leftovers.first {
+        $0.paths.contains { $0.standardizedFileURL.path == plist.standardizedFileURL.path }
+    })
+    let result = await service.uninstall(plan, only: [daemonLeftover.id])
+
+    #expect(result.failures.contains { $0.path == plist.standardizedFileURL.path })
+    #expect(FileManager.default.fileExists(atPath: plist.path))
+    #expect(!result.removed.contains { $0.id == daemonLeftover.id })
+    #expect(result.remaining.contains { $0.paths.contains { $0.standardizedFileURL.path == plist.standardizedFileURL.path } })
 }
 
 @MainActor

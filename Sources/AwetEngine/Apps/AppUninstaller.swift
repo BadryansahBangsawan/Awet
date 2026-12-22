@@ -43,6 +43,7 @@ struct AppUninstaller {
         //    reported; a system daemon needs the single admin batch.
         var failedJobPaths: Set<String> = []
         var adminBootoutTargets: [String] = []
+        var adminBootoutLabelsByPath: [String: String] = [:]
         var adminRemovalPaths: [URL] = []
         var adminOwnedPaths: Set<String> = []
         var leftoverFailed: Set<String> = []
@@ -58,6 +59,7 @@ struct AppUninstaller {
                 if job.domain == .systemDaemon {
                     let target = "system/\(job.label)"
                     adminBootoutTargets.append(target)
+                    adminBootoutLabelsByPath[path] = job.label
                     adminRemovalPaths.append(plistURL)
                     adminOwnedPaths.insert(path)
                 } else {
@@ -181,30 +183,27 @@ struct AppUninstaller {
         )
         if let script {
             let succeeded = await env.escalate(script)
-            if succeeded {
-                for pathURL in uniqueAdminPaths {
-                    let path = pathURL.standardizedFileURL.path
-                    if FileManager.default.fileExists(atPath: path) {
+            for pathURL in uniqueAdminPaths {
+                let path = pathURL.standardizedFileURL.path
+                if FileManager.default.fileExists(atPath: path) {
+                    if let label = adminBootoutLabelsByPath[path] {
+                        recordFailure(path, t("Gagal menghentikan job %@.", label))
+                    } else if succeeded {
                         recordFailure(path, t("Masih ada setelah penghapusan admin."))
                     } else {
-                        pathSucceeded[path] = true
+                        recordFailure(path, t("Penghapusan admin dibatalkan atau gagal."))
                     }
+                } else {
+                    pathSucceeded[path] = true
                 }
+            }
+            if succeeded {
                 for packageID in adminReceiptIDs {
                     forgottenReceipts.insert(packageID)
                 }
             } else {
-                for pathURL in uniqueAdminPaths {
-                    recordFailure(pathURL.standardizedFileURL.path, t("Penghapusan admin dibatalkan atau gagal."))
-                }
                 for packageID in adminReceiptIDs {
                     recordFailure(packageID, t("Lupa receipt admin gagal: %@.", packageID))
-                }
-                for target in adminBootoutTargets {
-                    let label = target.hasPrefix("system/") ? String(target.dropFirst("system/".count)) : target
-                    if let job = jobsByPath.values.first(where: { $0.label == label }) {
-                        recordFailure(job.plistURL.path, t("Gagal menghentikan job %@.", label))
-                    }
                 }
             }
         }

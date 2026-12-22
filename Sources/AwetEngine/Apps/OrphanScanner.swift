@@ -353,6 +353,7 @@ struct OrphanCleaner {
         let scanner = OrphanScanner(env: env)
         var result = CleanResult()
         var adminPaths: [URL] = []
+        var adminBootouts: [String] = []
         var adminLeftovers: [Leftover] = []
         var seenAdmin: Set<String> = []
 
@@ -365,10 +366,7 @@ struct OrphanCleaner {
                     ))
                     continue
                 }
-                var removedCount = 0
-                var total = 0
                 for path in leftover.paths {
-                    total += 1
                     if scanner.isOwnedForRemoval(path.lastPathComponent, by: installedSummaries)
                         || scanner.isOwnedForRemoval(path.deletingPathExtension().lastPathComponent, by: installedSummaries)
                         || scanner.isOwnedForRemoval(group.bundleID ?? "", by: installedSummaries) {
@@ -378,21 +376,34 @@ struct OrphanCleaner {
                         ))
                         continue
                     }
+                    let job: LaunchJob? = (leftover.kind == .login || leftover.kind == .background)
+                        ? LaunchdScanner.parseJob(at: path, domain: jobDomain(for: path))
+                        : nil
                     if env.requiresAdmin(path) {
+                        if let job {
+                            let target = job.domain == .systemDaemon
+                                ? "system/\(job.label)"
+                                : "gui/\(env.uid)/\(job.label)"
+                            adminBootouts.append(target)
+                        }
                         if seenAdmin.insert(path.path).inserted {
                             adminPaths.append(path)
                             adminLeftovers.append(leftover)
                         }
                         continue
                     }
-                    if leftover.kind == .login || leftover.kind == .background {
-                        let job = LaunchdScanner.parseJob(at: path, domain: .userAgent)
-                        if job.domain != .systemDaemon {
-                            _ = env.runner.run(
-                                executable: env.runtimeTools.launchctl,
-                                arguments: ["bootout", "gui/\(env.uid)/\(job.label)"],
-                                timeout: 20
-                            )
+                    if let job {
+                        let stop = env.runner.run(
+                            executable: env.runtimeTools.launchctl,
+                            arguments: ["bootout", "gui/\(env.uid)/\(job.label)"],
+                            timeout: 20
+                        )
+                        if !stop.succeeded {
+                            result.failures.append(CleanResult.Failure(
+                                path: path.path,
+                                reason: t("Gagal menghentikan job %@.", job.label)
+                            ))
+                            continue
                         }
                     }
                     do {
@@ -400,7 +411,6 @@ struct OrphanCleaner {
                             result.trashed[path] = destination
                         }
                         result.trashedBytes += leftover.bytes
-                        removedCount += 1
                     } catch {
                         result.failures.append(CleanResult.Failure(
                             path: path.path,
@@ -408,14 +418,12 @@ struct OrphanCleaner {
                         ))
                     }
                 }
-                _ = removedCount
-                _ = total
             }
         }
 
         if !adminPaths.isEmpty {
             let script = AdminScriptBuilder.build(
-                bootouts: [],
+                bootouts: adminBootouts,
                 removalPaths: adminPaths.map { $0.standardizedFileURL.path },
                 receiptIDs: [],
                 tools: env.runtimeTools
@@ -436,5 +444,14 @@ struct OrphanCleaner {
         }
 
         return result
+    }
+
+    private func jobDomain(for plistURL: URL) -> LaunchJob.Domain {
+        let path = plistURL.standardizedFileURL.path
+        let daemons = env.systemLibrary.appendingPathComponent("LaunchDaemons", isDirectory: true).standardizedFileURL.path
+        let agents = env.systemLibrary.appendingPathComponent("LaunchAgents", isDirectory: true).standardizedFileURL.path
+        if path.hasPrefix(daemons + "/") { return .systemDaemon }
+        if path.hasPrefix(agents + "/") { return .systemAgent }
+        return .userAgent
     }
 }
