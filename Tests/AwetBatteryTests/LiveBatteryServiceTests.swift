@@ -71,6 +71,20 @@ private final class FakeLink: HelperLink, @unchecked Sendable {
         #expect(bench.mac.isNormal)
     }
 
+    /// After the emergency command the files are still there, so there is something to remove.
+    @Test func aSilentHelperIsStillInstalled() async {
+        let service = service()
+        await service.refresh()
+        #expect(!service.isHelperInstalled)
+        installer.isInstalled = true
+        link.isDead = true
+        await service.refresh()
+        #expect(service.status?.phase == .helperMissing)
+        #expect(service.isHelperInstalled)
+        await service.removeHelper()
+        #expect(!service.isHelperInstalled && service.lastError == nil)
+    }
+
     @Test func saysWhenTheBatteryStopsAnswering() async {
         let service = service()
         bench.mac.unreadable = true

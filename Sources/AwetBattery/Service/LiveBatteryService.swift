@@ -12,6 +12,7 @@ public final class LiveBatteryService: BatteryService {
     public private(set) var lastError: String?
     /// The installed helper is older than the one in this app. `installHelper()` replaces it.
     public private(set) var helperUpdateAvailable = false
+    public private(set) var isHelperInstalled = false
 
     @ObservationIgnored private let probe: BatteryProbe
     @ObservationIgnored private let link: any HelperLink
@@ -164,6 +165,7 @@ public final class LiveBatteryService: BatteryService {
     // MARK: Refreshing
 
     func refresh() async {
+        isHelperInstalled = installer.isInstalled
         if installer.isInstalled, let snapshot = try? await link.snapshot() {
             lastSnapshot = snapshot
             await show(snapshot)

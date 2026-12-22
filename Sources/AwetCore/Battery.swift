@@ -220,6 +220,8 @@ public protocol BatteryService: AnyObject, Observable {
     var lastError: String? { get }
     /// The app carries a newer helper than the installed one; `installHelper()` replaces it.
     var helperUpdateAvailable: Bool { get }
+    /// The helper's files are on this Mac, also when it does not answer. The phase tells only whether it answers.
+    var isHelperInstalled: Bool { get }
 
     func apply(_ settings: ChargeSettings) async
     func setMode(_ mode: PowerMode) async
@@ -234,4 +236,14 @@ public protocol BatteryService: AnyObject, Observable {
     func retryCutoff() async
     /// Text the user can send when the cutoff fails. Holds no personal data.
     func diagnosticReport() async -> String
+}
+
+extension BatteryService {
+    /// For services without real files.
+    public var isHelperInstalled: Bool {
+        switch status?.phase {
+        case nil, .helperMissing, .unsupported: false
+        default: true
+        }
+    }
 }
