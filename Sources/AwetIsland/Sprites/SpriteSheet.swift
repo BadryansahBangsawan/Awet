@@ -1,6 +1,6 @@
+import AwetUI
 import CoreGraphics
 import Foundation
-import ImageIO
 
 /// `Resources/mascots/<id>.json`.
 struct SpriteInfo: Decodable, Equatable, Sendable {
@@ -53,8 +53,7 @@ struct SpriteInfo: Decodable, Equatable, Sendable {
 @MainActor
 final class SpriteSheet {
     let info: SpriteInfo
-    private let pixels: [UInt32]
-    private let width: Int
+    private let art: SheetImage
     private var frames: [Key: CGImage] = [:]
 
     private struct Key: Hashable {
@@ -63,24 +62,27 @@ final class SpriteSheet {
         var water: Int
     }
 
-    init?(info: SpriteInfo, image: CGImage) {
-        guard let data = Self.rgba(image), info.width > 0, info.height > 0, image.width >= info.width,
+    init?(info: SpriteInfo, art: SheetImage) {
+        guard info.width > 0, info.height > 0, art.width >= info.width,
             info.states.values.allSatisfy({
-                $0.row >= 0 && $0.frames * info.width <= image.width && ($0.row + 1) * info.height <= image.height
+                $0.row >= 0 && $0.frames * info.width <= art.width && ($0.row + 1) * info.height <= art.height
             })
         else { return nil }
         self.info = info
-        pixels = data
-        width = image.width
+        self.art = art
+    }
+
+    convenience init?(info: SpriteInfo, image: CGImage) {
+        guard let art = SheetImage(image) else { return nil }
+        self.init(info: info, art: art)
     }
 
     convenience init?(id: String, folder: URL) {
         guard let json = try? Data(contentsOf: folder.appendingPathComponent("\(id).json")),
             let info = try? JSONDecoder().decode(SpriteInfo.self, from: json),
-            let source = CGImageSourceCreateWithURL(folder.appendingPathComponent("\(id).png") as CFURL, nil),
-            let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+            let art = SheetImage.load(folder.appendingPathComponent("\(id).png"))
         else { return nil }
-        self.init(info: info, image: image)
+        self.init(info: info, art: art)
     }
 
     /// The frame with the jar filled to `quota` (0...1). Unknown quota leaves the jar empty.
@@ -121,28 +123,13 @@ final class SpriteSheet {
         var cell: [UInt32] = []
         cell.reserveCapacity(info.width * info.height)
         for y in 0..<info.height {
-            let start = (row * info.height + y) * width + frame * info.width
-            cell.append(contentsOf: pixels[start..<start + info.width])
+            let start = (row * info.height + y) * art.width + frame * info.width
+            cell.append(contentsOf: art.pixels[start..<start + info.width])
         }
         return cell
     }
 
     private static let layout = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-
-    private static func rgba(_ image: CGImage) -> [UInt32]? {
-        var data = [UInt32](repeating: 0, count: image.width * image.height)
-        let drawn = data.withUnsafeMutableBytes { buffer -> Bool in
-            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-                let context = CGContext(
-                    data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
-                    bytesPerRow: image.width * 4, space: space, bitmapInfo: layout)
-            else { return false }
-            context.interpolationQuality = .none
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            return true
-        }
-        return drawn ? data : nil
-    }
 
     private static func image(_ cell: [UInt32], width: Int, height: Int) -> CGImage? {
         let bytes = cell.withUnsafeBytes { Data($0) }

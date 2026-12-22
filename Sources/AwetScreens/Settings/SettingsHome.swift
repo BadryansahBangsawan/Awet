@@ -84,7 +84,7 @@ struct SettingsHome: View {
 
     @ViewBuilder private var looks: some View {
         let mascot = preferences.mascotID
-        let name: String = MascotSheet.cached(mascot)?.info.name ?? mascot
+        let name: String = MascotSheet.name(mascot) ?? mascot
         tile(name, word: t("Maskot"), object: 82, hint: t("Pilih maskot, ukuran, dan tempatnya"), action: { open("mascot") }) {
             MascotCoin(id: mascot)
         }
