@@ -1,0 +1,38 @@
+# Build plan
+
+Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decisions: `docs/adr/0001-foundation.md`.
+
+## 1. Services (parallel)
+
+- [ ] A Battery: reader, SMC, five locks, watt cap, rules, history, helper, installer, simulator tests
+- [ ] B Cleanup: `CleanupService`, `DuplicateService`, `SpaceMapService` on the Sift engine, extra junk places
+- [ ] C Apps: `AppsService`, three-layer uninstall with proof, leftovers, updates
+- [ ] D Old tests converted to Swift Testing
+- [ ] E Monitor: `SystemService`
+- [ ] F Agents: `AgentService`, quota, sessions, prompts
+- [ ] G Packaging: app bundle, certificate, Sparkle, update server, release script
+
+## 2. Look (parallel with 1)
+
+- [ ] H Design system, window shell, Ringkas, Baterai/Sekarang, snapshots
+- [ ] I Island and mascot windows
+- [ ] J Mascot sprite sheets
+
+## 3. Screens (after H)
+
+- [ ] K Baterai: Jadwal, Aturan baru, Riwayat, Hemat daya, cutoff gagal, batas watt
+- [ ] L Bersihkan: all states, File kembar, Foto mirip, Peta ruang
+- [ ] M Aplikasi: Terpasang, Hapus app, Hapus selesai, Update, Sisa app
+- [ ] N Mac, Setelan, Pilih maskot, Halaman island
+- [ ] O First run, search, menu bar panel
+
+## 4. Together
+
+- [ ] App wired with real services, menu bar, Finder service, shortcuts, notifications
+- [ ] English strings
+- [ ] Every screen clicked through, light and dark, Reduce Motion, VoiceOver labels
+- [ ] Energy and memory measured against the 80 MB target
+- [ ] Island pages of order 2 and 3
+- [ ] Hard cutoff tested on the owner's Mac (BatFi off, needs the owner), then the 72-hour log
+- [ ] Legacy folder removed, README, CHANGELOG, LICENSE notices rewritten for Awet
+- [ ] Code review, security review, release 1.0.0

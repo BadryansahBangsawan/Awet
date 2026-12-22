@@ -54,3 +54,7 @@ _work/
 
 # Local handoff notes (never committed)
 HANDOFF.md
+
+# Agent work
+.worktrees/
+.briefs/

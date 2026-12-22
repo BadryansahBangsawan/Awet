@@ -1,0 +1,17 @@
+# 0001: how Awet is built, signed and updated
+
+Date: 2026-12-22. Status: accepted (the owner delegated these decisions).
+
+| Decision | Why |
+|---|---|
+| Swift package, no Xcode project | The Mac has only the Command Line Tools. Everything compiles there; a script assembles the .app |
+| Nine modules, contracts in `AwetCore` | Screens depend on protocols, so screens and engines are built at the same time |
+| macOS 14 or later | `@Observable`; Sift supported 13 |
+| Swift Testing, not XCTest | XCTest ships only with Xcode. `swift test` alone runs nothing and exits 0, so use `scripts/test.sh` |
+| New app `com.awet.app`, no Sift migration | Sift keeps its own updates. Awet starts with new permissions |
+| One self-signed certificate for all releases | No Developer ID. A stable signature lets macOS keep Full Disk Access across updates; ad-hoc signing loses it every time |
+| Helper as a LaunchDaemon installed with one admin prompt | `SMAppService` is not proven without a Developer ID. The helper accepts only callers signed with the same certificate |
+| Updates with Sparkle from a Cloudflare Worker and R2 | The repository is private, so GitHub release files cannot be downloaded by users |
+| Watt cap by switching charging on and off | No documented current limit exists on this hardware (2,126 SMC keys listed; `CHTL` and `CHTU` are writable but their meaning is unknown, so they are never written) |
+
+Consequences: without notarization, the first launch on another Mac needs "Open Anyway". Selling Awet needs the paid Apple program.

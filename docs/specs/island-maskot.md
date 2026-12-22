@@ -1,0 +1,67 @@
+# Spec: island and mascot
+
+Status: direction set by the owner on 2026-12-22: island and mascot together, many mascots to choose from, pixel art, adjustable size,
+and a mascot that moves, talks and takes prompts. Drawn in `design/awet-island.fig` (11 frames); working demo in
+`design/demo-maskot.html` (its source is in `design/maskot-sumber/`); settings screens `Pilih maskot` and `Halaman island` in the app files.
+
+**Decision:** both run at the same time by default ("Dobel"). The island sits at the camera, the mascot stands on the desktop and
+can be dragged anywhere. In settings the user can also choose only the island or only the desktop. Both read the same data.
+
+**14 pixel mascots to start (chosen by the owner on 2026-12-22):** Oyen (cat) is Awet's own mascot and the default. The other 13 are original
+characters: Tobi (frog raincoat), Luna (astronaut), Sekar (librarian), Jamu (mushroom), Pelita (lantern), Selam (diver), Duri (cactus),
+Mendung (cloud), Bip (radio robot), Sengat (beekeeper), Ki Ombak (lighthouse keeper), Tala (astronomer), Bang Adon (baker). The seven
+earlier ones besides Oyen were dropped. Characters from existing shows, games and films are not used, also not as a private pack. Every
+mascot carries a small jar: its water is the lowest remaining AI quota. The laptop is plain silver with Awet's water drop, without Apple's logo.
+
+**Size:** 7 steps, about 90 to 300 points tall, always a whole number of screen pixels so the art stays sharp. Slider in
+`Pilih maskot`, plus `+` and `-` while the mascot has focus.
+
+**Movement:** walks along the bottom of the screen, sits, naps, waves, hops; can be dragged and dropped on top of a window, where it stands and
+walks. The eyes follow the pointer. States: santai, kerja (laptop), selesai, butuh kamu, kuota tipis, kuota habis (sleeps),
+ngecas (cable), bersih-bersih (broom). No mascot may look like Vorssaint's (a coloured ball or robot); compare Bip with it before release.
+
+**Bubble:** above the mascot; beside it when the open island would cover it.
+
+**Talking and prompting:** click the mascot, type, send. It answers in a speech bubble, typed out letter by letter.
+- Questions about quota, battery and junk are answered by Awet itself, with live data and without using any AI quota.
+- Other prompts go to the tool the user picked, Claude Code or Codex, in the project folder the user picked. Awet starts the
+  unmodified tool that is already installed and signed in on the Mac (`claude -p --output-format stream-json`, `codex exec --json`). It uses the
+  user's own quota. Awet never offers a Claude login and never reads or stores a sign-in
+  (https://code.claude.com/docs/en/legal-and-compliance).
+- When the agent asks for permission, the bubble shows what it wants to run, with "Boleh" and "Jangan". Permission checks are never skipped.
+- Deleting files always needs a click in the bubble, never only a typed sentence.
+- Every bubble is also announced to VoiceOver.
+
+**Adding mascots later:** Awet plays a sprite sheet per mascot, so a new one needs no new code. Use the Codex pet layout (PNG or
+WebP, 1536 x 1872, https://developers.openai.com/codex/pets), so existing pet files can be imported. Characters shipped with
+Awet must be our own.
+
+**Before selling:** the Claude logo in the island and the prompt field needs Anthropic's written permission; the plain text name "Claude Code" does
+not. Check OpenAI's rules for its logo the same way. Without permission, use a neutral icon with the name.
+
+**Island.** Closed: mascot left, quota right. It grows only for news (agent finished, agent needs you, quota low, cutoff failed).
+Open: Agent, Mac, Baterai, Musik, Semua, Setelan.
+
+## All Vorssaint island pages, from its source (`NotchModule`, 16 pages)
+
+| Order | Pages |
+|---|---|
+| 1, used by the owner today | agents, system |
+| 1, Awet's own | battery and cutoff, cleaning |
+| 2 | music (lyrics, equalizer), notifications, calendar, timer, downloads, volume and brightness, keep awake |
+| 3 | clipboard, captures, files, scratchpad, mixer, camera, controls, tools, watch, lock screen, gestures, accessories |
+
+The whole list is in scope. The order only says what is built first.
+
+## Rules
+
+- **No Vorssaint code.** It is GPL-3.0-or-later; copying it would force Awet's source under the same licence for every buyer. Awet's
+  island is written from scratch from observed behaviour. Its name, logo and look are protected separately (`TRADEMARKS.md`).
+- **Quota source:** ask the installed Claude Code and Codex tools for the account's limits. Awet never reads or stores their
+  sign-in. If a tool gives no answer, show "belum kebaca", never an old number as if it were new.
+- **Off means not loaded.** A page that is off starts no timer, reader or window.
+- **Memory:** on 2026-12-22 Vorssaint used 97 MB (peak 252 MB) and BatFi 30 MB plus its helper. Target for Awet with Agent, Mac and Baterai on and
+  the main window closed: 80 MB or less in total, measured with `footprint`. This is a target, not a result.
+- **Cheap movement:** at most 12 sprite frames a second. The mascot stops completely when the screen sleeps or is locked, or a full-screen app
+  covers it. Reduce Motion keeps it standing and shows bubble text at once.
+- Macs without a notch get a drawn one or the desktop mascot.
