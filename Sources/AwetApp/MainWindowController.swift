@@ -36,6 +36,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     func show() {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
+        // macOS may refuse the activation; the window still comes to the front, without taking the keyboard.
+        window.orderFrontRegardless()
         placeTrafficLights()
     }
 

@@ -51,12 +51,13 @@ public final class RoomRegistry {
 
     /// A snapshot of the whole window, open at a page.
     public func snapshot(
-        _ name: String, room: Room, page: String? = nil, searching: Bool = false,
+        _ name: String, room: Room, page: String? = nil, request: String? = nil, searching: Bool = false,
+        size: CGSize = Metrics.windowSize,
         services: @escaping @MainActor () -> AppServices = { Demo.services() }
     ) {
-        snapshot(name) { [unowned self] in
+        snapshot(name, size: size) { [unowned self] in
             let navigator = Navigator()
-            navigator.open(room, page: page)
+            navigator.open(room, page: page, request: request)
             navigator.isSearching = searching
             return ShellView(services: services(), registry: self, navigator: navigator, isSnapshot: true)
         }
