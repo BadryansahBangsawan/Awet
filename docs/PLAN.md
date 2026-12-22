@@ -28,7 +28,7 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 
 ## 4. Together
 
-- [ ] App wired with real services, menu bar, Finder service, shortcuts, notifications
+- [ ] App wired with real services, menu bar, Finder service, notifications
 - [ ] English strings
 - [ ] Every screen clicked through, light and dark, Reduce Motion, VoiceOver labels
 - [ ] Energy and memory measured against the 80 MB target

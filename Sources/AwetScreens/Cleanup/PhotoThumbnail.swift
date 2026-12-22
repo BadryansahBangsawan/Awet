@@ -1,6 +1,6 @@
 import AppKit
 import AwetUI
-import QuickLookThumbnailing
+@preconcurrency import QuickLookThumbnailing
 import SwiftUI
 
 /// The picture of a file, made by Quick Look. Demo files do not exist, so they show the drawing of the design.

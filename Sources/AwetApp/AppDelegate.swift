@@ -16,13 +16,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var notices: NotificationWatcher?
     private var uninstallService: UninstallServiceProvider?
     private var language: String?
-    private var defaultsObserver: NSObjectProtocol?
-
-    /// For the Settings screen; see the contract the shell asks AwetCore for.
-    private(set) lazy var shortcut = OpenShortcut(
-        registrar: CarbonHotKey(), systemShortcuts: CarbonHotKey.systemShortcuts
-    ) { [weak self] in self?.open(nil) }
-    private(set) lazy var loginLaunch = LoginLaunch()
 
     init(services: AppServices, demo: Bool, reduceMotion: Bool?) {
         self.services = services
@@ -43,12 +36,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.servicesProvider = provider
         SingleInstance.listen { [weak self] in self?.open(nil) }
         startNotices()
-        shortcut.reload()
-        defaultsObserver = NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.shortcut.reload() }
-        }
         Composition.start(services)
         followPreferences()
         if LaunchRules.showsWindow(atLogin: atLogin) { open(nil) }
@@ -65,7 +52,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationWillTerminate(_ notification: Notification) {
         companion?.stop()
         notices?.stop()
-        shortcut.suspend()
         Composition.stop(services)
     }
 
@@ -80,7 +66,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func makeWindow() -> MainWindowController {
-        MainWindowController(services: services, navigator: navigator, reduceMotion: reduceMotion) {
+        MainWindowController(
+            services: services, navigator: navigator, hooks: Composition.settingsHooks(demo: isDemo), reduceMotion: reduceMotion
+        ) {
             NSApp.setActivationPolicy(.accessory)
         }
     }

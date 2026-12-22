@@ -9,13 +9,10 @@ struct LanguagePage: View {
 
     var body: some View {
         let width: CGFloat = ((roomSize.width - 24) / 3).rounded(.down)
-        VStack(spacing: 20) {
-            HStack(spacing: 12) {
-                choice(nil, .laptop, width: width)
-                choice("id", .languages, width: width)
-                choice("en", .languages, width: width)
-            }
-            Text(t("Berlaku setelah Awet dibuka lagi")).font(.note).foregroundStyle(Color.ink2)
+        HStack(spacing: 12) {
+            choice(nil, .laptop, width: width)
+            choice("id", .languages, width: width)
+            choice("en", .languages, width: width)
         }
         .frame(width: roomSize.width, height: roomSize.height)
         .roomHeader { BackHeader(title: t("Bahasa")) }

@@ -32,6 +32,11 @@ enum Composition {
         (services.battery as? LiveBatteryService)?.stop()
     }
 
+    /// What Setelan asks of the app itself. A demo never touches the real login item.
+    static func settingsHooks(demo: Bool) -> any SettingsHooks {
+        demo ? DemoSettingsHooks() : SystemSettingsHooks.shared
+    }
+
     /// The menu bar popover.
     static func panel(_ services: AppServices) -> PanelContent {
         { open in
@@ -41,4 +46,12 @@ enum Composition {
             return host
         }
     }
+}
+
+private final class DemoSettingsHooks: SettingsHooks {
+    private(set) var opensAtLogin = false
+    let canRemoveAwet = false
+    func setOpensAtLogin(_ on: Bool) { opensAtLogin = on }
+    func removeAwet() {}
+    func revealAwet() {}
 }

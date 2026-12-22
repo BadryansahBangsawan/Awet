@@ -11,9 +11,11 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private let content: () -> NSView
     private let onClose: () -> Void
 
-    init(services: AppServices, navigator: Navigator, reduceMotion: Bool?, onClose: @escaping () -> Void) {
+    init(
+        services: AppServices, navigator: Navigator, hooks: any SettingsHooks, reduceMotion: Bool?, onClose: @escaping () -> Void
+    ) {
         content = {
-            let host = NSHostingView(rootView: ShellView(services: services, navigator: navigator, reduceMotion: reduceMotion))
+            let host = NSHostingView(rootView: ShellView(services: services, navigator: navigator, reduceMotion: reduceMotion).settingsHooks(hooks))
             host.sizingOptions = []
             host.safeAreaRegions = []
             return host
