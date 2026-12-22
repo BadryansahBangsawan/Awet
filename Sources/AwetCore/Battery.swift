@@ -80,8 +80,10 @@ public struct ChargeSettings: Codable, Sendable, Equatable {
     public var normalized: ChargeSettings {
         var s = self
         s.limit = min(max(limit, Self.limitRange.lowerBound), Self.limitRange.upperBound)
-        s.resume = min(max(resume, safeFloor + 5), s.limit - 2)
-        s.heatReleaseC = min(heatReleaseC, heatLimitC - 1)
+        s.safeFloor = min(max(safeFloor, 10), 30)
+        s.resume = min(max(resume, s.safeFloor + 5), s.limit - 2)
+        s.heatLimitC = min(max(heatLimitC, 30), 50)
+        s.heatReleaseC = min(max(heatReleaseC, 25), s.heatLimitC - 1)
         s.maxBatteryWatts = maxBatteryWatts.map { min(max($0, Self.wattsRange.lowerBound), Self.wattsRange.upperBound) }
         return s
     }
@@ -109,6 +111,9 @@ public enum ChargePhase: Codable, Sendable, Equatable {
     case helperMissing
     /// Another app controls charging.
     case conflict([String])
+    /// The battery gives no readings right now.
+    case unreadable
+    /// This Mac's firmware offers no charge control Awet knows.
     case unsupported
 }
 
@@ -208,6 +213,8 @@ public protocol BatteryService: AnyObject, Observable {
     var lowPowerModeBelow: Int? { get }
     /// Last action that failed, in words for the user.
     var lastError: String? { get }
+    /// The app carries a newer helper than the installed one; `installHelper()` replaces it.
+    var helperUpdateAvailable: Bool { get }
 
     func apply(_ settings: ChargeSettings) async
     func setMode(_ mode: PowerMode) async

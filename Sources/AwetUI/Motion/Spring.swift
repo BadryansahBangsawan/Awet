@@ -45,6 +45,8 @@ public enum Motion {
     public static let card: Animation = .interpolatingSpring(stiffness: 260, damping: 22)
 }
 
+private struct WindowVisibleKey: EnvironmentKey { static let defaultValue = true }
+
 private struct StillKey: EnvironmentKey {
     static var defaultValue: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 }
@@ -54,6 +56,11 @@ extension EnvironmentValues {
     public var isStill: Bool {
         get { self[StillKey.self] }
         set { self[StillKey.self] = newValue }
+    }
+    /// False while the window is closed, hidden or covered. Release readers and timers then.
+    public internal(set) var isWindowVisible: Bool {
+        get { self[WindowVisibleKey.self] }
+        set { self[WindowVisibleKey.self] = newValue }
     }
 }
 

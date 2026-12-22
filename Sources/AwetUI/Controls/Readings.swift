@@ -19,7 +19,7 @@ public struct Reading: View {
     public var body: some View {
         HStack(spacing: 7) {
             Icon(icon, size: 17, color: hovering ? .ink : .ink2)
-            Text(value).font(.reading).foregroundStyle(Color.ink).monospacedDigit().lineLimit(1).fixedSize()
+            Text(value).font(.reading).foregroundStyle(Color.ink).lineLimit(1).fixedSize()
                 .contentTransition(.numericText())
         }
         .motion(Motion.snap, value: value)
@@ -34,6 +34,7 @@ public struct Reading: View {
         .padding(-6)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
+        .accessibilityAddTraits(.isStaticText)
         .accessibilityValue(value)
         .accessibilityHint(detail)
     }
@@ -50,8 +51,9 @@ private struct ReadingTip: ViewModifier {
 
 private struct FocusForward: ViewModifier {
     let focused: Bool
+    @Environment(\.showsFocus) private var showsFocus: Bool
     @Environment(\.tipFocus) private var tipFocus: (@MainActor (Bool) -> Void)?
-    func body(content: Content) -> some View { content.onChange(of: focused) { tipFocus?(focused) } }
+    func body(content: Content) -> some View { content.onChange(of: focused && showsFocus) { tipFocus?(focused && showsFocus) } }
 }
 
 /// Readings spread over a white bar, 48 high.
