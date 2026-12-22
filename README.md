@@ -4,6 +4,8 @@ Awet keeps a Mac in good shape: it stops charging at a limit you choose, cleans 
 SSD, and opens everything for a kind of work with one click. It lives in the menu bar and in the notch, together with a pixel mascot.
 The app speaks casual Indonesian, and English.
 
+![The charge limit](docs/images/battery.png)
+
 macOS 14 or later. Charging control needs an Apple silicon MacBook; everything else works on any Mac.
 
 ## What it does
@@ -17,7 +19,14 @@ macOS 14 or later. Charging control needs an Apple silicon MacBook; everything e
 | **Setup** | Apps, files, websites, Terminal commands, window places and a Mac mode for one kind of work. Opens by click, shortcut, schedule, display, disk or Wi-Fi |
 | **Mac** | Processor, memory, temperature and network; the health of the SSD, what wrote to it today, a daily budget, safe unplugging |
 
+| | |
+|---|---|
+| ![Cleaning](docs/images/clean.png) | ![Removing an app](docs/images/uninstall.png) |
+| ![What fills the disk](docs/images/map.png) | ![The SSD](docs/images/ssd.png) |
+
 The island in the notch shows agents (Claude Code, Codex), the battery, music, the calendar and more. The mascot tells what needs you.
+
+![The island](docs/images/island.png)
 
 ## How the charge limit works
 

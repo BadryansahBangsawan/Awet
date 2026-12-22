@@ -14,4 +14,9 @@ Date: 2026-12-22. Status: accepted (the owner delegated these decisions).
 | Updates with Sparkle from a Cloudflare Worker and R2 | The repository is private, so GitHub release files cannot be downloaded by users |
 | Watt cap by switching charging on and off | No documented current limit exists on this hardware (2,126 SMC keys listed; `CHTL` and `CHTU` are writable but their meaning is unknown, so they are never written) |
 
+Accepted risk: library validation is off, because Sparkle's framework has no team to match. A program that already runs as the user
+can load its own code into Awet and then talk to the helper. The helper therefore offers nothing worth stealing: charge
+settings with fixed bounds, no path, no command, no text that it runs. The worst such a program can do is charge the
+battery to 100 % or let it run down to the safe floor. A Developer ID would close this.
+
 Consequences: without notarization, the first launch on another Mac needs "Open Anyway". Selling Awet needs the paid Apple program.
