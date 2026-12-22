@@ -167,6 +167,9 @@ codesign --verify --deep --strict "$APP" || fail "installed app does not verify"
 [ "$(requirement "$APP")" = "$before" ] || fail "designated requirement changed"
 echo "$before"
 ok "Sparkle installed 1.0.1 over 1.0.0; same designated requirement"
+sleep 5
+! pgrep -f "$APP/Contents/MacOS/Awet" >/dev/null || fail "the real Awet was opened: it would write into this user's Library"
+ok "the installed update stayed closed"
 # What one update leaves in the user's Library (the list in Packaging/UNINSTALL.md).
 (cd "$HOME/Library" && find . -maxdepth 3 -name "*$BUNDLE_ID*" 2>/dev/null | sed 's/^/  left behind: /') || true
 

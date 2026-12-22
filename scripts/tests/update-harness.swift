@@ -46,6 +46,11 @@ private final class AutoDriver: NSObject, SPUUserDriver {
     func dismissUpdateInstallation() {}
 }
 
+/// The installed update is the real Awet. Opened, it would run with real services and write into this user's Library.
+private final class StaysClosed: NSObject, SPUUpdaterDelegate {
+    func updaterShouldRelaunchApplication(_ updater: SPUUpdater) -> Bool { false }
+}
+
 @main
 enum Harness {
     @MainActor
@@ -54,10 +59,10 @@ enum Harness {
         let application = NSApplication.shared
         application.setActivationPolicy(.prohibited)
 
-        let driver = AutoDriver()
+        let driver = AutoDriver(), delegate = StaysClosed()
         var installer: SPUUpdater?
         if mode == "install" {
-            let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: nil)
+            let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: delegate)
             do { try updater.start() } catch { say("start failed: \(error.localizedDescription)"); exit(1) }
             updater.checkForUpdates()
             installer = updater
@@ -74,6 +79,6 @@ enum Harness {
             }
         }
         Timer.scheduledTimer(withTimeInterval: 90, repeats: false) { _ in say("timeout"); exit(3) }
-        withExtendedLifetime((driver, installer)) { application.run() }
+        withExtendedLifetime((driver, delegate, installer)) { application.run() }
     }
 }
