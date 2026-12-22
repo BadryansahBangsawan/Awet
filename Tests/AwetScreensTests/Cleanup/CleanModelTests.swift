@@ -1,0 +1,145 @@
+import AwetCore
+import Foundation
+import Testing
+@testable import AwetScreens
+
+@MainActor
+struct CleanModelTests {
+    private func model() -> CleanModel {
+        let model = CleanModel()
+        model.stagger = .zero
+        return model
+    }
+
+    private func gigabytes(_ bytes: Int64) -> Double { (Double(bytes) / 1e8).rounded() / 10 }
+
+    @Test func nothingPersonalIsTickedAtFirst() {
+        let model = model(), service = FakeCleanup()
+        let selected = model.selected(in: service.groups)
+        #expect(gigabytes(selected.bytes) == 75.2)
+        for group in service.groups where group.kind.isPersonal { #expect(model.selected(in: group).isEmpty) }
+    }
+
+    @Test func theConfirmationSplitsPermanentFromTrash() {
+        let model = model(), service = FakeCleanup()
+        model.ask(service.groups)
+        #expect(model.isConfirming)
+        #expect(gigabytes(model.askedPermanent) == 46.3 && gigabytes(model.askedTrash) == 28.9)
+    }
+
+    @Test func nothingTickedAsksNothing() {
+        let model = model(), service = FakeCleanup()
+        for group in service.groups { model.setAll(false, group) }
+        model.ask(service.groups)
+        #expect(!model.isConfirming && model.askedItems.isEmpty)
+    }
+
+    @Test func onlyTickedItemsAreCleaned() async {
+        let model = model(), service = FakeCleanup()
+        let mail = service.groups.first { $0.kind == .mail }
+        model.setAll(true, mail ?? JunkGroup(kind: .mail))
+        model.setAll(false, service.groups[0])
+        model.ask(service.groups)
+        await model.confirm(service)
+        #expect(service.cleaned.count == 1)
+        #expect(service.cleaned.first?.contains { $0.name == "Lampiran" } == true)
+        #expect(service.cleaned.first?.contains { $0.name == "Brave" } == false)
+        #expect(service.cleaned.first?.contains { $0.name == "Liburan.mov" } == false)
+        #expect(model.report != nil && !model.isCleaning)
+    }
+
+    @Test func confirmingTwiceCleansOnce() async {
+        let model = model(), service = FakeCleanup()
+        model.ask(service.groups)
+        await model.confirm(service)
+        await model.confirm(service)
+        #expect(service.cleaned.count == 1)
+    }
+
+    @Test func theDoneScreenPutsPermanentFirstAndKeepsTrashVisible() async {
+        let model = model(), service = FakeCleanup()
+        model.ask(service.groups)
+        await model.confirm(service)
+        #expect(model.report?.ordered.map(\.kind) == [.cache, .developer, .aiTools, .project, .installer])
+        #expect(gigabytes(model.report?.trashedBytes ?? 0) == 28.9)
+        // Trash is not free space: only the permanent part was added.
+        #expect(gigabytes(service.disk.freeBytes) == 64.1)
+    }
+
+    @Test func refusedItemsAreListedAndCanBeTriedAgain() async {
+        let model = model(), service = FakeCleanup()
+        service.refused = [.init(path: "/demo/Gradle", reason: "dipakai")]
+        model.ask(service.groups)
+        await model.confirm(service)
+        #expect(model.failures == service.refused)
+        #expect(model.report?.failedItems.map(\.name) == ["Gradle"])
+        #expect(model.report?.outcomes.first { $0.kind == .developer }?.items.map(\.name) == ["Cargo"])
+
+        service.refused = []
+        model.retry(service)
+        #expect(model.report == nil && model.isConfirming)
+        #expect(model.askedItems.map(\.name) == ["Gradle"])
+    }
+
+    @Test func puttingBackSendsOnlyThatKindAndShrinksTheTrash() async {
+        let model = model(), service = FakeCleanup()
+        model.ask(service.groups)
+        await model.confirm(service)
+        await model.putBack(.project, service)
+        #expect(Set(service.putBackRequests.first?.trashed.keys.map(\.lastPathComponent) ?? []) == ["node_modules", "target"])
+        #expect(gigabytes(model.report?.trashedBytes ?? 0) == 4.3)
+        await model.putBack(.project, service)
+        #expect(service.putBackRequests.count == 1)
+    }
+
+    @Test func aFailedPutBackStaysInTheTrash() async {
+        let model = model(), service = FakeCleanup()
+        service.putBackFailures = [.init(path: "/demo/Xcode.xip", reason: "sudah ada")]
+        model.ask(service.groups)
+        await model.confirm(service)
+        await model.putBack(.installer, service)
+        #expect(model.failures == service.putBackFailures)
+        #expect(gigabytes(model.report?.trashedBytes ?? 0) == 28.9)
+    }
+
+    @Test func permanentKindsCannotBePutBack() async {
+        let model = model(), service = FakeCleanup()
+        model.ask(service.groups)
+        await model.confirm(service)
+        #expect(model.report?.restorable(.cache) == nil)
+        #expect(model.report?.restorable(.installer) != nil)
+    }
+
+    @Test func staggeredDrainingEndsWithEverythingDrained() async {
+        let model = CleanModel(), service = FakeCleanup()
+        model.stagger = .milliseconds(1)
+        model.ask(service.groups)
+        let asked = model.askedItems.bytes
+        await model.confirm(service)
+        #expect(model.drained.values.reduce(0, +) == asked)
+        #expect(model.drainCount == 5)
+    }
+
+    @Test func stagesFollowTheService() {
+        let service = FakeCleanup()
+        func stage() -> CleanModel.Stage { CleanModel.stage(of: service, hasReport: false, isCleaning: false) }
+        #expect(stage() == .ready)
+        service.isScanning = true
+        #expect(stage() == .scanning)
+        service.isScanning = false
+        service.groups = JunkKind.allCases.map { JunkGroup(kind: $0, state: .ready) }
+        #expect(stage() == .clean)
+        // A cancelled scan has found nothing yet, which is not the same as clean.
+        service.groups = JunkKind.allCases.map { JunkGroup(kind: $0) }
+        #expect(stage() == .ready)
+        service.hasDiskAccess = false
+        #expect(stage() == .noAccess)
+    }
+
+    @Test func fillLevelsMatchTheDesign() {
+        #expect(FillLevel.tile(31_400_000_000).rounded() == 86)
+        #expect(FillLevel.tile(0) == 0)
+        #expect(FillLevel.tile(4_000) >= 6)
+        #expect(FillLevel.tile(900_000_000_000) <= 96)
+    }
+}
