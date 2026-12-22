@@ -97,6 +97,34 @@ import Testing
         #expect(bench.passedLimit == nil)
     }
 
+    // MARK: Booked wakes
+
+    @Test func theFloorWakeIsCancelledAfterWaking() {
+        let bench = HelperBench(level: 8)
+        bench.run(10)
+        bench.mac.lidClosed = true
+        bench.core.prepareForSleep { bench.mac.advance($0) }
+        #expect(bench.bookedWake != nil)
+        bench.mac.advance(60)
+        bench.wakeUp()
+        bench.run(30)
+        #expect(bench.bookedWake == nil)
+    }
+
+    /// Both a charge from the floor and a charging step book wakes, and macOS can only cancel all of them.
+    @Test func leavingTheFloorInSleepKeepsTheWakeOfTheNextStep() throws {
+        let bench = HelperBench(level: 40)
+        try bench.allowSleepCharging()
+        bench.run(10)
+        bench.sleep(hours: 1)
+        try #require(HelperStore.runState(in: bench.folder)?.sleepCharging == "on")
+        bench.wakeUp()
+        bench.mac.mAh = 0.08 * bench.mac.fullMAh
+        bench.run(10)
+        bench.sleep(hours: 8)
+        #expect(bench.mac.level > 65 && bench.mac.level <= 80)
+    }
+
     // MARK: A sudden end
 
     /// The process dies right after its n-th write, in every phase of a day. Then launchd starts it again, or the

@@ -154,7 +154,8 @@ package final class HelperCore {
     /// Below the floor charging is allowed whatever happens, so also when macOS refuses the wake or it never comes.
     private func bookFloorWake(_ reading: BatteryReading?, floor: Int) {
         guard engine.chargesFromFloorAsleep, reading?.adapterConnected != false else {
-            floorWake = nil
+            // Only once awake: macOS cancels all wakes, and in sleep one of them may end a charging step.
+            if !engine.isAsleep, floorWake != nil { cancelWakes() }
             return
         }
         guard around.now() >= floorWake ?? .distantPast else { return }
@@ -165,6 +166,11 @@ package final class HelperCore {
         }
         let date = around.now().addingTimeInterval(min(max(enough ?? 0, 120), 900))
         if around.scheduleWake(date) { floorWake = date }
+    }
+
+    private func cancelWakes() {
+        floorWake = nil
+        around.cancelWake()
     }
 
     private func handsOff(_ sample: HardwareSample?, _ phase: ChargePhase) -> TimeInterval {
@@ -328,7 +334,7 @@ package final class HelperCore {
                 lidClosed: sample.lidClosed, pluggedIn: reading.adapterConnected, wantsCharge: wantedCharge,
                 secondsToLimit: SleepCharging.secondsToLimit(reading, level: level, highestWatts: state.highestWatts ?? 0),
                 wokenByTimer: around.wokenByTimer(), system: around.system),
-            requested: store.wantsSleepCharging, schedule: around.scheduleWake, cancel: around.cancelWake)
+            requested: store.wantsSleepCharging, schedule: around.scheduleWake, cancel: cancelWakes)
         if state.wakeRecord != sleepCharging.record {
             state.wakeRecord = sleepCharging.record
             store.save(state)
