@@ -78,7 +78,12 @@ final class FakeMac: AppControl, FileLooking, PageReading, WindowControl, Survey
         return true
     }
     var terminals: Set<String> = ["com.apple.Terminal"]
-    func isTerminal(_ app: AppReference) async -> Bool { locked { terminals.contains(app.bundleID) } }
+    /// Makes looking into other apps slow, in real seconds.
+    var planDelay = 0.0
+    func isTerminal(_ app: AppReference) async -> Bool {
+        if planDelay > 0 { try? await Task.sleep(for: .seconds(planDelay)) }
+        return locked { terminals.contains(app.bundleID) }
+    }
     func run(script: URL, in terminal: URL) async throws -> Bool {
         note("script")
         return locked { self.terminal }(script)
@@ -261,4 +266,4 @@ func eventually(_ condition: () -> Bool) async -> Bool {
     return condition()
 }
 /// Long enough for something wrong to show itself.
-func settle() async { try? await Task.sleep(for: .milliseconds(80)) }
+func settle() async { try? await Task.sleep(for: .milliseconds(200)) }

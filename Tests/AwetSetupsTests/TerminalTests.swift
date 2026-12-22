@@ -92,14 +92,15 @@ struct RunningWorkTests {
 
     /// Real processes: a pseudo terminal with a shell and a job, held by this test instead of a terminal app.
     @Test func `real shells are read from the running system`() async throws {
-        func inspect() async -> RunningWork {
-            RunningWork.inspect(
-                RunningApp(pid: getpid(), app: AppReference(bundleID: "test.runner", name: "Penguji Awet")), isTerminal: false, processes: await ProcessTable().processes())
-        }
         let window = try PseudoTerminal(["/bin/zsh", "-f", "-i"], environment: [:])
         defer { window.close() }
-        func jobs() async -> [String] { await inspect().jobs.filter { job in ["sleep", "zsh"].contains(job.name) }.map(\.name) }
-        try? await Task.sleep(for: .milliseconds(300))
+        // Only this window: other tests run shells at the same time.
+        let app = RunningApp(pid: window.pid, app: AppReference(bundleID: "test.window", name: "Jendela"))
+        func jobs() async -> [String] {
+            RunningWork.inspect(app, isTerminal: false, processes: await ProcessTable().processes()).jobs.map(\.name)
+        }
+        // The window starts as a small launcher that turns into the shell.
+        for _ in 0..<100 where await !jobs().isEmpty || !window.hasShell { try? await Task.sleep(for: .milliseconds(50)) }
         #expect(await jobs().isEmpty)
         window.type("sleep 4747\n")
         var found: [String] = []
@@ -235,6 +236,8 @@ final class PseudoTerminal: @unchecked Sendable {
         master.readabilityHandler = { _ = $0.availableData }
         try process.run()
     }
+    var pid: Int32 { process.processIdentifier }
+    var hasShell: Bool { children(of: pid).contains { ProcessTable.path(of: $0) == "/bin/zsh" } }
     func type(_ text: String) { master.write(Data(text.utf8)) }
     func close() {
         master.readabilityHandler = nil

@@ -150,6 +150,23 @@ struct TriggerTests {
         #expect(service.offers.map(\.setupID) == [study.id])
     }
 
+    @Test func `the second of two is offered even when the first is done at once`() async {
+        defer { done() }
+        mac.install("test.chat", running: true)
+        // Nothing to open or look at, so this one ends while the other is still being planned.
+        bench.save("Kosong") {
+            $0.triggers = [SetupTrigger(kind: .schedule(days: Self.weekdays, minute: 540), start: .atOnce)]
+            $0.closesOthers = false
+        }
+        let study = scheduled("Kuliah", .atOnce, [bench.app("test.music")])
+        mac.planDelay = 0.2
+        await start()
+        mac.now = date("2026-12-22 09:00")
+        #expect(await eventually { service.lastReport != nil })
+        try? await Task.sleep(for: .milliseconds(700))
+        #expect(!mac.isOpen("test.music") && service.offers.map(\.setupID) == [study.id])
+    }
+
     @Test func `a trigger during a switch waits until the switch is over`() async {
         defer { done() }
         let first = bench.save("Bengkel", [bench.app("test.chat"), bench.app("test.viewer")])
@@ -245,8 +262,8 @@ struct TriggerTests {
         mac.network = .network("Kantor")
         bench.desk.granted.insert(.location)
         bench.desk.onChange?()
-        await settle()
-        #expect(service.surroundings.wifi == "Kantor" && service.offers.isEmpty)
+        #expect(await eventually { service.surroundings.wifi == "Kantor" })
+        #expect(service.offers.isEmpty)
         mac.network = .off
         mac.send(.wifi)
         await settle()
