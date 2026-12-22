@@ -44,10 +44,7 @@ struct CleanPage: View {
     }
 
     private var rescanShortcut: some View {
-        Button("") { Task { await rescan() } }
-            .keyboardShortcut("r")
-            .opacity(0)
-            .accessibilityHidden(true)
+        KeyShortcut(key: KeyboardShortcut("r")) { Task { await rescan() } }
     }
 
     private func rescan() async {

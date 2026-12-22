@@ -46,7 +46,8 @@ private struct WindowCardHost<Card: View>: NSViewRepresentable {
         }
 
         func refresh() {
-            guard let content, let root = window?.contentView else {
+            // Beside the window's hosting view, not inside it: SwiftUI never draws a view added to its own.
+            guard let content, let below = window?.contentView, let frameView = below.superview else {
                 host?.removeFromSuperview()
                 host = nil
                 return
@@ -56,10 +57,10 @@ private struct WindowCardHost<Card: View>: NSViewRepresentable {
                 return
             }
             let made = NSHostingView(rootView: content)
-            made.frame = root.bounds
+            made.frame = below.frame
             made.autoresizingMask = [.width, .height]
             made.safeAreaRegions = []
-            root.addSubview(made)
+            frameView.addSubview(made, positioned: .above, relativeTo: below)
             host = made
             window?.makeFirstResponder(made)
         }

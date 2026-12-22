@@ -89,11 +89,8 @@ struct MapPage: View {
     }
 
     private var backShortcut: some View {
-        Button("") { back(model.trail.count - 1) }
-            .keyboardShortcut(.cancelAction)
+        KeyShortcut(key: .cancelAction) { back(model.trail.count - 1) }
             .disabled(model.trail.isEmpty)
-            .opacity(0)
-            .accessibilityHidden(true)
     }
 
     private func back(_ depth: Int) {
@@ -121,7 +118,8 @@ struct MapPage: View {
     private var water: some View {
         let _ = physics.frame
         return ZStack(alignment: .topLeading) {
-            Canvas { context, size in drawWater(in: context, size: size) }
+            // The surface is captured by value so that every frame is drawn, see `GrainLayer`.
+            Canvas { [surface = physics.surface] context, size in Self.drawWater(surface, in: context, size: size) }
                 .accessibilityHidden(true)
             Text(t("%@ kosong", Fmt.bytes(services.cleanup.disk.freeBytes)))
                 .font(.body13)
@@ -141,12 +139,12 @@ struct MapPage: View {
         .onContinuousHover(coordinateSpace: .named("map")) { hover($0) }
     }
 
-    private func drawWater(in context: GraphicsContext, size: CGSize) {
+    private static func drawWater(_ surface: WaterSurface, in context: GraphicsContext, size: CGSize) {
         var path = Path()
         let steps = 96
         for i in 0...steps {
             let q = Double(i) / Double(steps)
-            let y = BubblePhysics.waterTop + sin(q * 4 * .pi) * 3 + physics.surface.value(at: q)
+            let y = BubblePhysics.waterTop + sin(q * 4 * .pi) * 3 + surface.value(at: q)
             let point = CGPoint(x: q * size.width, y: y)
             if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
         }

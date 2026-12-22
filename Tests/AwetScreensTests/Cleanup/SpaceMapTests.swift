@@ -63,7 +63,17 @@ struct SpaceMapTests {
         physics.nudge("n0", from: .zero)
         var frames = 0
         while physics.step(1.0 / 60), frames < 1000 { frames += 1 }
-        #expect(frames < 400)
+        // Well before the five second cap, which is only the last resort.
+        #expect(frames < 200)
+    }
+
+    @Test func aBurstComesToRestByItself() {
+        let physics = BubblePhysics()
+        physics.load(demo, in: size, from: CGPoint(x: 300, y: 200))
+        var frames = 0
+        while physics.step(1.0 / 60), frames < 1000 { frames += 1 }
+        #expect(frames < 290)
+        #expect(worstOverlap(physics.bodies) < 6)
     }
 
     @Test func manyFoldersBecomeFourteenBubbles() {

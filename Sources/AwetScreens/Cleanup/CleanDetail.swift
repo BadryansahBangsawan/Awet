@@ -34,11 +34,8 @@ struct CleanDetail: View {
         .frame(width: area.width, height: area.height, alignment: .top)
         .onExitCommand { model.opened = nil }
         .background {
-            Button("") { model.opened = nil }
-                .keyboardShortcut(.cancelAction)
+            KeyShortcut(key: .cancelAction) { model.opened = nil }
                 .disabled(model.isConfirming)
-                .opacity(0)
-                .accessibilityHidden(true)
         }
     }
 

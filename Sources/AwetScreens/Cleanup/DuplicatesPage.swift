@@ -95,7 +95,7 @@ struct DuplicatesPage: View {
             }
             .frame(maxHeight: .infinity)
             PillButton(
-                files ? t("Buang %lld salinan", count) : t("Buang %lld foto", count), icon: .trash2, width: .infinity,
+                count == 0 ? t("Belum ada yang dicentang") : files ? t("Buang %lld salinan", count) : t("Buang %lld foto", count), icon: .trash2, width: .infinity,
                 height: 52, isBusy: model.isTrashing
             ) { model.isConfirming = true }
             .disabled(count == 0)

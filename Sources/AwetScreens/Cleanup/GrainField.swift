@@ -73,8 +73,10 @@ struct GrainLayer: View {
 
     var body: some View {
         let _ = field.frame
-        Canvas { context, _ in
-            for grain in field.grains {
+        // The drawing captures the grains themselves: a closure that only holds the field looks unchanged
+        // to SwiftUI, which then leaves the last frame on screen.
+        Canvas { [grains = field.grains] context, _ in
+            for grain in grains {
                 var faded = context
                 faded.opacity = 1 - max(0, grain.age / grain.life - 0.6) * 2.5
                 let box = CGRect(x: grain.x - grain.radius, y: grain.y - grain.radius, width: grain.radius * 2, height: grain.radius * 2)
@@ -110,7 +112,8 @@ final class Counter: FrameDriven {
 
     func step(_ dt: Double) -> Bool {
         spring.step(dt)
-        if spring.isSettled { spring.settle() }
+        // Bytes are huge numbers: stop once the difference is too small to be printed, or the count never rests.
+        if spring.isSettled || abs(spring.value - spring.target) < 500_000 { spring.settle() }
         value = max(0, spring.value)
         return !spring.isSettled
     }

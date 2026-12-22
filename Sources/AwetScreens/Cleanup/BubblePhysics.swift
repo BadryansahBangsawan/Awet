@@ -23,6 +23,8 @@ final class BubblePhysics: FrameDriven {
     @ObservationIgnored private var held: (id: String, point: CGPoint)?
     /// Seconds left before everything is forced to rest, so it never costs energy forever.
     @ObservationIgnored private var awake = 0.0
+    /// Seconds without any bubble actually moving. Packed bubbles keep a velocity while standing still.
+    @ObservationIgnored private var quiet = 0.0
 
     /// The water line, from the top of the tank.
     static let waterTop = 34.0
@@ -39,49 +41,88 @@ final class BubblePhysics: FrameDriven {
 
     /// The packing of the approved design: several starting spirals, the one with the least overlap wins.
     static func pack(_ radii: [Double], in size: CGSize) -> [CGPoint] {
-        let w = size.width, h = size.height, top = waterTop + 2
-        let trials = radii.count > 8 ? 12 : 40, rounds = radii.count > 8 ? 800 : 1500
+        let count = radii.count
+        let trials = count > 8 ? 12 : 40, rounds = count > 8 ? 800 : 1500
+        var x = [Double](repeating: 0, count: count), y = x
         var best = Double.infinity, kept: [CGPoint] = []
-        for trial in 0..<trials {
-            var p = radii.indices.map { i -> CGPoint in
-                let q = Double(i) * 2.4 + Double(trial) * 0.37
-                return CGPoint(
-                    x: w * (0.5 + (0.2 + Double(trial % 5) * 0.06) * cos(q)), y: (top + h) / 2 + (h - top) * 0.25 * sin(q))
-            }
-            for _ in 0..<rounds {
-                for i in p.indices {
-                    p[i].x += (w / 2 - p[i].x) * 0.0006
-                    p[i].y += ((top + h) / 2 - p[i].y) * 0.0006
-                }
-                for i in p.indices {
-                    for j in p.indices.dropFirst(i + 1) {
-                        let dx = p[j].x - p[i].x, dy = p[j].y - p[i].y, d = max(0.1, hypot(dx, dy))
-                        let overlap = radii[i] + radii[j] + gap - d
-                        guard overlap > 0 else { continue }
-                        let q = radii[j] / (radii[i] + radii[j])
-                        p[i].x -= dx / d * overlap * q
-                        p[i].y -= dy / d * overlap * q
-                        p[j].x += dx / d * overlap * (1 - q)
-                        p[j].y += dy / d * overlap * (1 - q)
+        // Plain buffers: this runs on the main actor, and through array accessors a debug build takes seconds.
+        radii.withUnsafeBufferPointer { r in
+            x.withUnsafeMutableBufferPointer { x in
+                y.withUnsafeMutableBufferPointer { y in
+                    var trial = 0
+                    // A trial without any overlap cannot be beaten.
+                    while trial < trials, best > 0 {
+                        spiral(x, y, trial: trial, in: size)
+                        var round = 0
+                        while round < rounds {
+                            settle(x, y, r, in: size)
+                            round &+= 1
+                        }
+                        let worst = overlap(x, y, r)
+                        if worst < best {
+                            best = worst
+                            kept = (0..<count).map { CGPoint(x: x[$0], y: y[$0]) }
+                        }
+                        trial &+= 1
                     }
                 }
-                for i in p.indices {
-                    p[i].x = max(radii[i] + 9, min(w - radii[i] - 9, p[i].x))
-                    p[i].y = max(top + radii[i] + 5, min(h - radii[i] - 9, p[i].y))
-                }
-            }
-            var worst = 0.0
-            for i in p.indices {
-                for j in p.indices.dropFirst(i + 1) {
-                    worst = max(worst, radii[i] + radii[j] - hypot(p[i].x - p[j].x, p[i].y - p[j].y))
-                }
-            }
-            if worst < best {
-                best = worst
-                kept = p
             }
         }
         return kept
+    }
+
+    private typealias Buffer = UnsafeMutableBufferPointer<Double>
+    private static let top = waterTop + 2
+
+    private static func spiral(_ x: Buffer, _ y: Buffer, trial: Int, in size: CGSize) {
+        let w = size.width, h = size.height
+        for i in 0..<x.count {
+            let q = Double(i) * 2.4 + Double(trial) * 0.37
+            x[i] = w * (0.5 + (0.2 + Double(trial % 5) * 0.06) * cos(q))
+            y[i] = (top + h) / 2 + (h - top) * 0.25 * sin(q)
+        }
+    }
+
+    /// One round: a pull to the middle, apart from each other, back inside the tank.
+    private static func settle(_ x: Buffer, _ y: Buffer, _ r: UnsafeBufferPointer<Double>, in size: CGSize) {
+        let w = size.width, h = size.height, midY = (top + size.height) / 2, count = x.count
+        var i = 0
+        while i < count {
+            x[i] += (w / 2 - x[i]) * 0.0006
+            y[i] += (midY - y[i]) * 0.0006
+            i &+= 1
+        }
+        i = 0
+        while i < count {
+            var j = i &+ 1
+            while j < count {
+                let dx = x[j] - x[i], dy = y[j] - y[i], reach = r[i] + r[j] + gap, square = dx * dx + dy * dy
+                if square < reach * reach {
+                    let d = max(0.1, square.squareRoot()), share = r[j] / (r[i] + r[j])
+                    let pushX = dx / d * (reach - d), pushY = dy / d * (reach - d)
+                    x[i] -= pushX * share
+                    y[i] -= pushY * share
+                    x[j] += pushX * (1 - share)
+                    y[j] += pushY * (1 - share)
+                }
+                j &+= 1
+            }
+            i &+= 1
+        }
+        i = 0
+        while i < count {
+            x[i] = max(r[i] + 9, min(w - r[i] - 9, x[i]))
+            y[i] = max(top + r[i] + 5, min(h - r[i] - 9, y[i]))
+            i &+= 1
+        }
+    }
+
+    private static func overlap(_ x: Buffer, _ y: Buffer, _ r: UnsafeBufferPointer<Double>) -> Double {
+        var worst = 0.0
+        for i in 0..<x.count {
+            for j in (i + 1)..<max(i + 1, x.count) { worst = max(worst, r[i] + r[j] - hypot(x[i] - x[j], y[i] - y[j])) }
+        }
+        return worst
     }
 
     /// New contents. With `origin` they grow out of that point and push each other into place.
@@ -141,15 +182,19 @@ final class BubblePhysics: FrameDriven {
 
     private func wake() {
         awake = 5
+        quiet = 0
         FrameClock.shared.wake(self)
     }
 
     func step(_ dt: Double) -> Bool {
         awake -= dt
+        let before = bodies.map { CGPoint(x: $0.x, y: $0.y) }
         advance(dt)
         surface.tick()
         frame += 1
-        let moving = held != nil || bodies.contains { hypot($0.vx, $0.vy) > 4 || !$0.grow.isSettled } || !surface.isStill
+        let travel = zip(before, bodies).map { hypot($1.x - $0.x, $1.y - $0.y) }.max() ?? 0
+        quiet = travel < 8 * dt && bodies.allSatisfy(\.grow.isSettled) ? quiet + dt : 0
+        let moving = held != nil || quiet < 0.25 || !surface.isStill
         if moving && (awake > 0 || held != nil) { return true }
         for i in bodies.indices {
             bodies[i].grow.settle()
@@ -163,7 +208,8 @@ final class BubblePhysics: FrameDriven {
     /// One step of the physics, without the clock.
     func advance(_ dt: Double) {
         let w = size.width, h = size.height, top = Self.waterTop
-        let damping = pow(0.95, dt * 60)
+        // Left alone for a while, the water gets thicker so that the slow drift to the middle ends.
+        let damping = pow(held == nil && awake < 3.5 ? 0.84 : 0.95, dt * 60)
         for i in bodies.indices {
             bodies[i].grow.step(dt)
             if held?.id == bodies[i].id, let target = held?.point {
