@@ -1,5 +1,6 @@
 import AppKit
 import AwetCore
+import AwetScreens
 import Foundation
 import Testing
 @testable import AwetApp
@@ -141,5 +142,36 @@ struct NotificationWatcherTests {
             NotificationWatcher(services: services, sender: sender, defaults: defaults, freeBytes: { nil }, isInFront: { false }).check()
         }
         #expect(sender.sent == [.update])
+    }
+}
+
+@MainActor
+struct MainWindowTests {
+    private func window(keepsFor: Duration) -> MainWindowController {
+        let services = Demo.services()
+        return MainWindowController(
+            services: services, navigator: Navigator(), hooks: Composition.settingsHooks(services, demo: true) {}, reduceMotion: true,
+            keepsFor: keepsFor
+        ) {}
+    }
+    private let closing = Notification(name: NSWindow.willCloseNotification)
+
+    @Test func aClosedWindowLetsItsPicturesGoAndDrawsAgainWhenOpened() async throws {
+        let window = window(keepsFor: .zero)
+        #expect(window.isDrawn)
+        window.windowWillClose(closing)
+        while window.isDrawn { try await Task.sleep(for: .milliseconds(5)) }
+        window.reload()
+        #expect(!window.isDrawn)
+        window.prepare()
+        #expect(window.isDrawn)
+    }
+
+    @Test func openingAgainSoonKeepsWhatWasOnScreen() async {
+        let window = window(keepsFor: .milliseconds(20))
+        window.windowWillClose(closing)
+        window.prepare()
+        try? await Task.sleep(for: .milliseconds(80))
+        #expect(window.isDrawn)
     }
 }
