@@ -216,8 +216,6 @@ public protocol StorageService: AnyObject, Observable {
     var swapShare: SwapShare? { get }
     /// Up to 90 days, oldest first, today last. One entry only on the first day.
     var history: [StorageDay] { get }
-    /// False without the Awet helper: system processes are only part of the "Sistem" row. Always false today.
-    var readsSystemProcesses: Bool { get }
     var ejectBeforeSleep: Bool { get }
     /// Apps the user chose to leave alone.
     var ignoredApps: [AppWrite] { get }

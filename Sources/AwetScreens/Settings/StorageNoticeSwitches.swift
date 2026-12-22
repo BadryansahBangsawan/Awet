@@ -10,7 +10,6 @@ public struct StorageNoticeSwitches {
 
     public func isOn(_ kind: StorageNotice.Kind) -> Bool { defaults.object(forKey: key(kind)) as? Bool ?? true }
     public func set(_ kind: StorageNotice.Kind, _ on: Bool) { defaults.set(on, forKey: key(kind)) }
-    public func allows(_ kind: StorageNotice.Kind, master: Bool) -> Bool { master && isOn(kind) }
 
     static func title(_ kind: StorageNotice.Kind) -> String {
         switch kind {

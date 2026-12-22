@@ -14,7 +14,6 @@ public final class DemoStorage: StorageService {
     public var appsToday: [AppWrite]
     public var swapShare: SwapShare?
     public var history: [StorageDay]
-    public var readsSystemProcesses = false
     public var ejectBeforeSleep = false
     public var ignoredApps: [AppWrite] = []
     public var ejection: Ejection?

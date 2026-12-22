@@ -5,7 +5,6 @@ import SwiftUI
 /// Baterai, Sekarang: the tank, the power flow, four readings and today.
 struct BatteryNowPage: View {
     @Environment(\.services) private var services: AppServices
-    @Environment(\.roomSize) private var roomSize: CGSize
 
     var body: some View {
         let battery = services.battery

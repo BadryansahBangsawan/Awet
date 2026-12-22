@@ -21,10 +21,6 @@ extension CompanionController {
         "news-offer", "news-offer-close", "news-ssd", "news-ssd-trouble", "news-ejected", "mascot-ssd",
     ]
 
-    public static func snapshot(name: String) -> NSImage {
-        snapshot(name: name, mascotFolder: AwetResources.url("mascots"))
-    }
-
     static func snapshot(name: String, mascotFolder: URL) -> NSImage {
         let scene = SnapshotScene(name: name, sheet: SpriteSheet(id: "oyen", folder: mascotFolder))
         let renderer = ImageRenderer(content: scene.environment(\.isStill, true).environment(\.colorScheme, .dark))

@@ -6,7 +6,6 @@ struct TileGrid {
     var rows: Int
     var count: Int
     static let gap: CGFloat = 13
-    static let columns = 3
 
     var tile: CGSize {
         let width = (area.width - Self.gap * 2) / 3

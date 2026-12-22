@@ -9,7 +9,6 @@ struct AppLeftoverScanner {
 
     struct Context {
         let evidence: AppEvidence
-        let otherSummaries: [InstalledAppSummary]
         let forgottenReceipts: Set<String>
         let includePermissions: Bool
         let refreshExtensions: Bool
@@ -28,7 +27,6 @@ struct AppLeftoverScanner {
             measuresSizes: Bool = true
         ) {
             self.evidence = evidence
-            self.otherSummaries = otherSummaries
             self.forgottenReceipts = forgottenReceipts
             self.includePermissions = includePermissions
             self.refreshExtensions = refreshExtensions

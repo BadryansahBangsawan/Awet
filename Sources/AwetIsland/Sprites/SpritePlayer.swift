@@ -43,8 +43,6 @@ struct SpritePlayer: Equatable, Sendable {
     /// nil when this picture stays: a single frame, or the end of a row that does not loop.
     func nextChange(after now: TimeInterval) -> TimeInterval? { step(at: now).next }
 
-    func isOver(at now: TimeInterval) -> Bool { !loops && now - started >= length }
-
     private func step(at now: TimeInterval) -> (frame: Int, next: TimeInterval?) {
         guard frames > 1 else { return (0, nil) }
         let age = max(0, now - started)

@@ -16,7 +16,6 @@ final class FakeStorage: StorageService {
     var appsToday: [AppWrite] { demo.appsToday }
     var swapShare: SwapShare? { demo.swapShare }
     var history: [StorageDay] { demo.history }
-    var readsSystemProcesses: Bool { false }
     var ejectBeforeSleep: Bool { demo.ejectBeforeSleep }
     var ignoredApps: [AppWrite] { demo.ignoredApps }
     var ejection: Ejection?
@@ -201,12 +200,11 @@ struct SSDModelTests {
         #expect(storage.ejection == nil && model.place == .home)
     }
 
-    @Test func eachNoticeHasASwitchUnderTheMainOne() {
+    @Test func eachNoticeHasItsOwnSwitch() {
         let switches = StorageNoticeSwitches(defaults: MemoryDefaults())
-        for kind in StorageNotice.Kind.allCases { #expect(switches.allows(kind, master: true)) }
+        for kind in StorageNotice.Kind.allCases { #expect(switches.isOn(kind)) }
         switches.set(.budget, false)
-        #expect(!switches.allows(.budget, master: true) && switches.allows(.lowSpace, master: true))
-        #expect(!switches.allows(.lowSpace, master: false))
+        #expect(!switches.isOn(.budget) && switches.isOn(.lowSpace))
     }
 
     @Test(arguments: [("cabut ssd", "page.mac.ssd.eject"), ("eject", "page.mac.ssd.eject"), ("ssd", "page.mac.ssd")])

@@ -95,11 +95,3 @@ private struct RoomView: View {
         .frame(height: 36)
     }
 }
-
-/// Stands in for a page whose room is not built yet.
-struct PlaceholderPage: View {
-    let title: String
-    var body: some View {
-        StateMessage(.wrench, level: 40, color: .sand2, title: title, detail: t("Ruang ini lagi disiapin"))
-    }
-}

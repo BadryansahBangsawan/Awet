@@ -58,10 +58,8 @@ extension Font {
 /// Spacing and radii used by more than one screen.
 public enum Metrics {
     public static let windowSize = CGSize(width: 808, height: 600)
-    /// Left edge and width of a room inside the window at its smallest size.
+    /// Left edge of a room inside the window at its smallest size.
     public static let roomX: CGFloat = 108
-    public static let roomWidth: CGFloat = 684
-    public static let bodyHeight: CGFloat = 524
     public static let railWidth: CGFloat = 84
     public static let gap: CGFloat = 12
     public static let tankRadius: CGFloat = 16

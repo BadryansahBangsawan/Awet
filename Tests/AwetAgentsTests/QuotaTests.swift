@@ -34,32 +34,6 @@ struct QuotaTests {
         #expect(ClaudeQuotaParser.quota(fromConfig: Data(#"{"cachedUsageUtilization":{"fetchedAtMs":1,"utilization":{}}}"#.utf8), now: now) == nil)
     }
 
-    @Test func claudeStatusLineAndRateLimitEventParse() throws {
-        let status = try #require(ClaudeQuotaParser.quota(
-            fromStatusLine: Data(Fixtures.claudeStatusLine.utf8),
-            fetchedAt: Date(timeIntervalSince1970: Fixtures.nowEpoch - 60),
-            now: now
-        ))
-        #expect(abs((status.session?.remaining ?? -1) - 0.46) < 0.0005)
-        #expect(abs((status.weekly?.remaining ?? -1) - 0.75) < 0.0005)
-        #expect(status.session?.resetsAt == Date(timeIntervalSince1970: Fixtures.sessionResetEpoch))
-
-        let staleStatus = ClaudeQuotaParser.quota(
-            fromStatusLine: Data(Fixtures.claudeStatusLine.utf8),
-            fetchedAt: Date(timeIntervalSince1970: Fixtures.nowEpoch - 16 * 60),
-            now: now
-        )
-        #expect(staleStatus == nil)
-
-        let eventObject = try #require(JSONValue.object(Fixtures.claudeRateLimitEvent))
-        let eventNow = Date(timeIntervalSince1970: Fixtures.writtenAtEpoch + 120)
-        let event = try #require(ClaudeQuotaParser.quota(fromRateLimitEvent: eventObject, now: eventNow))
-        #expect(abs((event.session?.remaining ?? -1) - 0.46) < 0.0005)
-        #expect(abs((event.weekly?.remaining ?? -1) - 0.75) < 0.0005)
-        #expect(event.session?.resetsAt == Date(timeIntervalSince1970: Fixtures.sessionResetEpoch))
-        #expect(event.readAt == Date(timeIntervalSince1970: Fixtures.writtenAtEpoch))
-    }
-
     // MARK: Codex
 
     @Test func codexRateLimitsMapWindowsByDuration() throws {

@@ -24,7 +24,6 @@ final class CodexChatDriver: ChatDriver {
     private var pending: [String: PendingRequest] = [:]
     private var prompt = ""
     private var folder: URL?
-    private var threadID: String?
     private var finished = false
 
     init(executable: URL, launcher: any ProcessLauncher) {
@@ -119,7 +118,6 @@ final class CodexChatDriver: ChatDriver {
                 finish(.failed(t("Codex nggak bisa mulai sesi.")))
                 return
             }
-            threadID = id
             write([
                 "id": 2,
                 "method": "turn/start",

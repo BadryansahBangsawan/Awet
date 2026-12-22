@@ -74,7 +74,6 @@ struct SpriteTests {
         #expect(player.nextChange(after: 0) != nil)
         #expect(player.frame(at: 5) == 2)
         #expect(player.nextChange(after: 5) == nil)
-        #expect(player.isOver(at: 5))
     }
 
     @Test func aLongJobRestsBetweenRounds() {

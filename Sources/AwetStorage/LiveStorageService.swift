@@ -27,7 +27,6 @@ public final class LiveStorageService: StorageService {
     public private(set) var appsToday: [AppWrite] = []
     public private(set) var swapShare: SwapShare?
     public private(set) var history: [StorageDay] = []
-    public let readsSystemProcesses = false
     public private(set) var ejectBeforeSleep: Bool
     public private(set) var ignoredApps: [AppWrite] = []
     public private(set) var ejection: Ejection?

@@ -32,8 +32,6 @@ final class SSDModel {
 
     func stop() { token = nil }
 
-    var isWatching: Bool { token != nil }
-
     // MARK: Places
 
     func showHistory() { place = .history }

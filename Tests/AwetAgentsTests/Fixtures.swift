@@ -9,7 +9,6 @@ enum Fixtures {
     /// 2026-12-29T10:00:00Z
     static let weeklyResetEpoch: TimeInterval = 1_798_538_400
     /// 2026-12-22T09:00:00Z
-    static let writtenAtEpoch: TimeInterval = 1_797_930_000
     /// 2026-12-22T09:00:00Z
     static let startedEpoch: TimeInterval = 1_797_930_000
 
@@ -43,14 +42,6 @@ enum Fixtures {
         }
         """
     }
-
-    static let claudeStatusLine = """
-    {"rate_limits":{"five_hour":{"used_percentage":54,"resets_at":1797933600},"seven_day":{"used_percentage":25,"resets_at":1798538400}},"unknown":{"a":true}}
-    """
-
-    static let claudeRateLimitEvent = """
-    {"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"five_hour":{"utilization":0.54,"resetsAt":1797933600,"status":"allowed"},"seven_day":{"utilization":0.25,"resetsAt":1798538400,"status":"allowed"}},"status":"allowed"},"written_at":"2026-12-22T09:00:00Z","uuid":"redacted-placeholder"}
-    """
 
     // MARK: Claude stream-json
 

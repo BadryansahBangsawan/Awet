@@ -127,8 +127,6 @@ def collect(root):
     keys, problems = {}, []
     for path in sorted((root / "Sources").rglob("*.swift")):
         relative = path.relative_to(root)
-        if any("legacy" in part.lower() for part in relative.parts):
-            continue
         toks = list(tokens(path.read_text(encoding="utf-8")))
         for i in range(len(toks) - 1):
             if toks[i][:2] != ("name", "t") or toks[i + 1][:2] != ("punct", "("):
