@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct RunningAppTests {
     /// Folder below Application Support, and what macOS calls the open app.
-    private static let apps: [(folder: String, bundleID: String, name: String)] = [
+    private nonisolated static let apps: [(folder: String, bundleID: String, name: String)] = [
         ("BraveSoftware/Brave-Browser/Default", "com.brave.Browser", "Brave Browser"),
         ("Google/Chrome/Default", "com.google.Chrome", "Google Chrome"),
         ("Microsoft Edge/Default", "com.microsoft.edgemac", "Microsoft Edge"),
@@ -144,5 +144,17 @@ struct RunningAppTests {
         // Google Drive being open says nothing about Chrome.
         let chrome = try owner("Library/Application Support/Google/Chrome/Default/Code Cache")
         #expect(!RunningApps(["com.google.drivefs", "Google Drive"]).contains(chrome))
+    }
+
+    @Test func codingToolsAreKnownByTheirProgram() throws {
+        #expect(RunningApps.tool(atPath: "/Users/a/.local/share/claude/versions/2.1.354") == "cli claude")
+        #expect(RunningApps.tool(atPath: "/Users/a/.bun/bin/omp") == "cli omp")
+        #expect(RunningApps.tool(atPath: "/sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64") == "qemu-system")
+        #expect(RunningApps.tool(atPath: "/Applications/Claude.app/Contents/MacOS/Claude") == nil)
+        let home = URL(fileURLWithPath: "/Users/a")
+        let logs = try #require(CacheOwner.of(path: "/Users/a/.omp/logs", home: home))
+        let emulator = try #require(CacheOwner.of(path: "/Users/a/.android/avd/Pixel.avd", home: home))
+        #expect(RunningApps(["cli omp"]).contains(logs))
+        #expect(RunningApps(["qemu-system"]).contains(emulator))
     }
 }

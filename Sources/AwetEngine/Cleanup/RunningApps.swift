@@ -58,20 +58,24 @@ struct RunningApps: Sendable {
     }
 
     /// Coding tools and the Android emulator run without an app of their own.
-    /// Prefixed, so the Claude tool in a terminal is not taken for the Claude app.
     private static func commandLineTools() -> Set<String> {
-        let tools: Set<String> = ["claude", "omp", "codex", "ollama"]
         var pids = [pid_t](repeating: 0, count: 8192)
         let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
         guard count > 0 else { return [] }
         var found: Set<String> = []
-        var buffer = [CChar](repeating: 0, count: 256)
-        for pid in pids.prefix(Int(count)) where proc_name(pid, &buffer, UInt32(buffer.count)) > 0 {
-            let name = String(cString: buffer)
-            if tools.contains(name) { found.insert("cli \(name)") }
-            if name == "omp" { found.insert("omp") }
-            if name.hasPrefix("qemu-system") { found.insert("qemu-system") }
+        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        for pid in pids.prefix(Int(count)) where proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 {
+            if let tool = tool(atPath: String(cString: buffer)) { found.insert(tool) }
         }
         return found
+    }
+
+    /// Prefixed, so the Claude tool in a terminal is not taken for the Claude app.
+    static func tool(atPath path: String) -> String? {
+        // Claude's program is named after its version.
+        if path.contains("/claude/versions/") { return "cli claude" }
+        let name = (path as NSString).lastPathComponent
+        if name.hasPrefix("qemu-system") { return "qemu-system" }
+        return ["claude", "omp", "codex", "ollama"].contains(name) ? "cli \(name)" : nil
     }
 }

@@ -105,7 +105,9 @@ struct ScanLoadTests {
     @Test func aStoppedCallerStopsItsDetachedWork() async {
         let caller = Task {
             await runDetached {
-                while !Task.isCancelled { await Task.yield() }
+                let clock = ContinuousClock()
+                let end = clock.now + .seconds(5)
+                while !Task.isCancelled, clock.now < end { await Task.yield() }
                 return Task.isCancelled
             }
         }

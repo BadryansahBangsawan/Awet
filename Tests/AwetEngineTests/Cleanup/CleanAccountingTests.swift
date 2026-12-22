@@ -150,13 +150,14 @@ struct CleanAccountingTests {
         let all = Task { @MainActor in await service.clean(items) }
         let one = Task { @MainActor in
             let result = await service.clean(Array(items.prefix(1)))
-            return (result, service.isCleaning)
+            return (result, service.isCleaning, service.items(.cache).count)
         }
         let first = await all.value
-        let (second, stillCleaning) = await one.value
+        let (second, stillCleaning, itemsLeft) = await one.value
 
         #expect(first.freedBytes + second.freedBytes == 100 * 4096)
         #expect((first.bytesByKind[.cache] ?? 0) + (second.bytesByKind[.cache] ?? 0) == 100 * 4096)
+        #expect(itemsLeft == 0, "the second clean returned while the first was still at work")
         #expect(!stillCleaning)
         #expect(!service.isCleaning)
     }

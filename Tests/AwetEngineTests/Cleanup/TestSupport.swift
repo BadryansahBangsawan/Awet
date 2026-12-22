@@ -235,13 +235,15 @@ func exists(_ url: URL) -> Bool {
 /// Many empty files, a thousand per folder, for tests about time and memory.
 func fillWithEmptyFiles(_ folder: URL, count: Int) throws {
     for index in 0..<count {
-        let part = folder.appendingPathComponent("d\(index / 1000)")
-        if index % 1000 == 0 {
-            try FileManager.default.createDirectory(at: part, withIntermediateDirectories: true)
+        try autoreleasepool {
+            let part = folder.appendingPathComponent("d\(index / 1000)")
+            if index % 1000 == 0 {
+                try FileManager.default.createDirectory(at: part, withIntermediateDirectories: true)
+            }
+            let descriptor = open(part.path + "/f\(index)", O_CREAT | O_WRONLY, mode_t(0o644))
+            guard descriptor >= 0 else { throw TestFailure("cannot create a file in \(part.path)") }
+            close(descriptor)
         }
-        let descriptor = open(part.path + "/f\(index)", O_CREAT | O_WRONLY, mode_t(0o644))
-        guard descriptor >= 0 else { throw TestFailure("cannot create a file in \(part.path)") }
-        close(descriptor)
     }
 }
 

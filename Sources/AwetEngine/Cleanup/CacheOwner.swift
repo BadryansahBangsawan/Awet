@@ -23,7 +23,7 @@ struct CacheOwner: Equatable, Sendable {
         if first == ".gradle" { return known("Android Studio", "com.google.android.studio") }
         guard toolFolders.contains(first) else { return nil }
         let tool = String(first.dropFirst())
-        return CacheOwner(names: [tool], displayName: tool.capitalized)
+        return CacheOwner(names: [tool, "cli \(tool)"], displayName: tool.capitalized)
     }
 
     private static let toolFolders: Set<String> = [
