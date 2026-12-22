@@ -54,6 +54,10 @@ enum CleanupSnapshots {
             return (CleanModel(), cleanup)
         }
         window(registry, "bersihkan-besar", size: CGSize(width: 1400, height: 900)) { (CleanModel(), DemoCleanup()) }
+        map(registry, "peta-ruang")
+        map(registry, "peta-ruang-memuat") { $0.nodes = .loading(progress: nil) }
+        map(registry, "peta-ruang-gagal") { $0.nodes = .failed(t("Folder nggak bisa dibaca")) }
+        map(registry, "peta-ruang-kosong") { $0.nodes = .ready([]) }
         twins(registry, "file-kembar") { _, _ in }
         twins(registry, "foto-mirip") { model, _ in model.kind = .photos }
         twins(registry, "file-kembar-konfirmasi", asks: true) { _, _ in }
@@ -67,6 +71,18 @@ enum CleanupSnapshots {
         }
     }
 
+    private static func map(
+        _ registry: RoomRegistry, _ name: String, _ prepare: @escaping @MainActor (DemoSpaceMap) -> Void = { _ in }
+    ) {
+        registry.snapshot(name, room: .cleanup, page: "map") {
+            let spaceMap = DemoSpaceMap()
+            prepare(spaceMap)
+            var services = Demo.services()
+            services.spaceMap = spaceMap
+            return services
+        }
+    }
+
     private static func twins(
         _ registry: RoomRegistry, _ name: String, asks: Bool = false,
         _ prepare: @escaping @MainActor (DuplicateModel, DemoDuplicates) -> Void
@@ -77,7 +93,7 @@ enum CleanupSnapshots {
             var services = Demo.services()
             services.duplicates = duplicates
             let pages = RoomRegistry()
-            CleanupRooms.add(to: pages, clean: CleanModel(), twins: model)
+            CleanupRooms.add(to: pages, clean: CleanModel(), twins: model, map: SpaceMapModel())
             let navigator = Navigator()
             navigator.open(.cleanup, page: "duplicates")
             let shell = ShellView(services: services, registry: pages, navigator: navigator, isSnapshot: true)
@@ -115,7 +131,7 @@ enum CleanupSnapshots {
         registry.snapshot(name, size: size) {
             let (model, cleanup) = make()
             let pages = RoomRegistry()
-            CleanupRooms.add(to: pages, clean: model, twins: DuplicateModel())
+            CleanupRooms.add(to: pages, clean: model, twins: DuplicateModel(), map: SpaceMapModel())
             let navigator = Navigator()
             navigator.open(.cleanup, page: "clean")
             let shell = ShellView(
