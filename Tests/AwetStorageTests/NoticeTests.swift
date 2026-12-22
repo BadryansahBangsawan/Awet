@@ -97,3 +97,12 @@ import Testing
     #expect(service.quit("/Applications/Brave.app"))
     #expect(rig.apps.quits == ["id.Brave"])
 }
+
+@MainActor @Test func bytesGatheredOverALongGapAreNotUnusual() async {
+    let rig = Rig()
+    let service = rig.service()
+    await write(rig, service, total: 0)
+    await write(rig, service, total: 20 * gb, after: 3600)
+    #expect(rig.notices.isEmpty)
+    #expect(service.today("Brave") == 20 * gb)
+}

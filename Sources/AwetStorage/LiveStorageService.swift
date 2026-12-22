@@ -173,13 +173,14 @@ public final class LiveStorageService: StorageService {
         }
 
         let paired = processes.hasBaseline
-        if let lastSample, time.timeIntervalSince(lastSample) > NoticeRules.unusualWindow { rules.forgetRecent() }
+        // Bytes gathered over more than the window say nothing about 10 minutes.
+        let gap = lastSample.map { time.timeIntervalSince($0) > NoticeRules.unusualWindow } ?? false
         let apps = processes.count(table)
         if paired { ledger.days[day, default: Ledger.Day()].observed += written }
         for entry in apps {
             ledger.add(app: entry.app, bytes: entry.bytes, day: day)
             let ignored = ignoredStore[entry.app.id] != nil
-            post(rules.unusual(app: entry.app, bytes: entry.bytes, ignored: ignored, now: time))
+            if !gap { post(rules.unusual(app: entry.app, bytes: entry.bytes, ignored: ignored, now: time)) }
         }
         lastSample = time
         ledger.prune(now: time, calendar: calendar)
@@ -315,7 +316,7 @@ public final class LiveStorageService: StorageService {
 
     public func setIgnored(_ appID: String, _ ignored: Bool) {
         var store = ignoredStore
-        store[appID] = ignored ? appsToday.first { $0.id == appID }?.name ?? appID : nil
+        store[appID] = ignored ? history.reversed().lazy.flatMap(\.apps).first { $0.id == appID }?.name ?? appID : nil
         defaults.set(store, forKey: "storage.ignored")
         publishIgnored()
         pastRows = [:]
