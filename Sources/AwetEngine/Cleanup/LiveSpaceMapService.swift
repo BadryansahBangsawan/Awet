@@ -66,12 +66,14 @@ public final class LiveSpaceMapService: SpaceMapService {
             } catch {
                 await MainActor.run { [weak self] in
                     guard let self, self.generation == currentGeneration else { return }
-                    self.nodes = .failed("Folder ini nggak bisa dibaca.")
+                    self.nodes = .failed(t("Folder ini nggak bisa dibaca."))
                 }
             }
         }
         task = newTask
-        await newTask.value
+        // The page that asked is gone: stop reading the disk.
+        await withTaskCancellationHandler { await newTask.value } onCancel: { newTask.cancel() }
+        if Task.isCancelled, generation == currentGeneration { nodes = .idle }
     }
 
     public func reveal(_ url: URL) {
@@ -93,7 +95,7 @@ public final class LiveSpaceMapService: SpaceMapService {
             let restBytes = rest.reduce(Int64(0)) { $0.saturatedSum($1.allocatedSize) }
             nodes.append(SpaceNode(
                 url: root,
-                name: "Lainnya",
+                name: t("Lainnya"),
                 bytes: restBytes,
                 kind: .other,
                 canOpen: false
@@ -124,8 +126,7 @@ public final class LiveSpaceMapService: SpaceMapService {
         let name = url.lastPathComponent.lowercased()
         let ext = url.pathExtension.lowercased()
         if url.path == "/System" || url.path.hasPrefix("/System/")
-            || url.path == "/Library" || url.path.hasPrefix("/Library/")
-            || name == "system" || name == "library" || name == "macos" {
+            || url.path == "/Library" || url.path.hasPrefix("/Library/") {
             return .system
         }
         if url.path == "/Applications" || ext == "app" || name == "applications" || name == "apps" {

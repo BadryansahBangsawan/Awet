@@ -1,5 +1,6 @@
 import AwetCore
 import CoreGraphics
+import Darwin
 import Foundation
 import ImageIO
 import Testing
@@ -194,6 +195,8 @@ func makeCleanupService(
     disk: DiskSpace = DiskSpace(totalBytes: 1_000_000_000, freeBytes: 500_000_000),
     historyFileURL: URL? = nil,
     beforeGroup: (@Sendable (JunkKind) async -> Void)? = nil,
+    trash: ((URL) throws -> String?)? = nil,
+    diskProvider: (() -> DiskSpace)? = nil,
     schedulePollInterval: Duration = .seconds(3600)
 ) -> LiveCleanupService {
     LiveCleanupService(
@@ -209,11 +212,54 @@ func makeCleanupService(
         historyFileURL: historyFileURL,
         hasDiskAccess: hasDiskAccess,
         openDiskAccessSettings: {},
-        diskProvider: { disk },
+        diskProvider: diskProvider ?? { disk },
         runningIdentifiers: runningIdentifiers,
         isAppRunning: { _ in false },
-        trashOperation: { try sandbox.trash.trash($0) },
+        trashOperation: trash ?? { try sandbox.trash.trash($0) },
         beforeGroup: beforeGroup,
         schedulePollInterval: schedulePollInterval
     )
+}
+
+@MainActor
+extension LiveCleanupService {
+    func items(_ kind: JunkKind) -> [JunkItem] {
+        groups.first { $0.kind == kind }?.items ?? []
+    }
+}
+
+func exists(_ url: URL) -> Bool {
+    FileManager.default.fileExists(atPath: url.path)
+}
+
+/// Many empty files, a thousand per folder, for tests about time and memory.
+func fillWithEmptyFiles(_ folder: URL, count: Int) throws {
+    for index in 0..<count {
+        let part = folder.appendingPathComponent("d\(index / 1000)")
+        if index % 1000 == 0 {
+            try FileManager.default.createDirectory(at: part, withIntermediateDirectories: true)
+        }
+        let descriptor = open(part.path + "/f\(index)", O_CREAT | O_WRONLY, mode_t(0o644))
+        guard descriptor >= 0 else { throw TestFailure("cannot create a file in \(part.path)") }
+        close(descriptor)
+    }
+}
+
+/// Processor time this test process has used so far.
+func processorSeconds() -> Double {
+    var usage = rusage()
+    getrusage(RUSAGE_SELF, &usage)
+    let seconds = usage.ru_utime.tv_sec + usage.ru_stime.tv_sec
+    return Double(seconds) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
+}
+
+func memoryMegabytes() -> Double {
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+    let status = withUnsafeMutablePointer(to: &info) { pointer in
+        pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+            task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+        }
+    }
+    return status == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
 }
