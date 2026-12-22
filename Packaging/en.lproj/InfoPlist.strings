@@ -1,0 +1,13 @@
+"NSAppleEventsUsageDescription" = "Awet needs to control other apps, for example to play music, to quit an app before removing it, or to read the tabs you record in a setup.";
+"NSSystemAdministrationUsageDescription" = "Awet needs admin permission to install the battery helper and to remove apps completely.";
+"NSDesktopFolderUsageDescription" = "Awet checks the Desktop for junk and leftover files, and shows screenshots on the island.";
+"NSDocumentsFolderUsageDescription" = "Awet checks Documents for junk and leftover files.";
+"NSDownloadsFolderUsageDescription" = "Awet checks Downloads for junk and leftover files.";
+"NSRemovableVolumesUsageDescription" = "Awet checks external disks for junk and leftover files.";
+"NSNetworkVolumesUsageDescription" = "Awet checks network disks for junk and leftover files.";
+"NSCalendarsFullAccessUsageDescription" = "Awet reads your calendar to show your schedule on the island.";
+"NSCameraUsageDescription" = "Awet uses the camera for the mirror on the island.";
+"NSLocationUsageDescription" = "Awet reads the Wi-Fi name to offer the right setup. Your location is not stored or sent.";
+"NSLocationWhenInUseUsageDescription" = "Awet reads the Wi-Fi name to offer the right setup. Your location is not stored or sent.";
+"Setup Awet" = "Awet setup";
+"NSHumanReadableCopyright" = "Copyright 2026. MIT licence.";

@@ -1,11 +1,11 @@
 import AwetCore
+import AwetUI
 import CoreGraphics
 import Foundation
-import ImageIO
 
 /// One sprite sheet from `Resources/mascots`: `<id>.json` says how `<id>.png` is laid out.
 @MainActor
-struct MascotSheet {
+final class MascotSheet {
     struct Info: Decodable {
         struct Row: Decodable {
             var row: Int
@@ -37,12 +37,23 @@ struct MascotSheet {
     var width: Int { info.cell[0] }
     var height: Int { info.cell[1] }
 
-    init?(id: String, folder: URL) {
+    /// The pixels the island uses too; holding them here keeps them decoded once.
+    private let art: SheetImage
+
+    private static func info(_ id: String, folder: URL) -> Info? {
         guard let json = try? Data(contentsOf: folder.appendingPathComponent("\(id).json")),
-            let info = try? JSONDecoder().decode(Info.self, from: json), info.cell.count == 2,
-            let source = CGImageSourceCreateWithURL(folder.appendingPathComponent("\(id).png") as CFURL, nil),
-            let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+            let info = try? JSONDecoder().decode(Info.self, from: json), info.cell.count == 2
         else { return nil }
+        return info
+    }
+
+    /// The mascot's name, without loading its pictures.
+    static func name(_ id: String) -> String? { info(id, folder: AwetResources.url("mascots"))?.name }
+
+    init?(id: String, folder: URL) {
+        guard let info = Self.info(id, folder: folder), let art = SheetImage.load(folder.appendingPathComponent("\(id).png"))
+        else { return nil }
+        let image = art.image
         let w = info.cell[0], h = info.cell[1]
         var frames: [String: [CGImage]] = [:]
         for (name, row) in info.states {
@@ -51,16 +62,19 @@ struct MascotSheet {
             else { return nil }
             frames[name] = cut
         }
+        self.art = art
         self.info = info
         self.frames = frames
     }
 
-    private static var cache: [String: MascotSheet] = [:]
+    private struct Holder { weak var sheet: MascotSheet? }
+    private static var shared: [String: Holder] = [:]
 
+    /// Cut frames are shared while a view holds them and freed after.
     static func cached(_ id: String) -> MascotSheet? {
-        if let sheet = cache[id] { return sheet }
+        if let sheet = shared[id]?.sheet { return sheet }
         let sheet = MascotSheet(id: id, folder: AwetResources.url("mascots"))
-        cache[id] = sheet
+        shared[id] = Holder(sheet: sheet)
         return sheet
     }
 

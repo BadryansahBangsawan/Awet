@@ -1,6 +1,6 @@
 # Spec: macOS battery limiter (working name: Ambang)
 
-Status: superseded on 2026-12-22 by `app-gabungan.md` (merged with Sift). The feature table below still applies; name, logo and design do not.
+Status: superseded on 2026-12-22 by `app-gabungan.md` (merged with Sift). The feature table below still applies (12, slowing apps down on battery, uses macOS's own background mode); name, logo and design do not.
 
 **User and job.** A MacBook owner who stays plugged in most of the day and wants the battery held at a
 level they choose, without checking on it. Done = the limit holds, and the app says why the Mac is or is not charging.

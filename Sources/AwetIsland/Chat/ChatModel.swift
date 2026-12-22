@@ -57,6 +57,28 @@ final class ChatModel {
         if let news = bubble?.news, !news.stillHolds(facts) { hush() }
     }
 
+    // MARK: setups
+
+    /// The list under a click on the mascot. A question that waits for an answer stays.
+    func showSetups(_ setups: [WorkSetup], active: UUID?, pick: @escaping @MainActor (UUID) -> Void) {
+        guard !setups.isEmpty, !isWorking, !isThinking, bubble?.actions.isEmpty ?? true else { return }
+        hush()
+        var made = Bubble("")
+        (made.setups, made.active, made.pick) = (setups.map(BubbleSetup.init), active, pick)
+        bubble = made
+        announce(t("Pilih setup: %@", setups.map(\.name).joined(separator: ", ")))
+    }
+
+    /// True when a new offer would not talk over anything.
+    var canOffer: Bool { !isFieldOpen && !isWorking && !isThinking && (bubble?.actions.isEmpty ?? true) }
+
+    func offer(_ offer: SetupOffer, logos: [AppReference], actions: [BubbleAction]) {
+        guard canOffer else { return }
+        say(offer.text, actions: actions)
+        bubble?.logos = logos
+        bubble?.offerID = offer.id
+    }
+
     func hush() {
         typing?.cancel()
         leaving?.cancel()
@@ -102,7 +124,7 @@ final class ChatModel {
     }
 
     private func leaveLater() {
-        guard let bubble, bubble.actions.isEmpty, !bubble.isOpenEnded else { return }
+        guard let bubble, bubble.actions.isEmpty, bubble.setups.isEmpty, !bubble.isOpenEnded else { return }
         let seconds = (isFieldOpen ? 9 : 3.6) + Double(bubble.text.count) * 0.045
         leaving = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))

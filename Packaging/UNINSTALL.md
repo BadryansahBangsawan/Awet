@@ -27,6 +27,7 @@ the daemon. Add those here when the installer is written.
 | `~/Library/Caches/com.awet.app/` | URL cache and Sparkle's downloads (`org.sparkle-project.Sparkle`) |
 | `~/Library/HTTPStorages/com.awet.app/` (and `.binarycookies`) | the update checks |
 | `~/Library/Saved Application State/com.awet.app.savedState/` | window restoration |
+| `~/Library/Application Support/Awet/` | `Setups/` (work setups), battery and SSD history, writes ledger. Goes to the Trash, so setups can be put back |
 | `~/Library/Application Support/Sift/history.json` | cleanup history of the engine taken from Sift. **Shared with Sift.app**: rename it to `Awet` in the engine; until then never delete this folder while Sift is installed |
 | `~/Library/Logs/Sift/cleanup.log` | the engine's cleanup log. Same warning |
 
@@ -34,7 +35,7 @@ the daemon. Add those here when the installer is written.
 
 | What | How |
 |---|---|
-| Full Disk Access, Automation, Calendar, Camera, folder access | `tccutil reset All com.awet.app`, while the app is still on disk (it fails for an unknown id). The Full Disk Access row can stay in the list; say so |
+| Full Disk Access, Accessibility, Location, Automation, Calendar, Camera, folder access | `tccutil reset All com.awet.app`, while the app is still on disk (it fails for an unknown id). The Full Disk Access row can stay in the list; say so |
 | Notifications entry | macOS drops it on its own after the app is gone |
 | Finder service "Hapus pakai Awet" | comes from the app's Info.plist; goes with the app |
 | Apple Intelligence profile (`com.sift.appleintelligence`), if the user installed it | cannot be removed silently: send the user to System Settings > General > Device Management |

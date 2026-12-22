@@ -1,4 +1,5 @@
 import Darwin
+import AwetCore
 import Foundation
 
 struct StorageEntry: Identifiable, Hashable, Sendable {
@@ -56,15 +57,15 @@ enum StorageExplorerError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notDirectory(let path):
-            return String(localized: "The selected item is not a folder: \(path)")
+            return t("Yang dipilih bukan folder: %@", path)
         case .symbolicLink(let path):
-            return String(localized: "Symbolic links cannot be scanned: \(path)")
+            return t("Tautan simbolik nggak bisa dicek: %@", path)
         case .package(let path):
-            return String(localized: "App and document packages are excluded: \(path)")
+            return t("Paket app dan dokumen dilewati: %@", path)
         case .cloudOnly(let path):
-            return String(localized: "The selected folder is stored in the cloud and has not been downloaded: \(path)")
+            return t("Folder ini masih di cloud dan belum diunduh: %@", path)
         case .unavailable(let path):
-            return String(localized: "The selected folder could not be read: \(path)")
+            return t("Folder ini nggak bisa dibaca: %@", path)
         }
     }
 }

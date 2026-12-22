@@ -1,3 +1,4 @@
+import AwetCore
 import Darwin
 import Foundation
 
@@ -547,7 +548,7 @@ final class PerformanceInspector {
                     let errorReader = Task.detached {
                         standardError.fileHandleForReading.readDataToEndOfFile()
                     }
-                    process.waitUntilExit()
+                    await process.waitForEnd()
                     let outputData = await outputReader.value
                     let errorData = await errorReader.value
                     return CommandResult(

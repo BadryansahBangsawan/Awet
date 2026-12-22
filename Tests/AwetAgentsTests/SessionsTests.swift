@@ -84,8 +84,8 @@ struct SessionsTests {
         let done = try #require(sessions.first { $0.id == "rollout-done" })
         #expect(done.state == .done)
 
-        let stale = try #require(sessions.first { $0.id == "rollout-stale" })
-        #expect(stale.state == .done)
+        // Quiet for a long command, not finished: calling it done would announce a finish that did not happen.
+        #expect(!sessions.contains { $0.id == "rollout-stale" })
 
         #expect(!sessions.contains { $0.id == "rollout-old" })
         #expect(sessions.first?.id == "rollout-done")

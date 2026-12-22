@@ -35,6 +35,25 @@ import Testing
         #expect(store.samples(since: start) == [sample(0), sample(1, level: 65)])
     }
 
+    @Test func goesOnAfterTheClockWasWronglyInTheFuture() {
+        let store = HistoryStore(folder: folder)
+        store.add(sample(60 * 24 * 90))
+        store.add(sample(0))
+        store.add(sample(0.5))
+        store.add(sample(1))
+        #expect(store.samples(since: start).map(\.date) == [sample(0), sample(1), sample(60 * 24 * 90)].map(\.date))
+        #expect(store.newestDates(before: start.addingTimeInterval(3600)).sample == sample(1).date)
+    }
+
+    @Test func mergingTwiceAddsNothing() {
+        let store = HistoryStore(folder: folder)
+        store.add(sample(2))
+        let events = [BatteryEvent(date: start, kind: .plugged, level: 50)]
+        for _ in 0..<2 { store.merge(samples: [sample(0), sample(1), sample(2), sample(3)], events: events) }
+        #expect(store.samples(since: start) == [sample(0), sample(1), sample(2), sample(3)])
+        #expect(store.events(since: start) == events)
+    }
+
     @Test func forgetsAfterThirteenMonths() {
         let store = HistoryStore(folder: folder)
         store.add(BatteryEvent(date: start, kind: .plugged, level: 50))

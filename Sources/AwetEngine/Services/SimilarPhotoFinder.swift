@@ -1,5 +1,6 @@
 import CoreGraphics
 import Darwin
+import AwetCore
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -79,7 +80,7 @@ enum SimilarPhotoFinderError: LocalizedError, Equatable {
         case .keptPhotoChanged: return String(localized: "The photo marked Keep is missing or changed")
         case .photoChanged: return String(localized: "The photo is missing or changed")
         case .invalidFolder(let path):
-            return String(localized: "The selected folder cannot be scanned: \(path)")
+            return t("Folder ini nggak bisa dicek: %@", path)
         }
     }
 }

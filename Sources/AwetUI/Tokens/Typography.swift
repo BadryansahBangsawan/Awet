@@ -2,6 +2,7 @@ import AppKit
 import AwetCore
 import CoreText
 import SwiftUI
+import os
 
 /// Schibsted Grotesk, a variable font that ships in Resources/fonts (SIL OFL 1.1).
 public enum AwetFont {
@@ -16,14 +17,25 @@ public enum AwetFont {
         return CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
     }()
 
+    private struct Key: Hashable { let size: CGFloat; let weight: Weight }
+    private static let made = OSAllocatedUnfairLock<[Key: CTFont]>(uncheckedState: [:])
+
+    /// Always the same object for the same size and weight. CoreGraphics keeps the drawn letters per font object: with a
+    /// new one on every redraw the open window grew by about 10 MB a minute.
     public static func ctFont(size: CGFloat, weight: Weight) -> CTFont {
         _ = registered
-        let wght = 0x7767_6874
-        let attributes: [CFString: Any] = [
-            kCTFontFamilyNameAttribute: family,
-            kCTFontVariationAttribute: [wght: weight.rawValue],
-        ]
-        return CTFontCreateWithFontDescriptor(CTFontDescriptorCreateWithAttributes(attributes as CFDictionary), size, nil)
+        return made.withLockUnchecked { made in
+            let key = Key(size: size, weight: weight)
+            if let font = made[key] { return font }
+            let wght = 0x7767_6874
+            let attributes: [CFString: Any] = [
+                kCTFontFamilyNameAttribute: family,
+                kCTFontVariationAttribute: [wght: weight.rawValue],
+            ]
+            let font = CTFontCreateWithFontDescriptor(CTFontDescriptorCreateWithAttributes(attributes as CFDictionary), size, nil)
+            made[key] = font
+            return font
+        }
     }
 }
 

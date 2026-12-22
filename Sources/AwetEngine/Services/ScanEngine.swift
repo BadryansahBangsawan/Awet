@@ -313,9 +313,9 @@ actor ScanEngine {
                 let isRunning = !isAppleOwned && isAppRunning(owner)
                 let note: String?
                 if isRunning {
-                    note = t("Tutup aplikasinya dulu supaya cache ini bisa dibersihkan.")
+                    note = t("Tutup dulu app-nya buat bersihin cache ini.")
                 } else if isAppleOwned {
-                    note = t("Cache punya macOS, jadi nggak dicentang otomatis.")
+                    note = t("Cache sistem macOS, nggak dicentang otomatis")
                 } else {
                     note = nil
                 }
@@ -419,7 +419,7 @@ actor ScanEngine {
             if let bundleID = spec.requiresQuitBundleID, isAppRunning(bundleID) {
                 // Still offered (it is opt-in either way) but says why it is
                 // currently skipped; the cleaner re-checks the guard.
-                note = t("Tutup Claude dulu supaya ini bisa dihapus.")
+                note = t("Tutup Claude dulu buat hapus ini.")
             }
             guard let item = makeCleanupItem(
                 name: spec.name,
@@ -812,7 +812,7 @@ actor ScanEngine {
                         isSelected: !isArchives && !isSwiftSettings,
                         lastModified: fileModDate(path: path),
                         note: isArchives
-                            ? t("Hasil build yang pernah kamu rilis, jadi nggak dicentang otomatis.")
+                            ? t("Build yang udah dirilis dan dSYM, nggak dicentang otomatis")
                             : isSwiftSettings ? t("Ada pengaturan Swift di dalamnya, jadi nggak dicentang otomatis.") : nil,
                         movesToTrash: isArchives || isSwiftSettings
                     ))
@@ -980,7 +980,7 @@ actor ScanEngine {
                 detectionCommand: (cli: "npm", args: ["config", "get", "cache"])
             ),
             ManagerCache(
-                name: t("Cache Yarn"),
+                name: t("Cache yarn classic"),
                 manager: .yarn,
                 detectionCommand: (cli: "yarn", args: ["cache", "dir"])
             ),
@@ -989,7 +989,7 @@ actor ScanEngine {
             // touched by a system cleaner. The classic cache above remains the
             // global, safe-to-clean location.
             ManagerCache(
-                name: t("Simpanan paket pnpm"),
+                name: t("Gudang paket pnpm"),
                 manager: .pnpm,
                 detectionCommand: (cli: "pnpm", args: ["store", "path"])
             ),
@@ -1110,7 +1110,7 @@ actor ScanEngine {
         manager: NodeCacheManager
     ) -> String? {
         guard !isPreselectedNodeCacheRoot(path, manager: manager) else { return nil }
-        return t("Semua proyek harus download paketnya lagi, jadi nggak dicentang otomatis.")
+        return t("Kalau gudang ini dihapus, semua proyek unduh paketnya lagi. Buat buang yang nggak kepakai aja, jalanin `pnpm store prune`. Nggak dicentang otomatis")
     }
 
     /// A detected cache path may be the parent of the approved roots: npm
@@ -1280,7 +1280,7 @@ actor ScanEngine {
             if Task.isCancelled { break }
             if let reclaimable = await reclaimableDockerSpace(dockerBin: dockerBin), reclaimable > 0 {
                 items.append(CleanableItem(
-                    name: String(localized: "Docker prune (stopped containers, dangling images, build cache)"),
+                    name: t("Bersih-bersih Docker (kontainer mati, image nganggur, cache build)"),
                     path: "",
                     size: reclaimable,
                     category: .dockerCache,

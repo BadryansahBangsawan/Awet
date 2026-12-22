@@ -28,8 +28,19 @@ struct SearchTarget: Identifiable, Equatable {
 /// Everything search knows, except which words were typed.
 enum SearchCatalog {
     /// Rooms and pages first: they are few, and someone who types "cache" wants the room before an app.
-    static func targets(apps: [AppInfo], groups: [JunkGroup]) -> [SearchTarget] {
-        pages + JunkKind.allCases.map { kind in junk(kind, groups.first { $0.kind == kind }) } + settings + apps.map(app)
+    static func targets(apps: [AppInfo], groups: [JunkGroup], setups: [WorkSetup] = []) -> [SearchTarget] {
+        pages + setups.map(setup) + JunkKind.allCases.map { kind in junk(kind, groups.first { $0.kind == kind }) } + settings
+            + apps.map(app)
+    }
+
+    // MARK: Setups
+
+    /// Picking a setup opens it, with the usual question first when something would close.
+    static func setup(_ setup: WorkSetup) -> SearchTarget {
+        SearchTarget(
+            id: "setup." + setup.id.uuidString, title: setup.name, word: t("Setup"),
+            look: .vessel(.appWindow, level: 62, color: .water), room: .setup,
+            request: SetupRoomView.openRequest + setup.id.uuidString, hint: t("Buka setupnya"))
     }
 
     // MARK: Apps
@@ -111,8 +122,13 @@ enum SearchCatalog {
             page(.apps, "updates", t("Update"), .refreshCw, 46, aliases: ["Updates", "Pembaruan", "Perbarui", "Upgrade", "Versi baru"]),
             page(.apps, "leftovers", t("Sisa app"), .folderX, 40, .sand2, aliases: ["Leftovers", "Orphans", "Bekas app"]),
             page(.mac, "performance", t("Kinerja"), .cpu, 40, aliases: ["Performance", "Prosesor", "CPU", "Memori", "Memory", "RAM", "Login items", "Snapshot"]),
+            page(.mac, "ssd", t("SSD"), .hardDrive, 40, aliases: ["Disk", "SSD luar", "External", "Kesehatan SSD", "SSD health", "Tulisan disk", "Disk writes", "TRIM"]),
+            SearchTarget(
+                id: "page.mac.ssd.eject", title: t("Cabut SSD"), look: .solid(.hardDrive), room: .mac, page: "ssd",
+                request: "ssd.external", aliases: ["Eject", "Lepas SSD", "Unmount", "Cabut disk"]),
             page(.mac, "protection", t("Pengaman"), .shieldCheck, 90, aliases: ["Protection", "Security", "Keamanan", "Firewall", "FileVault", "Update macOS"]),
             page(.mac, "apple", t("Fitur Apple"), .sparkles, 60, aliases: ["Apple features", "Apple Intelligence", "Siri", "Analitik", "Iklan"]),
+            page(.setup, nil, t("Setup"), .appWindow, 62, aliases: ["Work setup", "Template", "Setup kerja", "Mode kerja"]),
             page(.settings, nil, t("Setelan"), .slidersHorizontal, 60, aliases: ["Settings", "Preferences", "Pengaturan"]),
         ]
     }

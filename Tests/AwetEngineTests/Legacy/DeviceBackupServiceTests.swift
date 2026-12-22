@@ -213,7 +213,7 @@ import Foundation
 
         #expect((result.removedPaths.count) == (1))
         #expect((result.errors.count) == (1))
-        #expect(result.errors[0].contains("cancelled"))
+        #expect(result.errors[0].contains("dibatalin"))
     }
 
     private func service(trashHandler: ((URL) throws -> Void)? = nil) -> DeviceBackupService {

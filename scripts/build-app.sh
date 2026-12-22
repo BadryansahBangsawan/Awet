@@ -64,6 +64,8 @@ combine Awet "$EXECUTABLE"
 combine awet-helper "$HELPER"
 
 if [ -d Resources ]; then ditto Resources "$CONTENTS/Resources"; else echo "build-app: WARNING: no Resources folder" >&2; fi
+# macOS reads the permission texts and the Services menu title in other languages from here.
+ditto Packaging/en.lproj "$CONTENTS/Resources/en.lproj"
 find "$CONTENTS/Resources" -name .DS_Store -delete
 cp Packaging/Awet.icns "$CONTENTS/Resources/Awet.icns"
 cp LICENSE "$CONTENTS/Resources/Licenses/Awet.txt"

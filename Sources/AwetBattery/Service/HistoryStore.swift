@@ -5,6 +5,8 @@ import Foundation
 package final class HistoryStore: @unchecked Sendable {
     private static let recordSize = 12
     private static let monthsKept = 13
+    /// A sample this many minutes older than the last one means that the clock was set back, not that it is a repeat.
+    private static let clockStep: UInt32 = 10
 
     private let folder: URL
     private let lock = NSLock()
@@ -17,17 +19,34 @@ package final class HistoryStore: @unchecked Sendable {
         lastMinute = months().last.flatMap { read($0).last }.map { Self.minute($0.date) } ?? 0
     }
 
-    /// Keeps the first sample of each minute and ignores the rest. Samples must arrive in order of time.
+    /// Keeps the first sample of each minute and ignores the rest. For samples taken now; `merge` is for older ones.
     package func add(_ sample: BatterySample) {
         lock.withLock {
             let minute = Self.minute(sample.date)
-            guard minute > lastMinute else { return }
-            let file = sampleFile(sample.date)
-            let isNewMonth = !FileManager.default.fileExists(atPath: file.path)
-            guard append(Self.encode(sample), to: file) else { return }
-            lastMinute = minute
-            if isNewMonth { prune(now: sample.date) }
+            guard minute > lastMinute || lastMinute - minute > Self.clockStep else { return }
+            write(sample)
         }
+    }
+
+    /// Adds what is not here yet, in any order and any number of times.
+    func merge(samples: [BatterySample], events: [BatteryEvent]) {
+        if let first = samples.map(\.date).min() {
+            var known = Set(self.samples(since: first.addingTimeInterval(-60)).map { Self.minute($0.date) })
+            lock.withLock {
+                for sample in samples where known.insert(Self.minute(sample.date)).inserted { write(sample) }
+            }
+        }
+        guard let first = events.map(\.date).min() else { return }
+        let known = Set(self.events(since: first).map(\.id))
+        events.filter { !known.contains($0.id) }.forEach(add)
+    }
+
+    private func write(_ sample: BatterySample) {
+        let file = sampleFile(sample.date)
+        let isNewMonth = !FileManager.default.fileExists(atPath: file.path)
+        guard append(Self.encode(sample), to: file) else { return }
+        lastMinute = Self.minute(sample.date)
+        if isNewMonth { prune(now: sample.date) }
     }
 
     package func add(_ event: BatteryEvent) {
@@ -39,7 +58,9 @@ package final class HistoryStore: @unchecked Sendable {
     package func samples(since date: Date) -> [BatterySample] {
         lock.withLock {
             let first = sampleFile(date).lastPathComponent
-            return months().filter { $0.lastPathComponent >= first }.flatMap(read).filter { $0.date >= date }
+            let found = months().filter { $0.lastPathComponent >= first }.flatMap(read).filter { $0.date >= date }
+            // A clock that was set back leaves them out of order.
+            return found.sorted { $0.date < $1.date }
         }
     }
 
@@ -47,11 +68,13 @@ package final class HistoryStore: @unchecked Sendable {
         lock.withLock { allEvents().filter { $0.date >= date } }
     }
 
-    var lastSampleDate: Date? {
-        lock.withLock { lastMinute == 0 ? nil : Date(timeIntervalSince1970: Double(lastMinute) * 60) }
+    /// Where to go on copying from. What a wrong clock dated in the future does not count.
+    func newestDates(before now: Date) -> (sample: Date?, event: Date?) {
+        lock.withLock {
+            let sample = months().reversed().lazy.compactMap { self.read($0).map(\.date).filter { $0 <= now }.max() }.first
+            return (sample, allEvents().map(\.date).filter { $0 <= now }.max())
+        }
     }
-
-    var lastEventDate: Date? { lock.withLock { allEvents().last?.date } }
 
     private var eventFile: URL { folder.appendingPathComponent("events.jsonl") }
 

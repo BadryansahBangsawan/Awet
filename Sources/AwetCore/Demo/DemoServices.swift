@@ -5,11 +5,13 @@ import Observation
 @MainActor
 public enum Demo {
     public static func services(
-        battery: DemoBattery? = nil, cleanup: DemoCleanup? = nil, apps: DemoApps? = nil, agents: DemoAgents? = nil
+        battery: DemoBattery? = nil, cleanup: DemoCleanup? = nil, apps: DemoApps? = nil, agents: DemoAgents? = nil,
+        storage: (any StorageService)? = nil, setups: DemoSetups? = nil
     ) -> AppServices {
         AppServices(
             battery: battery ?? DemoBattery(), cleanup: cleanup ?? DemoCleanup(), duplicates: DemoDuplicates(),
-            spaceMap: DemoSpaceMap(), apps: apps ?? DemoApps(), system: DemoSystem(), agents: agents ?? DemoAgents(), updater: DemoUpdater(),
+            spaceMap: DemoSpaceMap(), apps: apps ?? DemoApps(), system: DemoSystem(), agents: agents ?? DemoAgents(), storage: storage ?? DemoStorage(),
+            updater: DemoUpdater(), setups: setups ?? DemoSetups(),
             preferences: Preferences(defaults: UserDefaults(suiteName: "awet.demo") ?? .standard))
     }
 

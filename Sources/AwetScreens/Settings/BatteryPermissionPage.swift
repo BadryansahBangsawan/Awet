@@ -31,7 +31,7 @@ struct BatteryPermissionPage: View {
             switch status.phase {
             case .unsupported:
                 StateMessage(.plugZap, level: 0, title: t("Mac ini nggak bisa diatur cas-nya"))
-            case .helperMissing:
+            case .helperMissing where !services.battery.isHelperInstalled:
                 CenterStage(title: t("Izin baterai belum dipasang"), detail: t("Butuh sekali password admin, buat nyetop ngecas di batas kamu")) {
                     Vessel(.plugZap, size: 130, level: 20, color: .float)
                 } actions: {

@@ -6,7 +6,7 @@ struct WattBudget {
     static let minimumOn: TimeInterval = 60
     static let minimumOff: TimeInterval = 60
     /// Unused budget kept for later, in seconds of the cap. Keeps a slow charge from earning a long burst.
-    private static let keep: TimeInterval = 180
+    private static let keep: TimeInterval = 60
 
     private(set) var isResting = false
     private var joules = 0.0

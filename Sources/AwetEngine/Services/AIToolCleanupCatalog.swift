@@ -95,15 +95,15 @@ enum AIToolCleanupCatalog {
         add("\(claudeDesktop)/Cache", t("Cache Claude Desktop"), tool: .claudeDesktop)
         add("\(claudeDesktop)/Code Cache", t("Cache kode Claude Desktop"), tool: .claudeDesktop)
         add("\(claudeDesktop)/GPUCache", t("Cache GPU Claude Desktop"), tool: .claudeDesktop)
-        add("\(claudeDesktop)/DawnWebGPUCache", t("Cache WebGPU Claude Desktop"), tool: .claudeDesktop)
+        add("\(claudeDesktop)/DawnWebGPUCache", t("Cache Dawn WebGPU Claude Desktop"), tool: .claudeDesktop)
         add("\(claudeDesktop)/DawnGraphiteCache", t("Cache Dawn Graphite Claude Desktop"), tool: .claudeDesktop)
         add("\(claudeDesktop)/GraphiteDawnCache", t("Cache Graphite Dawn Claude Desktop"), tool: .claudeDesktop)
         add(
             "\(claudeDesktop)/vm_bundles",
-            t("Mesin virtual Claude"),
+            t("Image VM Claude (diunduh lagi kalau perlu)"),
             tool: .claudeDesktop,
             isOptIn: true,
-            note: t("Bakal didownload lagi kalau dibutuhin. Tutup Claude dulu sebelum dihapus."),
+            note: t("Diunduh lagi kalau perlu. Tutup Claude dulu buat hapus."),
             requiresQuit: true
         )
         add("Library/Logs/Claude", t("Log Claude"), tool: .claudeDesktop)
@@ -115,27 +115,27 @@ enum AIToolCleanupCatalog {
 
         add(
             "Library/Caches/claude-cli-nodejs",
-            t("Cache Claude Code CLI"),
+            t("Cache CLI Claude Code"),
             tool: .claudeCode
         )
-        add(".claude/shell-snapshots", t("Salinan shell Claude Code"), tool: .claudeCode)
+        add(".claude/shell-snapshots", t("Snapshot shell Claude Code"), tool: .claudeCode)
         add(".claude/paste-cache", t("Cache tempelan Claude Code"), tool: .claudeCode)
         add(".claude/telemetry", t("Telemetri Claude Code"), tool: .claudeCode)
         add(".claude/cache", t("Cache Claude Code"), tool: .claudeCode)
         add(".claude/debug", t("Log debug Claude Code"), tool: .claudeCode)
         add(
             ".claude/file-history",
-            t("Riwayat rewind Claude Code"),
+            t("Riwayat rewind Claude Code (opsional)"),
             tool: .claudeCode,
             isOptIn: true,
-            note: t("Buat balik ke versi file sebelumnya, jadi nggak dicentang otomatis.")
+            note: t("Data buat mundur ke versi sebelumnya, nggak dicentang otomatis")
         )
         add(
             ".claude/history.jsonl",
-            t("Riwayat prompt Claude Code"),
+            t("Riwayat prompt Claude Code (opsional)"),
             tool: .claudeCode,
             isOptIn: true,
-            note: t("Riwayat prompt kamu, jadi nggak dicentang otomatis.")
+            note: t("Riwayat prompt, nggak dicentang otomatis")
         )
 
         add(".omp/logs", t("Log omp"), tool: .omp)
@@ -149,26 +149,30 @@ enum AIToolCleanupCatalog {
             ("Windsurf", .windsurf, "Library/Application Support/Windsurf"),
             ("VS Code", .vscode, "Library/Application Support/Code"),
         ]
+        let editorCaches: [(folder: String, name: (String) -> String)] = [
+            ("Cache", { t("Cache %@", $0) }),
+            ("CachedData", { t("Data cache %@", $0) }),
+            ("Code Cache", { t("Cache kode %@", $0) }),
+            ("GPUCache", { t("Cache GPU %@", $0) }),
+            ("logs", { t("Log %@", $0) }),
+        ]
         for editor in editors {
-            let caches: [(folder: String, name: String)] = [
-                ("Cache", t("Cache %@", editor.name)),
-                ("CachedData", t("Data cache %@", editor.name)),
-                ("Code Cache", t("Cache kode %@", editor.name)),
-                ("GPUCache", t("Cache GPU %@", editor.name)),
-                ("logs", t("Log %@", editor.name)),
-            ]
-            for cache in caches {
-                add("\(editor.root)/\(cache.folder)", cache.name, tool: editor.tool)
+            for cache in editorCaches {
+                add(
+                    "\(editor.root)/\(cache.folder)",
+                    cache.name(editor.name),
+                    tool: editor.tool
+                )
             }
         }
 
         add(".codex/log", t("Log Codex"), tool: .codex)
         add(
             ".codex/sessions",
-            t("Sesi Codex"),
+            t("Sesi Codex (opsional)"),
             tool: .codex,
             isOptIn: true,
-            note: t("Riwayat sesi kamu, jadi nggak dicentang otomatis.")
+            note: t("Riwayat sesi, nggak dicentang otomatis")
         )
         // Despite "tmp" in the name, Gemini CLI keeps active chat
         // transcripts, `/chat save` checkpoints and logs.json under
@@ -178,34 +182,34 @@ enum AIToolCleanupCatalog {
             t("File sementara Gemini CLI"),
             tool: .gemini,
             isOptIn: true,
-            note: t("Ada chat yang kamu simpan di sini, jadi nggak dicentang otomatis.")
+            note: t("Isinya transkrip chat dan simpanan /chat save, nggak dicentang otomatis")
         )
 
         // Ollama and LM Studio keep the targets and names they had before this
         // category grew, so existing cleanup history and exclusions still map.
         add(".ollama/logs", t("Log Ollama"), tool: .ollama)
         add("Library/Caches/ollama", t("Cache Ollama"), tool: .ollama)
-        add("Library/Caches/com.electron.ollama", t("Cache aplikasi Ollama"), tool: .ollama)
-        add("Library/WebKit/com.electron.ollama", t("Data web Ollama"), tool: .ollama)
+        add("Library/Caches/com.electron.ollama", t("Cache Electron Ollama"), tool: .ollama)
+        add("Library/WebKit/com.electron.ollama", t("Data WebKit Ollama"), tool: .ollama)
         add(
             "Library/Saved Application State/com.electron.ollama.savedState",
-            t("Posisi jendela Ollama"),
+            t("Jendela tersimpan Ollama"),
             tool: .ollama
         )
         add(
             ".ollama/history",
-            t("Riwayat prompt Ollama"),
+            t("Riwayat prompt CLI Ollama (opsional)"),
             tool: .ollama,
             isOptIn: true,
-            note: t("Riwayat prompt kamu, jadi nggak dicentang otomatis.")
+            note: t("Riwayat prompt, nggak dicentang otomatis")
         )
         add(".lmstudio/server-logs", t("Log server LM Studio"), tool: .lmStudio)
         add(
             ".lmstudio/conversations",
-            t("Obrolan LM Studio"),
+            t("Percakapan LM Studio (opsional)"),
             tool: .lmStudio,
             isOptIn: true,
-            note: t("Riwayat chat kamu, jadi nggak dicentang otomatis.")
+            note: t("Riwayat chat, nggak dicentang otomatis")
         )
 
         return specs
@@ -218,13 +222,13 @@ enum AIToolCleanupCatalog {
             SessionLocation(
                 root: "\(home)/.claude/projects",
                 tool: .claudeCode,
-                note: t("Riwayat sesi kamu, jadi nggak dicentang otomatis."),
+                note: t("Riwayat sesi, nggak dicentang otomatis"),
                 hasTimestampPrefix: false
             ),
             SessionLocation(
                 root: "\(home)/.omp/agent/sessions",
                 tool: .omp,
-                note: t("Riwayat sesi kamu, jadi nggak dicentang otomatis."),
+                note: t("Riwayat sesi, nggak dicentang otomatis"),
                 hasTimestampPrefix: true
             ),
         ]

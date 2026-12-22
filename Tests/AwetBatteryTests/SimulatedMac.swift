@@ -8,6 +8,11 @@ final class SimulatedMac: SMCAccess, BatterySource {
     var ignoresStop = false
     var ignoresAdapterCut = false
     var refusesWrites = false
+    var refuse: Set<ChargeWrite> = []
+    /// The percentage macOS shows, when it lags behind the raw level.
+    var shownPercent: Int?
+    /// A value Awet does not know also stops the charge.
+    var unknownStops = false
     var unreadable = false
     /// Current that still enters after a stop.
     var leakMA = 0
@@ -52,6 +57,7 @@ final class SimulatedMac: SMCAccess, BatterySource {
     var currentMA: Int {
         guard pluggedIn, !adapterKeySet || ignoresAdapterCut else { return -Int(systemWatts / 12 * 1000) }
         if stopKeySet, !ignoresStop, let stoppedAt, uptime - stoppedAt >= stopDelay { return leakMA }
+        if unknownStops, keys["CHTE"]?.bytes == [2, 0, 0, 0] { return 0 }
         return level >= 100 ? 0 : Int(chargeWatts / 12 * 1000)
     }
 
@@ -68,10 +74,13 @@ final class SimulatedMac: SMCAccess, BatterySource {
 
     // SMCAccess
 
-    func info(_ key: String) -> SMCKeyInfo? { keys[key]?.info }
+    /// Keys whose question gets no answer.
+    var silent: Set<String> = []
+    func info(_ key: String) -> SMCKeyInfo? { silent.contains(key) ? nil : keys[key]?.info }
+    func lacks(_ key: String) -> Bool { !silent.contains(key) && keys[key] == nil }
     func bytes(_ key: String) -> [UInt8]? { keys[key]?.bytes }
     func perform(_ write: ChargeWrite) -> Bool {
-        guard !refusesWrites, keys[write.key] != nil else { return false }
+        guard !refusesWrites, refuse.remove(write) == nil, keys[write.key] != nil else { return false }
         writes.append(write)
         set(write)
         return true
@@ -90,7 +99,7 @@ final class SimulatedMac: SMCAccess, BatterySource {
         guard !unreadable else { return nil }
         return HardwareSample(
             reading: BatteryReading(
-                date: Date(timeIntervalSince1970: uptime), percent: min(100, Int(level.rounded(.up))),
+                date: Date(timeIntervalSince1970: uptime), percent: shownPercent ?? min(100, Int(level.rounded(.up))),
                 rawCurrentMAh: Int(mAh), rawMaxMAh: Int(fullMAh), nominalMAh: 4100, designMAh: 4600,
                 currentMA: published.mA, voltageMV: 12_000, isCharging: published.mA > 0, adapterConnected: pluggedIn,
                 adapterRatedWatts: pluggedIn ? adapterRatedWatts : nil,

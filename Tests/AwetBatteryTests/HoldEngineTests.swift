@@ -23,7 +23,7 @@ import Testing
         #expect(!bench.mac.stopKeySet)
     }
 
-    @Test func learnsToStopEarlierWhenTheStopIsSlow() {
+    @Test func learnsHowLongAStopTakes() {
         let bench = Bench(level: 78)
         bench.mac.stopDelay = 25
         bench.run(600)
@@ -32,8 +32,9 @@ import Testing
         bench.highest = 0
         bench.run(3600)
         #expect(bench.last.phase == .holding(at: 80))
-        #expect(bench.highest < first)
-        #expect(bench.highest <= 80)
+        // The first stop is early because its delay is a guess; the second one uses what was measured.
+        #expect(first <= 80 && first > 79)
+        #expect(bench.highest <= 80 && bench.highest > first)
     }
 
     @Test func resumesOnlyAtTheResumeLevel() {

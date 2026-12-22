@@ -35,7 +35,8 @@ enum AttentionItem: Equatable, Identifiable {
         if status?.phase == .stillCharging { list.append(.cutoffFailed) }
         if status?.phase == .helperMissing { list.append(.helperMissing) }
         if !services.cleanup.hasDiskAccess { list.append(.diskAccess) }
-        let waiting = (services.apps.updates.value ?? []).filter { $0.state != .done }.map(\.app)
+        let found = services.apps.updates.value
+        let waiting = (found ?? []).filter { $0.state != .done }.map(\.app)
         if !waiting.isEmpty { list.append(.updates(waiting)) }
         if let status, let next = nextRule(services.battery.rules, after: status.reading.date) { list.append(next) }
         for check in services.system.protection where check.state == .attention && check.kind != .diskAccess {
@@ -43,7 +44,8 @@ enum AttentionItem: Equatable, Identifiable {
         }
         if let status { list.append(.health(status.reading.healthPercent)) }
         if services.system.snapshotCount > 0 { list.append(.snapshots(services.system.snapshotCount)) }
-        if waiting.isEmpty { list.append(.allUpToDate) }
+        // Only a finished check may say there is nothing new.
+        if found != nil, waiting.isEmpty { list.append(.allUpToDate) }
         return Array(list.prefix(count))
     }
 

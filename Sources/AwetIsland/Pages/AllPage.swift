@@ -65,6 +65,7 @@ struct AllPage: View {
         case .files: .folder
         case .tools: .wrench
         case .watch: .eye
+        case .setups: .appWindow
         case .agent, .cleaning: .bot
         }
     }

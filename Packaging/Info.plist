@@ -41,6 +41,59 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Hak cipta 2026. Lisensi MIT.</string>
+	<!-- Apps dropped on the Dock icon open their uninstall page. Rank None: Awet is nobody's default opener. -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>None</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.apple.application-bundle</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Setup Awet</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.awet.setup</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.awet.setup</string>
+			<key>UTTypeDescription</key>
+			<string>Setup Awet</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>awetsetup</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<!-- The island page Pantau may watch a server on this Mac over http. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>SUFeedURL</key>
 	<string></string>
 	<key>SUPublicEDKey</key>
@@ -52,11 +105,11 @@
 	<key>SUVerifyUpdateBeforeExtraction</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Awet perlu ngontrol app lain, misalnya buat muter musik atau nutup app sebelum dihapus.</string>
+	<string>Awet perlu ngontrol app lain, misalnya buat muter musik, nutup app sebelum dihapus, atau baca tab yang mau direkam ke setup.</string>
 	<key>NSSystemAdministrationUsageDescription</key>
 	<string>Awet butuh izin admin buat pasang pembantu baterai dan hapus app sampai bersih.</string>
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>Awet ngecek Desktop buat cari sampah dan file sisa.</string>
+	<string>Awet ngecek Desktop buat cari sampah dan file sisa, dan nampilin tangkapan layar di island.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>Awet ngecek Dokumen buat cari sampah dan file sisa.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
@@ -69,6 +122,11 @@
 	<string>Awet baca kalender buat nampilin jadwal kamu di island.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Awet pakai kamera buat cermin di island.</string>
+	<!-- macOS gives the Wi-Fi name only to apps with the Location permission. Asked when a setup gets a Wi-Fi trigger. -->
+	<key>NSLocationUsageDescription</key>
+	<string>Awet baca nama Wi-Fi buat nawarin setup yang pas. Lokasi kamu nggak disimpan atau dikirim.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Awet baca nama Wi-Fi buat nawarin setup yang pas. Lokasi kamu nggak disimpan atau dikirim.</string>
 	<key>NSServices</key>
 	<array>
 		<dict>

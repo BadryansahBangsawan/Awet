@@ -1,5 +1,6 @@
 import CryptoKit
 import Darwin
+import AwetCore
 import Foundation
 
 struct DuplicateFileIdentity: Hashable, Sendable {
@@ -55,13 +56,13 @@ enum DuplicateSkipReason: String, Hashable, Sendable {
 
     var label: String {
         switch self {
-        case .symbolicLink: return String(localized: "Symbolic link")
-        case .package: return String(localized: "Package contents")
-        case .cloudPlaceholder: return String(localized: "Cloud-only file")
-        case .hardLink: return String(localized: "Hard-linked copy")
-        case .inaccessible: return String(localized: "Access denied")
-        case .changedDuringScan: return String(localized: "Changed during scan")
-        case .unreadable: return String(localized: "Could not read")
+        case .symbolicLink: return t("Tautan simbolik")
+        case .package: return t("Isi paket")
+        case .cloudPlaceholder: return t("File yang cuma ada di cloud")
+        case .hardLink: return t("Salinan hard link")
+        case .inaccessible: return t("Nggak diizinkan")
+        case .changedDuringScan: return t("Berubah pas dicek")
+        case .unreadable: return t("Nggak kebaca")
         }
     }
 }
@@ -127,15 +128,15 @@ enum DuplicateFinderError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidFolder(let path):
-            return String(localized: "The selected folder cannot be scanned: \(path)")
+            return t("Folder ini nggak bisa dicek: %@", path)
         case .invalidSelection(let path):
-            return String(localized: "The protected copy cannot be moved to Trash: \(path)")
+            return t("Salinan yang dilindungi nggak bisa dibuang: %@", path)
         case .keeperChanged(let path):
-            return String(localized: "The copy marked Keep is missing or changed: \(path)")
+            return t("Salinan yang disimpan hilang atau berubah: %@", path)
         case .fileChanged(let path):
-            return String(localized: "A selected file is missing or changed: \(path)")
+            return t("File yang dipilih hilang atau berubah: %@", path)
         case .contentChanged(let path):
-            return String(localized: "A selected file no longer matches its kept copy: \(path)")
+            return t("File yang dipilih udah beda sama salinan yang disimpan: %@", path)
         }
     }
 }
@@ -255,7 +256,7 @@ actor DuplicateFinder {
                     skipped.append(DuplicateSkippedFile(
                         url: normalizedURL,
                         reason: .hardLink,
-                        detail: String(localized: "Shares storage with \(firstURL.lastPathComponent)")
+                        detail: t("Berbagi tempat dengan %@", firstURL.lastPathComponent)
                     ))
                 } else {
                     seenPhysicalFiles[identity.physicalID] = normalizedURL

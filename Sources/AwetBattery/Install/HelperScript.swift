@@ -10,6 +10,8 @@ enum HelperScript {
     /// Exit codes the app turns into a sentence.
     static let changedFile = 65, notStarted = 66, notRestored = 67
 
+    /// The helper ends with success only after Awet was deleted. Then launchd leaves it alone until the Mac restarts or
+    /// an Awet that came back calls it.
     static let plistText = """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -20,7 +22,7 @@ enum HelperScript {
             <key>MachServices</key><dict><key>com.awet.helper</key><true/></dict>
             <key>AssociatedBundleIdentifiers</key><array><string>com.awet.app</string></array>
             <key>RunAtLoad</key><true/>
-            <key>KeepAlive</key><true/>
+            <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
             <key>ProcessType</key><string>Interactive</string>
             <key>ExitTimeOut</key><integer>15</integer>
         </dict>
@@ -29,9 +31,15 @@ enum HelperScript {
         """
 
     /// `sha256` is of the file the app checked. The copy is compared with it after it is out of the user's reach, so
-    /// swapping the file while the password dialog is open gains nothing. A failed check leaves the old helper running.
-    static func install(from source: String, sha256: String) -> String? {
+    /// swapping the file at any time gains nothing. Until then only root can read the copy, so a link to a secret file
+    /// shows nothing. The copy's signature is checked too, because the app's own check was of a file that could still
+    /// change. A failed check leaves the old helper running.
+    /// `--restore` runs between the two helpers: a hung one is killed with its stop in place, and the new one may not start.
+    static func install(from source: String, sha256: String, signature: String? = nil) -> String? {
         guard isPlainPath(source), sha256.count == 64, sha256.allSatisfy({ $0.isHexDigit && $0.isASCII }) else { return nil }
+        // `env -i`: shasum is a Perl script and would load what the caller's PERL5OPT names.
+        let isSame = "[ \"$(/usr/bin/env -i /usr/bin/shasum -a 256 \(program).new | /usr/bin/cut -c 1-64)\" = \(quoted(sha256.lowercased())) ]"
+        let isSigned = signature.map { " && /usr/bin/codesign --verify --strict -R=\(quoted($0)) \(program).new" } ?? ""
         return """
             set -eu
             umask 022
@@ -39,16 +47,18 @@ enum HelperScript {
             /bin/rm -f \(program).new
             /bin/cp -X \(quoted(source)) \(program).new
             /usr/sbin/chown root:wheel \(program).new
-            /bin/chmod 755 \(program).new
-            if [ "$(/usr/bin/shasum -a 256 \(program).new | /usr/bin/cut -c 1-64)" != \(quoted(sha256.lowercased())) ]; then
+            /bin/chmod 700 \(program).new
+            if ! { \(isSame)\(isSigned); }; then
               /bin/rm -f \(program).new
               exit \(changedFile)
             fi
+            /bin/chmod 755 \(program).new
             /usr/bin/printf '%s' \(quoted(plistText)) > \(plist)
             /usr/sbin/chown root:wheel \(plist)
             /bin/chmod 644 \(plist)
             /bin/launchctl bootout \(service) 2>/dev/null || true
             /bin/mv -f \(program).new \(program)
+            \(program) --restore || true
             /bin/launchctl enable \(service)
             \(start(failure: notStarted))
             """

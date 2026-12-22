@@ -19,6 +19,7 @@ final class SearchModel {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var apps: [AppInfo] = []
     @ObservationIgnored private var groups: [JunkGroup] = []
+    @ObservationIgnored private var setups: [WorkSetup] = []
     @ObservationIgnored private var targets: [String: SearchTarget] = [:]
     @ObservationIgnored private var index = SearchIndex()
 
@@ -30,11 +31,12 @@ final class SearchModel {
     var isEmpty: Bool { SearchIndex.fold(query).isEmpty }
 
     /// Builds the index again, only when the apps or the junk changed.
-    func update(apps: [AppInfo], groups: [JunkGroup]) {
-        guard targets.isEmpty || apps != self.apps || groups != self.groups else { return }
+    func update(apps: [AppInfo], groups: [JunkGroup], setups: [WorkSetup] = []) {
+        guard targets.isEmpty || apps != self.apps || groups != self.groups || setups != self.setups else { return }
+        self.setups = setups
         self.apps = apps
         self.groups = groups
-        let all = SearchCatalog.targets(apps: apps, groups: groups)
+        let all = SearchCatalog.targets(apps: apps, groups: groups, setups: setups)
         targets = Dictionary(all.map { ($0.id, $0) }) { first, _ in first }
         index = SearchIndex(all.map { SearchIndex.Entry(id: $0.id, name: $0.name ?? $0.title, aliases: $0.aliases) })
         refresh(keepsSelection: true)
