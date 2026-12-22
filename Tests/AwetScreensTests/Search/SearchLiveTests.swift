@@ -36,6 +36,31 @@ struct SearchLiveTests {
         run.stage.window.close()
     }
 
+    /// Cmd+K after a click on the rail. In the real window SwiftUI dropped the focus here (see `takesKeyboard`); this
+    /// off-screen window never showed that, so check a change to the focus in the app as well.
+    @Test(arguments: [true, false]) func theFieldTakesTheKeysAfterAClickOnTheRail(still: Bool) async throws {
+        let services = Demo.services()
+        services.preferences.onboardingDone = true
+        let navigator = Navigator()
+        let stage = WelcomeStage(ShellView(services: services, navigator: navigator, reduceMotion: still))
+        await stage.rest(0.3)
+        stage.window.selectNextKeyView(nil)
+        await stage.rest(0.1)
+        #expect(!(stage.window.firstResponder is NSWindow))
+        // "Baterai".
+        await stage.click(50, 155)
+        #expect(navigator.room == .battery)
+        await stage.rest(0.3)
+        for _ in 0..<3 {
+            navigator.isSearching = true
+            await stage.fieldIsReady()
+            #expect(stage.window.firstResponder is NSText)
+            navigator.isSearching = false
+            await stage.rest(0.4)
+        }
+        stage.window.close()
+    }
+
     @Test func arrowsAndTabMoveTheSelection() async throws {
         for (keys, room, uninstalls) in [
             ([WelcomeStage.Key.right], Room.cleanup, false), ([.tab, .tab], .apps, true), ([.left], .apps, true),

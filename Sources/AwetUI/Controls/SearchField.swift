@@ -35,6 +35,7 @@ public struct SearchField: View {
                 .foregroundStyle(Color.ink)
                 .tint(.float)
                 .focused($focused)
+                .takesKeyboard(focusOnAppear)
                 .onSubmit(onSubmit)
                 .accessibilityLabel(label)
             if onClose != nil || !text.isEmpty {
@@ -49,6 +50,5 @@ public struct SearchField: View {
         .overlay { FocusRing(visible: focused && !large, radius: 11) }
         .contentShape(Rectangle())
         .onTapGesture { focused = true }
-        .onAppear { if focusOnAppear { focused = true } }
     }
 }

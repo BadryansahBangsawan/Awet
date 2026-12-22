@@ -30,7 +30,6 @@ struct FieldView: View {
         .background(Capsule().fill(Ink.paper))
         .overlay(Capsule().strokeBorder(Ink.onWater.opacity(isFocused ? 1 : 0.12), lineWidth: isFocused ? 2 : 1))
         .environment(\.colorScheme, .light)
-        .onAppear { isFocused = true }
         .onExitCommand { chat.escape() }
     }
 
@@ -43,6 +42,7 @@ struct FieldView: View {
             TextField("", text: $chat.draft, prompt: Text(hint).foregroundStyle(Ink.paperText2))
                 .textFieldStyle(.plain).font(.awet(15, .medium)).tint(Ink.float)
                 .focused($isFocused)
+                .takesKeyboard()
                 .onSubmit { chat.submit() }
                 .disabled(chat.isWorking)
                 .padding(.leading, 4)

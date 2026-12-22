@@ -50,7 +50,7 @@ struct SetupEditorView: View {
                 .onSubmit(rename)
                 .onExitCommand { isNaming = false }
                 .onChange(of: nameFocused) { if !nameFocused { rename() } }
-                .onAppear { nameFocused = true }
+                .takesKeyboard()
         } else {
             Text(setup.name).font(.awet(16)).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.tail)
             RoundButton(.penLine, label: t("Ubah nama"), size: 30, look: .inset) {
