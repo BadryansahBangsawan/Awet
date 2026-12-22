@@ -7,3 +7,9 @@ import Testing
     #expect(english?.language == "en")
     #expect(english?.name == "setelan")
 }
+
+@Test func onlyTheDemoCanShowTheFirstRunAgain() {
+    #expect(LaunchOptions(["Awet", "--demo", "--welcome"]).showsWelcome)
+    #expect(!LaunchOptions(["Awet", "--demo"]).showsWelcome)
+    #expect(!LaunchOptions(["Awet", "--welcome"]).showsWelcome)
+}

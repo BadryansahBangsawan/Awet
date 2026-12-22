@@ -12,7 +12,7 @@ MainActor.assumeIsolated {
         exit(SnapshotRunner.run(request))
     }
     if SingleInstance.handOver() { exit(0) }
-    let services = Composition.services(demo: options.isDemo)
+    let services = Composition.services(demo: options.isDemo, welcome: options.showsWelcome)
     L10n.load(services.preferences.language)
     let delegate = AppDelegate(services: services, demo: options.isDemo, reduceMotion: options.reduceMotion ? true : nil)
     app.delegate = delegate

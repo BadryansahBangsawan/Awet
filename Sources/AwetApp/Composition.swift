@@ -13,10 +13,10 @@ import SwiftUI
 /// Chooses the services behind the screens. This is the only place that knows which ones are real.
 @MainActor
 enum Composition {
-    static func services(demo: Bool) -> AppServices {
+    static func services(demo: Bool, welcome: Bool = false) -> AppServices {
         guard !demo else {
             let services = Demo.services()
-            services.preferences.onboardingDone = true
+            services.preferences.onboardingDone = !welcome
             return services
         }
         let battery = LiveBatteryService()

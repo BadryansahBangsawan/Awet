@@ -9,7 +9,8 @@ project. `server/` is the update server (Hono on a Cloudflare Worker, files in R
 ```sh
 scripts/build.sh                 # debug build
 scripts/build-app.sh             # build/Awet.app (ad-hoc signed; AWET_SIGN_ID="Awet Signing" for the real certificate)
-open build/Awet.app --args --demo      # sample data, touches nothing on the Mac
+open build/Awet.app --args --demo      # sample data, cleans and changes nothing; --welcome adds the first run.
+                                       # The island's sound, downloads, camera and control pages are real.
 scripts/test.sh [filter]         # all tests; NEVER plain `swift test`: without Xcode it runs nothing and exits 0
 python3 scripts/strings.py       # every text has an English one; must say 0 problems
 cd server && bun install && bun test

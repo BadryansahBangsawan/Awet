@@ -1,6 +1,6 @@
 import Foundation
 
-/// `--demo`, or `--snapshot <name> <file.png> [--dark] [--reduce-motion] [--language en]`.
+/// `--demo [--welcome]`, or `--snapshot <name> <file.png> [--dark] [--reduce-motion] [--language en]`.
 struct LaunchOptions {
     struct Snapshot {
         var name: String
@@ -10,11 +10,14 @@ struct LaunchOptions {
         var language: String
     }
     var isDemo = false
+    /// The demo starts with the first run.
+    var showsWelcome = false
     var reduceMotion = false
     var snapshot: Snapshot?
 
     init(_ arguments: [String]) {
         isDemo = arguments.contains("--demo")
+        showsWelcome = isDemo && arguments.contains("--welcome")
         reduceMotion = arguments.contains("--reduce-motion")
         guard let i = arguments.firstIndex(of: "--snapshot") else { return }
         let words = arguments[(i + 1)...].prefix { !$0.hasPrefix("--") }
