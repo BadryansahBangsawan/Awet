@@ -57,6 +57,9 @@ actor CleaningEngine {
         var itemsCleaned: Int = 0
         var errors: [String] = []
         var cleanedPaths: Set<String> = []
+        /// What is still there of items that went only partly, by item path. The
+        /// part that went is already in `freedSpace` or `trashedSpace`.
+        var remainingSizes: [String: Int64] = [:]
         /// Destination paths returned by FileManager.trashItem. Keeping these
         /// lets callers and tests distinguish recoverable Trash moves from
         /// irreversible removals.
@@ -227,6 +230,8 @@ actor CleaningEngine {
                 }
             }
 
+            var usesTrash = unattended || item.movesToTrash
+            var companionBytesGone: Int64 = 0
             do {
                 let itemURL = URL(fileURLWithPath: item.path)
                 guard !hasUnexpectedSymlink(in: item.path) else {
@@ -300,18 +305,15 @@ actor CleaningEngine {
                     // Caches/logs are unlinked; opt-in history is moved to the
                     // Trash so it stays recoverable. An unattended clean moves
                     // every AI row there, cache or history. A session's
-                    // companion folder goes with the transcript, and the item
-                    // only counts as cleaned when both are gone.
+                    // companion folder goes before the transcript: a session
+                    // that keeps its folder stays listed and can be tried again.
                     let useTrash = unattended || item.movesToTrash || (AIToolCleanupCatalog.entry(
                         for: item.path,
                         home: homeDirectory.path
                     )?.isOptIn ?? false)
-                    if let trashed = try removeAIPath(at: resolvedURL, useTrash: useTrash) {
-                        result.trashedPaths.insert(trashed)
-                        result.trashedDestinations[item.path] = trashed
-                    }
+                    usesTrash = useTrash
+                    let logAction: CleanupLog.Action = useTrash ? .trashed : .removed
                     var removalError: String?
-                    var removedCompanions: [String] = []
                     for companion in item.companionPaths {
                         if CleanupExclusions.excludes(companion, paths: exclusions) {
                             result.skippedPaths[companion] = "Excluded from cleanup."
@@ -336,15 +338,12 @@ actor CleaningEngine {
                             removalError = "Refused AI tool companion path: \(companion)"
                             break
                         }
+                        let bytes = FileSizeCalculator.privateSize(of: companionURL) ?? 0
                         if let trashed = try removeAIPath(at: companionURL, useTrash: useTrash) {
                             result.trashedPaths.insert(trashed)
                             result.trashedDestinations[companion] = trashed
                         }
-                        removedCompanions.append(companion)
-                    }
-                    let logAction: CleanupLog.Action = useTrash ? .trashed : .removed
-                    recordCleanupLog(item, action: logAction, source: logSource, bytes: item.size)
-                    for companion in removedCompanions {
+                        companionBytesGone += bytes
                         cleanupLog.record(
                             source: logSource,
                             category: item.category.rawValue,
@@ -353,9 +352,15 @@ actor CleaningEngine {
                             bytes: nil
                         )
                     }
+                    if removalError == nil, let trashed = try removeAIPath(at: resolvedURL, useTrash: useTrash) {
+                        result.trashedPaths.insert(trashed)
+                        result.trashedDestinations[item.path] = trashed
+                    }
+                    if removalError == nil {
+                        recordCleanupLog(item, action: logAction, source: logSource, bytes: item.size)
+                    }
                     if let removalError {
-                        // The primary path is already gone; report the leftover
-                        // instead of claiming a complete cleanup.
+                        countPart(of: item, gone: companionBytesGone, usesTrash: useTrash, in: &result)
                         result.errors.append(removalError)
                         result.refusals[item.path] = .outsideAllowedFolders
                         Logger.shared.log("Clean failed: \(removalError)", level: .error)
@@ -376,6 +381,7 @@ actor CleaningEngine {
 
                 let logAction: CleanupLog.Action
                 if isManagedDerivedData {
+                    usesTrash = true
                     // The legacy shared root predates XcodeBuildMCP's
                     // per-workspace lock, so only workspace DerivedData waits
                     // for the lock before moving to the Trash.
@@ -437,6 +443,13 @@ actor CleaningEngine {
                 result.cleanedPaths.insert(item.path)
                 recordCleanupLog(item, action: logAction, source: logSource, bytes: item.size)
             } catch {
+                // A move is whole or not at all; a delete can stop halfway.
+                let gone = usesTrash
+                    ? companionBytesGone
+                    : item.size - ([item.path] + item.companionPaths).reduce(Int64(0)) {
+                        $0 + (FileSizeCalculator.privateSize(of: URL(fileURLWithPath: $1)) ?? 0)
+                    }
+                countPart(of: item, gone: gone, usesTrash: usesTrash, in: &result)
                 let nsError = error as NSError
                 let isPermissionDenied =
                     (nsError.domain == NSCocoaErrorDomain &&
@@ -518,6 +531,12 @@ actor CleaningEngine {
         }
 
         return result
+    }
+
+    private func countPart(of item: CleanableItem, gone: Int64, usesTrash: Bool, in result: inout CleaningResult) {
+        guard gone > 0 else { return }
+        if usesTrash { result.trashedSpace += gone } else { result.freedSpace += gone }
+        result.remainingSizes[item.path] = max(0, item.size - gone)
     }
 
     private func recordCleanupLog(
