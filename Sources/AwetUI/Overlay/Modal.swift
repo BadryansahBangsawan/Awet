@@ -13,6 +13,16 @@ struct ModalKey: PreferenceKey {
     static func reduce(value: inout [ModalItem], nextValue: () -> [ModalItem]) { value += nextValue() }
 }
 
+private struct BehindCardKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// True for the page while a card is open above it.
+    var isBehindCard: Bool {
+        get { self[BehindCardKey.self] }
+        set { self[BehindCardKey.self] = newValue }
+    }
+}
+
 extension View {
     /// A card over the whole window, rail included. Escape or a click outside closes it.
     /// `width` includes the padding.

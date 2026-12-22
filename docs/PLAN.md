@@ -20,7 +20,7 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 
 ## 3. Screens (after H)
 
-- [ ] K Baterai: Jadwal, Aturan baru, Riwayat, Hemat daya, cutoff gagal, batas watt
+- [ ] K Baterai: Jadwal, Aturan baru, Riwayat, cutoff gagal, batas watt, Hemat daya (still open: the row of apps that are slowed down on battery, app-baterai.md row 12, needs a service)
 - [ ] L Bersihkan: all states, File kembar, Foto mirip, Peta ruang
 - [ ] M Aplikasi: Terpasang, Hapus app, Hapus selesai, Update, Sisa app
 - [ ] N Mac, Setelan, Pilih maskot, Halaman island

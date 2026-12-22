@@ -25,6 +25,7 @@ public struct AwetRoot<Content: View>: View {
             content
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .disabled(hasModal)
+                .environment(\.isBehindCard, hasModal)
                 .accessibilityHidden(hasModal)
                 .overlayPreferenceValue(ModalKey.self) { items in
                     ModalLayer(items: items)
