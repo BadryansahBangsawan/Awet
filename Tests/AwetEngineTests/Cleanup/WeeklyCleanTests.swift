@@ -109,6 +109,27 @@ struct WeeklyCleanTests {
         #expect(await service.runScheduledCleanIfDue() == false)
     }
 
+    @Test func switchingItOffDuringItsScanRemovesNothing() async throws {
+        let week = try Week()
+        defer { week.cleanUp() }
+        let file = try week.cache()
+        let running = LockedBox<LiveCleanupService?>(nil)
+        let service = week.service(beforeGroup: { kind in
+            if kind == .developer { await running.withLock { $0 }?.setSchedule(CleanSchedule()) }
+        })
+        running.withLock { $0 = service }
+        defer { running.withLock { $0 = nil } }
+        defer { service.setSchedule(CleanSchedule()) }
+        service.setSchedule(mondayMorning)
+        week.passTwoWeeks()
+
+        #expect(await service.runScheduledCleanIfDue() == false)
+
+        #expect(exists(file))
+        #expect(week.sandbox.trash.movedPaths.isEmpty)
+        #expect(service.lastScheduledClean == nil)
+    }
+
     @Test func aScanTheUserStartsMeanwhileRemovesNothing() async throws {
         let week = try Week()
         defer { week.cleanUp() }

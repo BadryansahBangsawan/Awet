@@ -397,6 +397,8 @@ public final class LiveCleanupService: CleanupService {
             scheduleStore.markUsed(now: now())
             return true
         case .completed:
+            // The scan takes a while; the user may have switched the clean off or moved it meanwhile.
+            guard schedule.enabled, scheduleStore.isDue(schedule, now: now()) else { return false }
             scheduleStore.markUsed(now: now())
             // No project folders: a project in use would lose its packages.
             let selected = groups
