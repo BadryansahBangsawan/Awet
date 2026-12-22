@@ -1,4 +1,5 @@
 import AppKit
+import AwetCore
 import Foundation
 import Observation
 
@@ -79,7 +80,7 @@ public final class LiveSpaceMapService: SpaceMapService {
 
     // MARK: - Nodes
 
-    private static func makeNodes(from result: StorageScanResult, root: URL) -> [SpaceNode] {
+    nonisolated private static func makeNodes(from result: StorageScanResult, root: URL) -> [SpaceNode] {
         let sorted = result.entries.sorted { left, right in
             if left.allocatedSize != right.allocatedSize { return left.allocatedSize > right.allocatedSize }
             return left.name.localizedStandardCompare(right.name) == .orderedAscending
@@ -106,7 +107,7 @@ public final class LiveSpaceMapService: SpaceMapService {
         }
     }
 
-    private static func makeNode(entry: StorageEntry) -> SpaceNode {
+    nonisolated private static func makeNode(entry: StorageEntry) -> SpaceNode {
         let kind = kind(for: entry)
         let canOpen = (entry.isDirectory || entry.isPackage) && kind != .system
         return SpaceNode(
@@ -118,7 +119,7 @@ public final class LiveSpaceMapService: SpaceMapService {
         )
     }
 
-    private static func kind(for entry: StorageEntry) -> SpaceNode.Kind {
+    nonisolated private static func kind(for entry: StorageEntry) -> SpaceNode.Kind {
         let url = entry.url
         let name = url.lastPathComponent.lowercased()
         let ext = url.pathExtension.lowercased()

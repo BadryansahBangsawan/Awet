@@ -1,3 +1,4 @@
+import AwetCore
 import Darwin
 import Foundation
 import Observation
@@ -54,7 +55,8 @@ public final class LiveDuplicateService: DuplicateService {
         filesTask?.cancel()
         files = .loading(progress: nil)
         let task = Task { @MainActor [weak self] in
-            await self?.performFileScan()
+            guard let self else { return }
+            await self.performFileScan()
         }
         filesTask = task
         await task.value
@@ -65,7 +67,8 @@ public final class LiveDuplicateService: DuplicateService {
         photosTask?.cancel()
         photos = .loading(progress: nil)
         let task = Task { @MainActor [weak self] in
-            await self?.performPhotoScan()
+            guard let self else { return }
+            await self.performPhotoScan()
         }
         photosTask = task
         await task.value
@@ -221,9 +224,8 @@ public final class LiveDuplicateService: DuplicateService {
         guard !urls.isEmpty else { return CleanResult() }
         let known = (files.value ?? []) + (photos.value ?? [])
         let trash = trashOperation
-        let manager = fileManager
         let result = await gate.run {
-            Self.safeTrash(urls, sets: known, trash: trash, fileManager: manager)
+            Self.safeTrash(urls, sets: known, trash: trash)
         }
         let trashed = Set(result.trashed.keys)
         if !trashed.isEmpty {
@@ -236,11 +238,10 @@ public final class LiveDuplicateService: DuplicateService {
     /// Runs under `SerialGate`, so two calls can never both decide that a
     /// copy is surplus before either moves one. The check and the Trash move
     /// use the same synchronous serial section.
-    private static func safeTrash(
+    nonisolated private static func safeTrash(
         _ urls: [URL],
         sets: [DuplicateSet],
-        trash: (URL) throws -> String?,
-        fileManager: FileManager
+        trash: (URL) throws -> String?
     ) -> CleanResult {
         var result = CleanResult()
         var failures: [CleanResult.Failure] = []
@@ -251,7 +252,7 @@ public final class LiveDuplicateService: DuplicateService {
             let setRequested = set.files.filter { requested.contains($0) }
             guard !setRequested.isEmpty else { continue }
             handled.formUnion(setRequested)
-            let existing = set.files.filter { isRegularFile($0, fileManager: fileManager) }
+            let existing = set.files.filter { isRegularFile($0) }
             for url in setRequested where !existing.contains(url) {
                 failures.append(.init(path: url.path, reason: "File sudah nggak ada di lokasi."))
             }
@@ -272,7 +273,7 @@ public final class LiveDuplicateService: DuplicateService {
             }
 
             for url in candidates {
-                guard isRegularFile(url, fileManager: fileManager) else {
+                guard isRegularFile(url) else {
                     failures.append(.init(path: url.path, reason: "File sudah nggak ada di lokasi."))
                     continue
                 }
@@ -319,7 +320,7 @@ public final class LiveDuplicateService: DuplicateService {
         return fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
-    private static func isRegularFile(_ url: URL, fileManager: FileManager) -> Bool {
+    nonisolated private static func isRegularFile(_ url: URL) -> Bool {
         var info = stat()
         let status: Int32 = url.withUnsafeFileSystemRepresentation { path in
             guard let path else { return Int32(-1) }

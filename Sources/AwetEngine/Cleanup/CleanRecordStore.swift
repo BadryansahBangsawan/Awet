@@ -1,3 +1,4 @@
+import AwetCore
 import Foundation
 
 /// Persists the public cleanup history as JSON. Kept small: the newest 200

@@ -1,3 +1,4 @@
+import AwetCore
 import Darwin
 import Foundation
 import Observation
@@ -157,7 +158,8 @@ public final class LiveCleanupService: CleanupService {
         refreshDiskAccess()
         refreshLists()
         let task = Task { @MainActor [weak self] in
-            await self?.performScan(generation: generation)
+            guard let self else { return }
+            await self.performScan(generation: generation)
         }
         scanTask = task
         await task.value
