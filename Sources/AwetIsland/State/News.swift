@@ -8,6 +8,7 @@ enum News: Equatable, Identifiable {
     case finished(AgentSession, worked: TimeInterval)
     case quotaLow(AgentTool, remaining: Double, resetsAt: Date?)
     case timerDone(minutes: Int)
+    case watched(WatchNews)
 
     var id: String {
         switch self {
@@ -16,6 +17,7 @@ enum News: Equatable, Identifiable {
         case .finished(let s, _): "done-\(s.id)"
         case .quotaLow(let tool, _, _): "quota-\(tool.rawValue)"
         case .timerDone: "timer"
+        case .watched(let news): "watch-\(news.id)"
         }
     }
 
@@ -25,6 +27,7 @@ enum News: Equatable, Identifiable {
         case .needsYou, .cutoffFailed: 14
         case .finished: 6
         case .quotaLow: 8
+        case .watched: 10
         case .timerDone: 20
         }
     }
@@ -34,8 +37,9 @@ enum News: Equatable, Identifiable {
         case .needsYou: 0
         case .cutoffFailed: 1
         case .timerDone: 2
-        case .finished: 3
-        case .quotaLow: 4
+        case .watched: 3
+        case .finished: 4
+        case .quotaLow: 5
         }
     }
 

@@ -64,7 +64,8 @@ struct AllPage: View {
         case .capture: .scan
         case .files: .folder
         case .tools: .wrench
-        default: .bot
+        case .watch: .eye
+        case .agent, .cleaning: .bot
         }
     }
 

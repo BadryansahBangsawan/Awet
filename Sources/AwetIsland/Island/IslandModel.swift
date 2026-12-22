@@ -7,7 +7,7 @@ import Observation
 @Observable
 final class IslandModel {
     /// Pages that exist. A page that is not built is absent everywhere instead of being an empty page.
-    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard, .notes, .camera, .capture, .files, .tools]
+    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard, .notes, .camera, .capture, .files, .tools, .watch]
 
     let services: AppServices
     let models: PageModels
@@ -47,6 +47,7 @@ final class IslandModel {
         self.isLive = isLive
         vitals = VitalsFeed(system: services.system)
         facts = CompanionFacts(services)
+        self.models.watch.onNews = { [weak self] in self?.announce([.watched($0)]) }
         timer.onDone = { [weak self] in self?.announce([.timerDone(minutes: $0)]) }
     }
 
@@ -187,6 +188,7 @@ final class IslandModel {
         case .needsYou, .finished, .quotaLow: page = .agent
         case .cutoffFailed: page = .battery
         case .timerDone: page = .timer
+        case .watched: page = .watch
         }
         open(pages.contains(page) ? .page(page) : nil)
     }
@@ -197,7 +199,7 @@ final class IslandModel {
         case .needsYou(let session), .finished(let session, _):
             close()
             services.agents.open(session)
-        case .quotaLow, .cutoffFailed, .timerDone: follow(news)
+        case .quotaLow, .cutoffFailed, .timerDone, .watched: follow(news)
         }
     }
 
@@ -212,6 +214,15 @@ final class IslandModel {
         case .dropped(let urls):
             models.shelf.isInviting = false
             models.shelf.add(urls)
+        }
+    }
+
+    func pickWatchedFolder() {
+        close()
+        Task {
+            guard let folder = await FolderPicker.pick(button: t("Pantau folder ini"), words: t("Folder mana yang mau dipantau?")) else { return }
+            models.watch.add(.folder(folder.standardizedFileURL))
+            if pages.contains(.watch) { open(.page(.watch)) }
         }
     }
 

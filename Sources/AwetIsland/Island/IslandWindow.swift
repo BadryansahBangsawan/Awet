@@ -150,7 +150,11 @@ final class IslandWindow {
         monitors = [keys, swipes, clicks].compactMap { $0 }
     }
 
-    private var isWriting: Bool { panel.isKeyWindow && panel.firstResponder is NSText }
+    /// An empty field has the focus too, but nobody is busy with it.
+    private var isWriting: Bool {
+        guard panel.isKeyWindow, let text = panel.firstResponder as? NSText else { return false }
+        return model.stage == .open(.page(.notes)) || !text.string.isEmpty
+    }
 
     private func pressed(_ event: NSEvent) -> Bool {
         guard event.window === panel else { return false }

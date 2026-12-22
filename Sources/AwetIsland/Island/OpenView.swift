@@ -40,8 +40,9 @@ struct OpenView: View {
         case .page(.capture): CapturePage(model: model)
         case .page(.files): FilesPage(model: model)
         case .page(.tools): ToolsPage(model: model)
+        case .page(.watch): WatchPage(model: model)
         case .page(.notifications): NotificationsPage(model: model)
-        case .page, .all: AllPage(model: model)
+        case .all: AllPage(model: model)
         }
     }
 }

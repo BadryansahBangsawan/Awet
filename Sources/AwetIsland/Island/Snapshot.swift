@@ -15,7 +15,8 @@ extension CompanionController {
         "camera", "camera-ask", "camera-denied", "camera-failed",
         "capture", "capture-empty", "capture-ask", "capture-denied", "capture-failed",
         "files", "files-empty", "files-drop",
-        "tools", "tools-color", "tools-plain", "tools-code", "tools-nothing", "all", "all-pages", "mascot-bubble",
+        "tools", "tools-color", "tools-plain", "tools-code", "tools-nothing",
+        "watch", "watch-calm", "watch-empty", "watch-news", "all", "all-pages", "mascot-bubble",
     ]
 
     public static func snapshot(name: String) -> NSImage {
@@ -77,6 +78,7 @@ private struct SnapshotScene: View {
         case "quota-low": model.announce([.quotaLow(.codex, remaining: 0.18, resetsAt: Demo.now.addingTimeInterval(2880))])
         case "cutoff-failed": model.announce([.cutoffFailed])
         case "quota": model.open(.page(.agent))
+        case "watch-news": model.announce([.watched(WatchNews(id: UUID(), kind: .down, name: "toko.example.com"))])
         case "all", "all-pages": model.open(.all)
         default:
             // "calendar-denied" is the calendar page in its denied state.

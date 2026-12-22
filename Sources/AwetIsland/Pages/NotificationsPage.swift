@@ -36,6 +36,7 @@ struct NotificationsPage: View {
             case .quotaLow(let tool, _, _): BrandMark(tool).view(20)
             case .cutoffFailed: Icon(.batteryWarning, size: 20).foregroundStyle(Ink.float)
             case .timerDone: Icon(.timer, size: 20).foregroundStyle(Ink.text)
+            case .watched(let news): Icon(.eye, size: 20).foregroundStyle(news.kind == .down ? Ink.float : Ink.text)
             }
         }
     }
@@ -44,6 +45,7 @@ struct NotificationsPage: View {
         switch news {
         case .finished(let s, let worked): "\(s.project) · \(Fmt.duration(worked))"
         case .timerDone(let minutes): t("%d menit", minutes)
+        case .watched(let news): news.name
         case .cutoffFailed, .needsYou, .quotaLow: nil
         }
     }
@@ -54,6 +56,7 @@ struct NotificationsPage: View {
         case .cutoffFailed: t("Buka Baterai")
         case .quotaLow: t("Lihat kuota")
         case .timerDone: t("Buka Timer")
+        case .watched: t("Buka Pantau")
         }
     }
 }

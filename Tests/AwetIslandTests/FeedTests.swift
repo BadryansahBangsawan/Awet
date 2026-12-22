@@ -20,7 +20,7 @@ extension PageModels {
             control: ControlModel(source: FakeControls()), clipboard: ClipboardModel(source: FakeClipboard(), pause: .milliseconds(5)),
             note: NoteModel(file: SavedFile(nil)), camera: CameraModel(source: FakeCamera()),
             capture: CaptureModel(source: FakeCapture()), shelf: ShelfModel(saved: SavedFile(nil)),
-            tools: ToolsModel(source: FakeTools())) }
+            tools: ToolsModel(source: FakeTools()), watch: WatchModel(source: FakeWatch(), saved: SavedFile(nil))) }
 }
 
 struct SilentMusic: MusicSource {
@@ -53,7 +53,7 @@ struct LoadingTests {
     }
 
     /// Pages that go on reading while the island is closed.
-    @Test(arguments: IslandPage.allCases.filter { [.clipboard].contains($0) })
+    @Test(arguments: IslandPage.allCases.filter { [.clipboard, .watch].contains($0) })
     func aBackgroundPageIsLoadedOnlyWhileItIsSwitchedOn(page: IslandPage) throws {
         let island = testIsland([.battery])
         let feed = try #require(island.models.background(page))

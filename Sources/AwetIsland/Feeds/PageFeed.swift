@@ -25,6 +25,7 @@ struct PageModels {
     var capture = CaptureModel()
     var shelf = ShelfModel()
     var tools = ToolsModel()
+    var watch = WatchModel()
 
     func feed(_ page: IslandPage) -> (any PageFeed)? {
         switch page {
@@ -44,6 +45,7 @@ struct PageModels {
     func background(_ page: IslandPage) -> (any PageFeed)? {
         switch page {
         case .clipboard: clipboard
+        case .watch: watch
         default: nil
         }
     }

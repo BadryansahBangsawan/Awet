@@ -21,6 +21,7 @@ enum SnapshotData {
         models.capture = capture(name)
         models.shelf = shelf(name)
         models.tools = ToolsModel(fixed: tools(name))
+        models.watch = watch(name)
         return models
     }
 
@@ -157,6 +158,20 @@ enum SnapshotData {
         case "tools-nothing": .nothingCopied
         default: nil
         }
+    }
+
+    private static func watch(_ name: String) -> WatchModel {
+        func page(_ text: String) -> Watched.Target { .web(URL(string: text) ?? URL(fileURLWithPath: "/")) }
+        let folder = Watched.Target.folder(URL(fileURLWithPath: "/demo/Pesanan masuk dari semua cabang Papua dan Maluku tahun 2026"))
+        let items: [(Watched.Target, WatchState)] = switch name {
+        case "watch-empty": []
+        case "watch-calm": [(page("https://toko.example.com/"), .up), (.process("ffmpeg"), .running)]
+        default: [
+            (page("https://toko.example.com/"), .down(Demo.now - 240)), (folder, .changed(Demo.now - 3000)), (.process("ffmpeg"), .ended(Demo.now - 900)),
+            (page("https://api.example.com/health"), .up),
+        ]
+        }
+        return WatchModel(saved: SavedFile(nil), fixed: items)
     }
 
     private static func fill(_ log: NewsLog) {
