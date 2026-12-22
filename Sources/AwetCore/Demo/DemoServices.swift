@@ -193,8 +193,8 @@ public final class DemoSpaceMap: SpaceMapService {
     public var nodes: Loadable<[SpaceNode]>
     public init() {
         let data: [(String, Double, SpaceNode.Kind)] = [
-            ("Video", 62, .video), ("Foto", 48, .photos), ("App", 41, .apps), ("Dokumen", 28, .documents),
-            ("macOS", 22, .system), ("Lainnya", 14, .other), ("Musik", 12, .music)]
+            ("Video", 62, .video), (t("Foto"), 48, .photos), ("App", 41, .apps), (t("Dokumen"), 28, .documents),
+            ("macOS", 22, .system), (t("Lainnya"), 14, .other), (t("Musik"), 12, .music)]
         nodes = .ready(data.map {
             SpaceNode(url: URL(fileURLWithPath: "/demo/\($0.0)"), name: $0.0, bytes: Demo.bytes($0.1), kind: $0.2, canOpen: $0.2 != .system)
         })

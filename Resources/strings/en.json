@@ -1455,5 +1455,6 @@
   "Ada data yang rusak": "Some data is damaged",
   "Total ditulis %@. Nyala %@ jam, %@ kali mati mendadak, %@ data rusak.": "%@ written in total. On for %@ hours, %@ sudden power losses, %@ data errors.",
   "Turun pas layar dibuka": "Drains once lid is open",
-  "Angka macOS telat": "macOS number is late"
+  "Angka macOS telat": "macOS number is late",
+  "Dokumen": "Documents"
 }
