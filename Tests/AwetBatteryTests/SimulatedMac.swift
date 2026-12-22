@@ -20,6 +20,7 @@ final class SimulatedMac: SMCAccess, BatterySource {
     let fullMAh: Double
     var pluggedIn = true
     var lidClosed = false
+    var isFullyAwake = true
     var temperatureC = 31.0
     var chargeWatts = 48.0
     var systemWatts = 10.0
@@ -92,7 +93,7 @@ final class SimulatedMac: SMCAccess, BatterySource {
                 rawCurrentMAh: Int(mAh), rawMaxMAh: Int(fullMAh), nominalMAh: 4100, designMAh: 4600,
                 currentMA: published.mA, voltageMV: 12_000, isCharging: published.mA > 0, adapterConnected: pluggedIn,
                 temperatureC: temperatureC, cycleCount: 100),
-            currentMeasuredAt: published.at, lidClosed: lidClosed)
+            currentMeasuredAt: published.at, lidClosed: lidClosed, isFullyAwake: isFullyAwake)
     }
 }
 

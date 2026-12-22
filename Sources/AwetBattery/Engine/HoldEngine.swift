@@ -72,7 +72,7 @@ package struct HoldEngine: Sendable {
             return out
         }
         unreadableSince = nil
-        note(input.event, at: input.uptime)
+        note(input.event, at: input.uptime, isFullyAwake: sample.isFullyAwake)
 
         let goal = decide(input, sample.reading, settings, dt: dt, &out)
         out.averageWatts = budget?.averageWatts
@@ -83,11 +83,11 @@ package struct HoldEngine: Sendable {
 
     // MARK: What should happen
 
-    private mutating func note(_ event: EngineEvent, at uptime: TimeInterval) {
+    private mutating func note(_ event: EngineEvent, at uptime: TimeInterval, isFullyAwake: Bool) {
         switch event {
         case .willSleep: sleepingSince = uptime
         case .didWake:
-            sleepingSince = nil
+            sleepingSince = isFullyAwake ? nil : uptime
             proof = nil
             stopIsBroken = false
         case .retry:
@@ -96,8 +96,10 @@ package struct HoldEngine: Sendable {
             reportedFailure = false
             noCutBefore = -.infinity
         case .tick:
-            // Ticks a minute after "will sleep" mean the sleep never came.
-            if let since = sleepingSince, uptime - since > 60 { sleepingSince = nil }
+            // A dark wake ends without a warning, so it counts as sleep: nothing may start that needs watching.
+            if !isFullyAwake { sleepingSince = sleepingSince ?? uptime }
+            // Fully awake a minute after "will sleep": the sleep never came, or its wake message was lost.
+            if isFullyAwake, let since = sleepingSince, uptime - since > 60 { sleepingSince = nil }
         }
     }
 

@@ -253,6 +253,34 @@ import Testing
         #expect(bench.last.phase == .charging(to: 80))
     }
 
+    @Test func aDarkWakeDoesNotStartCharging() {
+        let bench = Bench(level: 60)
+        bench.run(60)
+        bench.step(.willSleep)
+        bench.mac.advance(1800)
+        bench.mac.isFullyAwake = false
+        bench.step(.didWake)
+        bench.run(90)
+        #expect(bench.mac.stopKeySet)
+        // Back to sleep without a word, for the rest of the night.
+        bench.mac.advance(6 * 3600)
+        #expect(bench.mac.level < 62)
+        bench.mac.isFullyAwake = true
+        bench.step()
+        #expect(!bench.mac.stopKeySet)
+    }
+
+    @Test func pluggingInDuringADarkWakeDoesNotCharge() {
+        let bench = Bench(level: 60)
+        bench.mac.pluggedIn = false
+        bench.step(.willSleep)
+        bench.mac.advance(3600)
+        bench.mac.isFullyAwake = false
+        bench.mac.pluggedIn = true
+        bench.step()
+        #expect(bench.mac.stopKeySet)
+    }
+
     @Test func theAdapterIsNeverCutDuringSleep() {
         let bench = Bench(level: 95)
         bench.run(30)

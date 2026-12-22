@@ -9,10 +9,13 @@ package struct HardwareSample: Sendable, Equatable {
     /// be older than the command it is meant to judge.
     package var currentMeasuredAt: TimeInterval
     package var lidClosed: Bool
-    package init(reading: BatteryReading, currentMeasuredAt: TimeInterval, lidClosed: Bool) {
+    /// False in a dark wake: the Mac runs for a moment and goes back to sleep without a warning.
+    package var isFullyAwake: Bool
+    package init(reading: BatteryReading, currentMeasuredAt: TimeInterval, lidClosed: Bool, isFullyAwake: Bool = true) {
         self.reading = reading
         self.currentMeasuredAt = currentMeasuredAt
         self.lidClosed = lidClosed
+        self.isFullyAwake = isFullyAwake
     }
 }
 
@@ -40,7 +43,7 @@ package final class BatteryReader: BatterySource {
             IORegistryEntryCreateCFProperty(service, $0 as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
         }
         guard var sample = Self.assemble(registry: registry, now: Date(), uptime: Uptime.now) else { return nil }
-        sample.lidClosed = Self.lidClosed()
+        Self.addPowerState(to: &sample)
         if let smc { Self.refine(&sample, with: smc) }
         return sample
     }
@@ -87,12 +90,16 @@ package final class BatteryReader: BatterySource {
         sample.reading.systemWatts = smc.float("PSTR").flatMap { (0...400).contains($0) ? $0 : nil }
     }
 
-    private static func lidClosed() -> Bool {
+    private static func addPowerState(to sample: inout HardwareSample) {
         let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
-        guard root != 0 else { return false }
+        guard root != 0 else { return }
         defer { IOObjectRelease(root) }
-        let value = IORegistryEntryCreateCFProperty(root, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0)
-        return (value?.takeRetainedValue() as? NSNumber)?.boolValue ?? false
+        func number(_ key: String) -> NSNumber? {
+            IORegistryEntryCreateCFProperty(root, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber
+        }
+        sample.lidClosed = number("AppleClamshellState")?.boolValue ?? false
+        // Bit 2 is graphics; a dark wake does not have it.
+        sample.isFullyAwake = number("System Capabilities").map { $0.intValue & 2 != 0 } ?? true
     }
 }
 
