@@ -1,6 +1,6 @@
 # Spec: Awet, one Mac care app
 
-Status: draft. Name **Awet** and logo **Dua bejana** approved by the owner on 2026-12-22. No code before checkpoint B.
+Status: built, not released. Name **Awet** and logo **Dua bejana** approved by the owner on 2026-12-22. 
 Uninstall and junk scan are reworked: see `hapus-tuntas.md`.
 Scope (owner, 2026-12-22): three things, all solid: cleaning, battery cutoff (`cutoff-keras.md`) and the island with its mascot (`island-maskot.md`).
 Replaces the standalone battery app: `app-baterai.md` stays the source for the battery features (its table still applies).
