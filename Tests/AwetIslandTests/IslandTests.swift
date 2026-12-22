@@ -119,6 +119,8 @@ struct IslandModelTests {
         island.announce([.timerDone(minutes: 5)])
         #expect(island.stage == .news(.timerDone(minutes: 5)))
         island.dismissNews()
+        #expect(island.stage == .news(.quotaLow(.codex, remaining: 0.1, resetsAt: nil)))
+        island.dismissNews()
         #expect(island.stage == .closed)
     }
 

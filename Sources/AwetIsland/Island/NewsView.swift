@@ -27,8 +27,8 @@ struct NewsView: View {
             HStack(spacing: 14) {
                 mark.frame(width: 58, height: 64)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(news.title).font(.awet(17, .semibold)).lineLimit(1)
-                    detail.font(.awet(13, .medium)).foregroundStyle(Ink.text2).lineLimit(1)
+                    Text(news.title).font(.awet(17, .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                    detail.font(.awet(13, .medium)).foregroundStyle(Ink.text2).lineLimit(detailLines)
                 }
                 Spacer(minLength: 0)
                 action
@@ -43,12 +43,23 @@ struct NewsView: View {
         .onAppear { Announcer.say(news.title) }
     }
 
+    private var detailLines: Int {
+        switch news {
+        case .ssd, .offer: 2
+        default: 1
+        }
+    }
+
     @ViewBuilder
     private var mark: some View {
         switch news {
         case .cutoffFailed: IslandVessel(.batteryMedium, size: 54, level: (model.services.battery.status?.reading.level ?? 90) / 100, color: Ink.float)
         case .timerDone: IslandVessel(.timer, size: 54, level: 1)
         case .watched(let news): IslandVessel(.eye, size: 54, level: 0.7, color: news.kind == .down ? Ink.float : Ink.water)
+        case .ssd(let notice): IslandVessel(.hardDrive, size: 54, level: 0.7, color: notice.kind.isTrouble ? Ink.float : Ink.water)
+        case .ejected: IslandVessel(.hardDrive, size: 54, level: 0)
+        case .offer(_, let symbol):
+            Circle().fill(Ink.tank).frame(width: 54, height: 54).overlay { SetupGlyph(symbol: symbol, color: Ink.text) }
         case .needsYou: SpriteView(sheet: model.sheet, state: .butuh, quota: model.facts.lowestQuota)
         case .finished: SpriteView(sheet: model.sheet, state: .selesai, quota: model.facts.lowestQuota)
         case .quotaLow: SpriteView(sheet: model.sheet, state: .tipis, quota: model.facts.lowestQuota)
@@ -77,6 +88,12 @@ struct NewsView: View {
                 Text(t("%d menit", minutes))
             case .watched(let news):
                 Text(news.name).truncationMode(.middle)
+            case .ssd(let notice):
+                Text(notice.body)
+            case .ejected:
+                EmptyView()
+            case .offer(let offer, _):
+                Text(offer.text)
             }
         }
     }
@@ -101,6 +118,30 @@ struct NewsView: View {
             .opacity(retrying ? 0.5 : 1)
         case .quotaLow, .timerDone, .watched:
             IconButton(icon: .x, tip: t("Tutup"), prominent: true) { model.dismissNews() }
+        case .ssd, .ejected:
+            IconButton(icon: .arrowUpRight, tip: t("Buka SSD"), prominent: true) { model.follow(news) }
+        case .offer(let offer, _):
+            let closes = offer.closesOthers
+            HStack(spacing: 6) {
+                PillButton(title: closes ? t("Biarin") : t("Nanti"), prominent: false) { model.answerOffer(offer, false) }
+                PillButton(title: closes ? t("Tutup") : t("Buka")) { model.answerOffer(offer, true) }
+            }
+        }
+    }
+}
+
+extension SetupOffer {
+    /// The setup is open already; a yes closes the other apps.
+    var closesOthers: Bool {
+        if case .closeOthers = reason { true } else { false }
+    }
+}
+
+extension StorageNotice.Kind {
+    var isTrouble: Bool {
+        switch self {
+        case .lowSpace, .remountFailed, .budget: true
+        case .unusualWriting, .keptMounted: false
         }
     }
 }
@@ -113,6 +154,9 @@ extension News {
         case .finished: t("Selesai")
         case .quotaLow(let tool, let left, _): t("Kuota %@ tinggal %@", Words.short(tool), Words.percent(left))
         case .timerDone: t("Timer selesai")
+        case .ssd(let notice): notice.title
+        case .ejected(_, let name): t("%@ aman dicabut", name)
+        case .offer(let offer, _): offer.name
         case .watched(let news):
             switch news.kind {
             case .changed: t("Foldernya berubah")

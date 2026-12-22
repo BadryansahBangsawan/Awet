@@ -22,6 +22,11 @@ final class ChatModel {
     @ObservationIgnored var announce: (String) -> Void = Announcer.say
     @ObservationIgnored var now: () -> Date = Date.init
     @ObservationIgnored var typesOut = true
+    /// Sleeps before a bubble leaves. Tests bring their own clock.
+    @ObservationIgnored var wait: (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
+    /// False while nobody can see the mascot: its news waits.
+    @ObservationIgnored var isAttended: () -> Bool = { true }
+    @ObservationIgnored private var queue = NewsQueue()
     @ObservationIgnored private var typing: Task<Void, Never>?
     @ObservationIgnored private var leaving: Task<Void, Never>?
     @ObservationIgnored private var stream: Task<Void, Never>?
@@ -37,9 +42,10 @@ final class ChatModel {
 
     // MARK: bubble
 
-    func say(_ text: String, actions: [BubbleAction] = [], isOpenEnded: Bool = false) {
+    func say(_ text: String, actions: [BubbleAction] = [], isOpenEnded: Bool = false, about news: News? = nil) {
         isThinking = false
         bubble = Bubble(text, actions: actions, isOpenEnded: isOpenEnded)
+        bubble?.news = news
         typed = typesOut ? 0 : text.count
         if !isOpenEnded { announce(text) }
         type()
@@ -48,8 +54,63 @@ final class ChatModel {
     /// A bubble nobody asked for. It never talks over a conversation.
     func remark(_ text: String, actions: [BubbleAction] = [], about news: News? = nil) {
         guard !isFieldOpen, !isWorking, !isThinking, bubble?.actions.isEmpty ?? true else { return }
-        say(text, actions: actions)
-        bubble?.news = news
+        say(text, actions: actions, about: news)
+    }
+
+    // MARK: news
+
+    var hasNews: Bool { !queue.items.isEmpty }
+
+    /// Says each piece of news in turn, the next one when the bubble has gone.
+    func tell(_ news: [News]) {
+        queue.add(news)
+        if let first = queue.items.first, let shown = bubble {
+            if shown.offerID != nil, !isFieldOpen {
+                // Any news is more urgent than an offer, which comes back afterwards.
+                hush()
+            } else if let told = shown.news, first.rank < told.rank, shown.actions.isEmpty || told.isPassing {
+                queue.add([told])
+                hush()
+            }
+        }
+        sayNext()
+    }
+
+    func sayNext() {
+        guard isAttended(), bubble == nil, !isFieldOpen, !isWorking, !isThinking,
+            let news = queue.next(holding: CompanionFacts(services))
+        else { return }
+        speak(news)
+    }
+
+    func clearNews() { queue = NewsQueue() }
+
+    private func speak(_ news: News) {
+        let open = { [weak self] (title: String, run: @escaping @MainActor () -> Void) in
+            [BubbleAction(title: title, isPrimary: true) { self?.hush(); run() }, BubbleAction(title: t("Nanti")) { self?.hush() }]
+        }
+        let services = services
+        switch news {
+        case .needsYou(let session):
+            say(t("%@ butuh kamu.", session.project), actions: open(t("Buka")) { services.agents.open(session) }, about: news)
+        case .cutoffFailed:
+            say(t("Baterainya masih ngecas padahal harusnya berhenti."), actions: open(t("Coba lagi")) {
+                Task { await services.battery.retryCutoff() }
+            }, about: news)
+        case .finished(let session, let worked): say(t("%@ beres! %@.", session.project, Words.span(worked)), about: news)
+        case .quotaLow(let tool, let left, let resets):
+            let wait = resets?.timeIntervalSince(now()) ?? 0
+            let more = wait > 0 ? t(" Keisi lagi %@.", Words.span(wait)) : ""
+            say(t("Kuota %@ tinggal %@.", Words.short(tool), Words.percent(left)) + more, about: news)
+        case .timerDone: say(t("Waktunya habis!"), about: news)
+        case .watched: say(news.title + ".", about: news)
+        case .ssd(let notice):
+            say("\(notice.title). \(notice.body)", actions: open(t("Buka")) { [weak self] in self?.openMainWindow("mac:ssd") }, about: news)
+        case .ejected:
+            say(news.title + ".", actions: open(t("Buka")) { [weak self] in self?.openMainWindow("mac:ssd") }, about: news)
+        // Offers have their own bubble.
+        case .offer: break
+        }
     }
 
     /// Takes back a remark that no longer holds, such as a question that was answered elsewhere.
@@ -85,6 +146,8 @@ final class ChatModel {
         bubble = nil
         isThinking = false
         typed = 0
+        // A turn later, so whoever hushes to say something else goes first.
+        if hasNews { Task { [weak self] in self?.sayNext() } }
     }
 
     private func think() {
@@ -124,10 +187,11 @@ final class ChatModel {
     }
 
     private func leaveLater() {
-        guard let bubble, bubble.actions.isEmpty, bubble.setups.isEmpty, !bubble.isOpenEnded else { return }
+        guard let bubble, bubble.actions.isEmpty || bubble.news?.isPassing == true, bubble.setups.isEmpty, !bubble.isOpenEnded else { return }
         let seconds = (isFieldOpen ? 9 : 3.6) + Double(bubble.text.count) * 0.045
+        let wait = wait
         leaving = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(seconds))
+            try? await wait(seconds)
             if !Task.isCancelled { self?.hush() }
         }
     }

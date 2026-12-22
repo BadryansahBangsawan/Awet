@@ -18,6 +18,7 @@ extension CompanionController {
         "tools", "tools-color", "tools-plain", "tools-code", "tools-nothing",
         "watch", "watch-calm", "watch-empty", "watch-news", "all", "all-pages", "mascot-bubble",
         "setups", "setups-many", "setups-empty", "mascot-setups", "mascot-offer",
+        "news-offer", "news-offer-close", "news-ssd", "news-ssd-trouble", "news-ejected", "mascot-ssd",
     ]
 
     public static func snapshot(name: String) -> NSImage {
@@ -59,6 +60,19 @@ private struct SnapshotScene: View {
         case "cutoff-failed": battery.status?.phase = .stillCharging
         default: break
         }
+        let offer = setups.setups.first.map { setup in
+            let others = [AppReference(bundleID: "com.hnc.Discord", name: "Discord"), AppReference(bundleID: "com.spotify.client", name: "Spotify")]
+            return SetupOffer(
+                setupID: setup.id, name: setup.name,
+                reason: name == "news-offer-close" ? .closeOthers(others) : .schedule(minute: 540, late: false), expires: Demo.now + 3600)
+        }
+        if name.hasPrefix("news-offer"), let offer { setups.offers = [offer] }
+        let unusual = StorageNotice(
+            kind: .unusualWriting, subject: "brave", title: t("%@ lagi banyak nulis", "Brave"),
+            body: t("Sekitar %@ dalam 10 menit terakhir.", Fmt.bytes(6_200_000_000)))
+        let low = StorageNotice(
+            kind: .lowSpace, subject: "internal", title: t("Ruang %@ tinggal dikit", "Macintosh HD"),
+            body: t("Sisa %@. SSD lebih awet kalau minimal 10%% kosong.", Fmt.bytes(9_000_000_000)))
         let services = Demo.services(battery: battery, agents: agents, setups: setups)
         let desk = CGRect(origin: .zero, size: Self.size)
         let side = (desk.width - 179) / 2
@@ -83,17 +97,22 @@ private struct SnapshotScene: View {
         case "quota": model.open(.page(.agent))
         case "watch-news": model.announce([.watched(WatchNews(id: UUID(), kind: .down, name: "toko.example.com"))])
         case "all", "all-pages": model.open(.all)
+        case "news-offer", "news-offer-close": model.announce(offer.map { [.offer($0, symbol: setups.setups[0].symbol)] } ?? [])
+        case "news-ssd": model.announce([.ssd(unusual)])
+        case "news-ssd-trouble": model.announce([.ssd(low)])
+        case "news-ejected": model.announce([.ejected(disk: "demo-external", name: "SSD Kerja")])
         default:
             // "calendar-denied" is the calendar page in its denied state.
             let page = name.prefix { $0 != "-" }
             if let page = IslandPage(rawValue: String(page)) { model.open(.page(page)) }
         }
-        if name == "mascot-setups" {
+        if name == "mascot-ssd" {
+            chat.tell([.ssd(low)])
+        } else if name == "mascot-setups" {
             chat.showSetups(setups.setups, active: setups.activeID) { _ in }
-        } else if name == "mascot-offer", let setup = setups.setups.first {
+        } else if name == "mascot-offer", let setup = setups.setups.first, let offer {
             chat.offer(
-                SetupOffer(setupID: setup.id, name: setup.name, reason: .schedule(minute: 540, late: false), expires: Demo.now + 3600),
-                logos: BubbleSetup(setup).logos,
+                offer, logos: BubbleSetup(setup).logos,
                 actions: [BubbleAction(title: t("Buka"), isPrimary: true) {}, BubbleAction(title: t("Nanti")) {}, BubbleAction(title: t("Yang lain")) {}])
         } else if isTalking {
             chat.say(t("Boleh jalanin %@?", "bun test"), actions: [
@@ -120,7 +139,7 @@ private struct SnapshotScene: View {
         ZStack(alignment: .topLeading) {
             SpriteView(sheet: model.sheet, state: .butuh, quota: 0.62, pixel: 2.5).offset(x: 560, y: 209)
             BubbleView(chat: chat, tail: .right).offset(x: 226, y: chat.bubble?.setups.isEmpty == false ? 96 : 206)
-            if chat.bubble?.offerID == nil, chat.bubble?.setups.isEmpty != false { FieldView(chat: chat).offset(x: 194, y: 384) }
+            if chat.bubble?.offerID == nil, chat.bubble?.news == nil, chat.bubble?.setups.isEmpty != false { FieldView(chat: chat).offset(x: 194, y: 384) }
         }
     }
 }

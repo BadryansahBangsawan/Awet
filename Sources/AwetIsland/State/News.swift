@@ -9,6 +9,10 @@ enum News: Equatable, Identifiable {
     case quotaLow(AgentTool, remaining: Double, resetsAt: Date?)
     case timerDone(minutes: Int)
     case watched(WatchNews)
+    /// From the storage engine, which words it itself.
+    case ssd(StorageNotice)
+    case ejected(disk: String, name: String)
+    case offer(SetupOffer, symbol: String)
 
     var id: String {
         switch self {
@@ -18,6 +22,9 @@ enum News: Equatable, Identifiable {
         case .quotaLow(let tool, _, _): "quota-\(tool.rawValue)"
         case .timerDone: "timer"
         case .watched(let news): "watch-\(news.id)"
+        case .ssd(let notice): "\(notice.kind.rawValue)-\(notice.subject)"
+        case .ejected(let disk, _): "ejected-\(disk)"
+        case .offer(let offer, _): "offer-\(offer.id)"
         }
     }
 
@@ -27,8 +34,11 @@ enum News: Equatable, Identifiable {
         case .needsYou, .cutoffFailed: 14
         case .finished: 6
         case .quotaLow: 8
-        case .watched: 10
+        case .watched, .ssd: 10
+        case .ejected: 8
         case .timerDone: 20
+        // Until it is answered, expires or gives way to other news.
+        case .offer: .infinity
         }
     }
 
@@ -36,10 +46,30 @@ enum News: Equatable, Identifiable {
         switch self {
         case .needsYou: 0
         case .cutoffFailed: 1
-        case .timerDone: 2
-        case .watched: 3
+        case .timerDone, .ejected: 2
+        case .ssd, .watched: 3
         case .finished: 4
         case .quotaLow: 5
+        case .offer: 6
+        }
+    }
+
+    /// A bubble with buttons that leaves by itself: nothing waits for the answer.
+    var isPassing: Bool {
+        switch self {
+        case .ssd, .ejected: true
+        default: false
+        }
+    }
+
+    /// The island page that shows the same thing.
+    var page: IslandPage? {
+        switch self {
+        case .needsYou, .finished, .quotaLow: .agent
+        case .cutoffFailed: .battery
+        case .timerDone: .timer
+        case .watched: .watch
+        case .ssd, .ejected, .offer: nil
         }
     }
 
@@ -48,6 +78,7 @@ enum News: Equatable, Identifiable {
         switch self {
         case .needsYou(let s): facts.waiting.contains { $0.id == s.id }
         case .cutoffFailed: facts.phase == .stillCharging
+        case .offer(let offer, _): facts.offers.contains { $0.offer.id == offer.id }
         default: true
         }
     }
@@ -72,6 +103,29 @@ enum News: Equatable, Identifiable {
             let window = quota.session?.remaining == left ? quota.session : quota.weekly
             news.append(.quotaLow(quota.tool, remaining: left, resetsAt: window?.resetsAt))
         }
+        if let disk = new.ejected, let old, old.ejected != disk { news.append(.ejected(disk: disk.diskID, name: disk.name)) }
         return news.sorted { $0.rank < $1.rank }
     }
+}
+
+/// News waiting for its turn, most urgent first and in the order it came otherwise.
+struct NewsQueue {
+    private(set) var items: [News] = []
+
+    /// A newer telling of the same thing replaces the older one.
+    mutating func add(_ news: [News]) {
+        for item in news {
+            items.removeAll { $0.id == item.id }
+            items.insert(item, at: items.firstIndex { $0.rank > item.rank } ?? items.endIndex)
+        }
+    }
+
+    /// Takes the first that may be told now. News whose reason is gone is dropped on the way.
+    mutating func next(holding facts: CompanionFacts, where allowed: (News) -> Bool = { _ in true }) -> News? {
+        drop { !$0.stillHolds(facts) }
+        guard let index = items.firstIndex(where: allowed) else { return nil }
+        return items.remove(at: index)
+    }
+
+    mutating func drop(_ gone: (News) -> Bool) { items.removeAll(where: gone) }
 }

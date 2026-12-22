@@ -28,13 +28,22 @@ final class IslandModel {
     /// The island is part of the desktop now. Without it nothing reads in the background.
     var isRunning = false { didSet { if isRunning != oldValue { followBackground() } } }
     /// Nobody is at the Mac: screen asleep or session locked.
-    var isAway = false { didSet { if isAway != oldValue { followBackground() } } }
-    var isCovered = false { didSet { if isCovered != oldValue { settle() } } }
+    var isAway = false {
+        didSet {
+            guard isAway != oldValue else { return }
+            followBackground()
+            isAway ? hold() : resume()
+        }
+    }
+    var isCovered = false { didSet { if isCovered != oldValue { coverChanged() } } }
+    @ObservationIgnored var answerOffer: (SetupOffer, Bool) -> Void = { _, _ in }
+    /// Sleeps before news leaves. Tests bring their own clock.
+    @ObservationIgnored var wait: (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
     @ObservationIgnored var openMainWindow: (String) -> Void = { _ in }
     /// Until the shape of the island has settled.
     @ObservationIgnored var aside = Duration.milliseconds(600)
     @ObservationIgnored var now: () -> Date = Date.init
-    @ObservationIgnored private var waiting: [News] = []
+    @ObservationIgnored private var queue = NewsQueue()
     @ObservationIgnored private var dismissal: Task<Void, Never>?
     @ObservationIgnored private var lastTab: IslandTab?
     @ObservationIgnored private var isHovering = false
@@ -64,7 +73,7 @@ final class IslandModel {
     func update(_ facts: CompanionFacts, mood: CompanionMood, news: [News]) {
         if self.facts != facts { self.facts = facts }
         if self.mood != mood { self.mood = mood }
-        waiting.removeAll { !$0.stillHolds(facts) }
+        queue.drop { !$0.stillHolds(facts) }
         if case .news(let shown) = stage, !shown.stillHolds(facts) { nextNews() }
         announce(news)
         unload()
@@ -106,27 +115,45 @@ final class IslandModel {
 
     // MARK: news
 
-    /// News never closes a page the user has open; it is already visible there.
+    /// News never closes a page the user has open; it waits, unless that page already shows it.
     func announce(_ news: [News]) {
-        if pages.contains(.notifications) { log.add(news, at: now()) }
-        guard !news.isEmpty, !stage.isOpen else { return }
-        waiting.append(contentsOf: news.filter { !waiting.contains($0) })
-        waiting.sort { $0.rank < $1.rank }
-        if case .news(let shown) = stage, shown.rank <= (waiting.first?.rank ?? .max) { return }
+        if pages.contains(.notifications) {
+            // An offer is a question that runs out, not something that happened.
+            log.add(news.filter { if case .offer = $0 { false } else { true } }, at: now())
+        }
+        var fresh = news
+        if case .open(.page(let page)) = stage { fresh.removeAll { $0.page == page } }
+        if case .news(let shown) = stage { fresh.removeAll { $0 == shown } }
+        guard !fresh.isEmpty else { return }
+        queue.add(fresh)
+        if isAway || stage.isOpen { return }
+        if case .news(let shown) = stage {
+            guard let first = queue.items.first, first.rank < shown.rank else { return }
+            // Interrupted, so it gets another turn.
+            queue.add([shown])
+        }
         nextNews()
+    }
+
+    /// Takes offers off the island, for when the mascot says them instead.
+    func withdrawOffers() {
+        queue.drop { if case .offer = $0 { true } else { false } }
+        if case .news(.offer) = stage { nextNews() }
     }
 
     private func nextNews() {
         dismissal?.cancel()
-        guard !waiting.isEmpty else { return settle() }
-        let news = waiting.removeFirst()
+        // Something that stays until answered must not sit over a full-screen app.
+        let news = isAway ? nil : queue.next(holding: facts) { !isCovered || $0.stay.isFinite }
+        guard let news else { return settle() }
         stage = .news(news)
-        dismiss(after: news.stay)
+        if news.stay.isFinite { dismiss(after: news.stay) }
     }
 
     private func dismiss(after seconds: TimeInterval) {
+        let wait = wait
         dismissal = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(seconds))
+            try? await wait(seconds)
             guard !Task.isCancelled, let self else { return }
             if self.isHovering { self.dismiss(after: 2) } else { self.nextNews() }
         }
@@ -134,11 +161,31 @@ final class IslandModel {
 
     func dismissNews() { nextNews() }
 
+    /// Puts the news on screen back in line: nobody can see it.
+    private func hold() {
+        guard case .news(let shown) = stage else { return }
+        queue.add([shown])
+        settle()
+    }
+
+    private func resume() {
+        if case .news = stage { return }
+        if !stage.isOpen, !queue.items.isEmpty { nextNews() }
+    }
+
+    private func coverChanged() {
+        if case .news(let shown) = stage {
+            if isCovered, !shown.stay.isFinite { hold() }
+            return
+        }
+        settle()
+        resume()
+    }
+
     // MARK: open and close
 
     func open(_ tab: IslandTab? = nil) {
         dismissal?.cancel()
-        waiting.removeAll()
         let known = lastTab.flatMap { isAvailable($0) ? $0 : nil }
         show(tab ?? known ?? pages.first.map(IslandTab.page) ?? .all)
     }
@@ -152,6 +199,12 @@ final class IslandModel {
     func close() {
         guard stage.isOpen else { return }
         settle()
+        resume()
+    }
+
+    /// Closes without the news that waits: the island must be out of the way.
+    private func stepAside() {
+        if stage.isOpen { settle() }
     }
 
     private func settle() {
@@ -185,10 +238,9 @@ final class IslandModel {
     func follow(_ news: News) {
         let page: IslandPage
         switch news {
-        case .needsYou, .finished, .quotaLow: page = .agent
-        case .cutoffFailed: page = .battery
-        case .timerDone: page = .timer
-        case .watched: page = .watch
+        case .ssd, .ejected: return leave(for: "mac:ssd")
+        case .offer(let offer, _): return leave(for: "setup:open.\(offer.setupID.uuidString)")
+        case .needsYou, .finished, .quotaLow, .cutoffFailed, .timerDone, .watched: page = news.page ?? .agent
         }
         open(pages.contains(page) ? .page(page) : nil)
     }
@@ -199,7 +251,7 @@ final class IslandModel {
         case .needsYou(let session), .finished(let session, _):
             close()
             services.agents.open(session)
-        case .quotaLow, .cutoffFailed, .timerDone, .watched: follow(news)
+        case .quotaLow, .cutoffFailed, .timerDone, .watched, .ssd, .ejected, .offer: follow(news)
         }
     }
 
@@ -218,8 +270,9 @@ final class IslandModel {
     }
 
     func pickWatchedFolder() {
-        close()
+        stepAside()
         Task {
+            defer { resume() }
             guard let folder = await FolderPicker.pick(button: t("Pantau folder ini"), words: t("Folder mana yang mau dipantau?")) else { return }
             models.watch.add(.folder(folder.standardizedFileURL))
             if pages.contains(.watch) { open(.page(.watch)) }
@@ -230,19 +283,19 @@ final class IslandModel {
     func pickColor() {
         Task {
             let found = await models.tools.pickColor()
-            if found, pages.contains(.tools) { open(.page(.tools)) }
+            if found, pages.contains(.tools) { open(.page(.tools)) } else { resume() }
         }
-        close()
+        stepAside()
     }
 
     /// The island steps aside for the picture and comes back with it.
     func take(_ kind: CaptureKind) {
         guard models.capture.isReady() else { return }
-        close()
+        stepAside()
         Task {
             try? await Task.sleep(for: aside)
             let result = await models.capture.take(kind)
-            guard result != .cancelled, pages.contains(.capture) else { return }
+            guard result != .cancelled, pages.contains(.capture) else { return resume() }
             open(.page(.capture))
             if result == .failed { models.capture.fail() }
         }

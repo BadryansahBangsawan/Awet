@@ -23,6 +23,8 @@ public final class CompanionController {
     private var isAgentStarted = false
     private(set) var isStarted = false
     private var expiry: (offer: SetupOffer.ID, task: Task<Void, Never>)?
+    /// Offers the island has been given already, so a closed one does not come back.
+    private var onIsland: Set<SetupOffer.ID> = []
 
     public convenience init(services: AppServices) {
         self.init(services: services, mascotFolder: AwetResources.url("mascots"))
@@ -43,6 +45,21 @@ public final class CompanionController {
         chat.onDone = { [weak self] in self?.celebrate() }
         watch.onChange = { [weak self] in self?.presenceChanged() }
         watch.onScreens = { [weak self] in self?.screensChanged() }
+        chat.isAttended = { [weak self] in self.map { $0.mascot != nil && !$0.watch.isAway && !$0.watch.isFullScreen } ?? false }
+        island.answerOffer = { [weak self] offer, yes in
+            yes ? self?.take(offer) : self?.decline(offer)
+            self?.island.dismissNews()
+        }
+    }
+
+    /// True while the island or the mascot is where the user can see it, so it says the news and macOS need not.
+    public var isAttended: Bool { isStarted && !watch.isAway && (window != nil || mascot != nil && !watch.isFullScreen) }
+
+    /// Says a storage notice. False when nothing is there to say it.
+    public func tell(_ notice: StorageNotice) -> Bool {
+        guard isAttended else { return false }
+        deliver([.ssd(notice)])
+        return true
     }
 
     public func start() {
@@ -72,7 +89,7 @@ public final class CompanionController {
     private func observe() {
         withObservationTracking {
             _ = CompanionFacts(services)
-            _ = (services.setups.offers, services.setups.setups)
+            _ = (services.setups.offers, services.setups.setups, services.storage.ejection)
             let p = services.preferences
             _ = (p.placement, p.islandPages, p.mascotID, p.mascotSize)
         } onChange: { [weak self] in
@@ -107,6 +124,7 @@ public final class CompanionController {
         facts = now
         if news.contains(where: { if case .finished = $0 { true } else { false } }) { celebrate(quietly: true) }
         spread(news)
+        offerOnIsland()
         presenceChanged()
         showOffer()
     }
@@ -120,10 +138,28 @@ public final class CompanionController {
     private func spread(_ news: [News]) {
         guard let facts else { return }
         let mood = CompanionMood.resolve(facts, justFinished: Date() < finishedUntil)
-        island.update(facts, mood: mood, news: news)
+        island.update(facts, mood: mood, news: [])
         mascot?.update(mood: mood, quota: facts.lowestQuota)
         chat.review(facts)
-        if let first = news.first { tell(first) }
+        if !news.isEmpty { deliver(news) }
+    }
+
+    private func deliver(_ news: [News]) {
+        if services.preferences.sounds { NSSound(named: "Glass")?.play() }
+        island.announce(news)
+        if mascot != nil { chat.tell(news) }
+    }
+
+    /// Without a mascot the island asks. With one it stays quiet, so the question is asked once.
+    private func offerOnIsland() {
+        guard window != nil, mascot == nil else {
+            onIsland = []
+            return island.withdrawOffers()
+        }
+        let pending = (facts?.offers ?? []).filter { $0.offer.expires > chat.now() }
+        let fresh = pending.filter { !onIsland.contains($0.offer.id) }
+        onIsland = Set(pending.map(\.offer.id))
+        island.announce(fresh.map { .offer($0.offer, symbol: $0.symbol) })
     }
 
     private func celebrate(quietly: Bool = false) {
@@ -133,34 +169,6 @@ public final class CompanionController {
         calmDown = Task { [weak self] in
             try? await Task.sleep(for: .seconds(6.1))
             if !Task.isCancelled { self?.spread([]) }
-        }
-    }
-
-    private func tell(_ news: News) {
-        if services.preferences.sounds { NSSound(named: "Glass")?.play() }
-        guard mascot != nil else { return }
-        // More urgent than an offer, which comes back afterwards.
-        switch news {
-        case .needsYou, .cutoffFailed: if chat.bubble?.offerID != nil { chat.hush() }
-        default: break
-        }
-        let open = { [weak self] (title: String, run: @escaping @MainActor () -> Void) in
-            [BubbleAction(title: title, isPrimary: true) { self?.chat.hush(); run() }, BubbleAction(title: t("Nanti")) { self?.chat.hush() }]
-        }
-        switch news {
-        case .needsYou(let session):
-            chat.remark(t("%@ butuh kamu.", session.project), actions: open(t("Buka")) { [services] in services.agents.open(session) }, about: news)
-        case .cutoffFailed:
-            chat.remark(t("Baterainya masih ngecas padahal harusnya berhenti."), actions: open(t("Coba lagi")) { [services] in
-                Task { await services.battery.retryCutoff() }
-            }, about: news)
-        case .finished(let session, let worked): chat.remark(t("%@ beres! %@.", session.project, Words.span(worked)))
-        case .quotaLow(let tool, let left, let resets):
-            let wait = resets?.timeIntervalSinceNow ?? 0
-            let more = wait > 0 ? t(" Keisi lagi %@.", Words.span(wait)) : ""
-            chat.remark(t("Kuota %@ tinggal %@.", Words.short(tool), Words.percent(left)) + more)
-        case .timerDone: chat.remark(t("Waktunya habis!"))
-        case .watched: chat.remark(news.title + ".")
         }
     }
 
@@ -207,6 +215,7 @@ public final class CompanionController {
         guard let mascot else { return }
         chat.stopWork()
         chat.closeField()
+        chat.clearNews()
         chat.hush()
         talk.close()
         mascot.stop()
@@ -232,6 +241,7 @@ public final class CompanionController {
         if watch.isAway { island.close() }
         watch.isAway ? window?.hide() : window?.show()
         mascot?.setPaused(watch.isAway || watch.isFullScreen)
+        chat.sayNext()
         if watch.isAway || watch.isFullScreen { talk.close() } else { placeTalk() }
     }
 
@@ -275,8 +285,8 @@ public final class CompanionController {
         }
         expire(offer)
         let mood = CompanionMood.resolve(read())
-        guard mascot != nil, mood != .needsYou, mood != .cutoffFailed, chat.canOffer, chat.bubble?.offerID != offer.id else { return }
-        let closes = if case .closeOthers = offer.reason { true } else { false }
+        guard mascot != nil, mood != .needsYou, mood != .cutoffFailed, chat.canOffer, !chat.hasNews, chat.bubble?.offerID != offer.id else { return }
+        let closes = offer.closesOthers
         let logos = services.setups.setups.first { $0.id == offer.setupID }.map { BubbleSetup($0).logos } ?? []
         var actions = [
             BubbleAction(title: closes ? t("Tutup") : t("Buka"), isPrimary: true) { [weak self] in self?.take(offer) },
@@ -320,7 +330,7 @@ public final class CompanionController {
 
     private func observeChat() {
         withObservationTracking {
-            _ = (chat.bubble?.text, chat.isThinking, chat.isTalking, chat.isFieldOpen, chat.bubble?.actions.count, chat.bubble?.setups.count)
+            _ = (chat.bubble?.text, chat.isThinking, chat.isTalking, chat.isFieldOpen, chat.isWorking, chat.bubble?.actions.count, chat.bubble?.setups.count)
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.isStarted else { return }
