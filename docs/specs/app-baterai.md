@@ -12,7 +12,7 @@ float = where charging stops, lower float = where it starts again. The floats ar
 |---|---|---|---|
 | 1 | Limit 50-100% and resume level, on every backend | BatFi, AlDente Pro | 1 |
 | 2 | Verified cutoff: read the real battery current after each command; retry, then say so if it does not hold | BatFi (drift check), extended | 1 |
-| 3 | Restore normal charging on quit, crash and uninstall; always charge below a safe floor | BatFi, batt | 1 |
+| 3 | Restore normal charging on crash and uninstall (quitting keeps the limit); always charge below a safe floor | BatFi, batt | 1 |
 | 4 | Charge to 100%, run on battery, hold | BatFi, AlDente | 1 |
 | 5 | Heat hold with a release margin | AlDente Pro, BatFi | 1 |
 | 6 | "Kenapa": one plain sentence for the current state, plus a log of every change | not seen in the apps checked | 1 |
@@ -22,6 +22,9 @@ float = where charging stops, lower float = where it starts again. The floats ar
 | 10 | Full by a set time, also from a calendar event | Chargeberry (time); calendar not seen in the apps checked | 2 |
 | 11 | Long history, calibration, settings export and import, CLI, Shortcuts | AlDente Pro, batt; export requested in AlDente #1103 | 2 |
 | 12 | Low Power Mode at a level, slow down apps on battery | BatFi | 2 |
+
+**Not built in 1.0.0:** the update guard (7; a macOS that breaks the limit is noticed by the proof of 2 and told), rules by place (9: a
+place is only a name, day and hour decide), full by a set time (10), and of 11 calibration, settings export, CLI and Shortcuts.
 
 **Not promised:** holding a limit while the Mac is off, stopping macOS's own calibration charge, limiting charge speed.
 

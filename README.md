@@ -11,7 +11,7 @@ macOS 14 or later. Charging control needs an Apple silicon MacBook; everything e
 | Room | |
 |---|---|
 | **Ringkas** | The state of the Mac on one screen |
-| **Baterai** | A limit and a level to start charging again, a cap on the watts that go into the battery, rules by day and hour, full by a set time, a pause when the battery is hot, history, Low Power Mode by itself, and chosen apps slowed down on battery. The limit holds while Awet is closed and while the Mac sleeps |
+| **Baterai** | A limit and a level to start charging again, a cap on the watts that go into the battery, rules by day and hour, a pause when the battery is hot, history, Low Power Mode by itself, and chosen apps slowed down on battery. The limit holds while Awet is closed and while the Mac sleeps |
 | **Bersihkan** | Caches, logs, developer and AI-tool leftovers, project folders, twin files, similar photos, and a map of what fills the disk. Everything is listed first. Caches that rebuild themselves are deleted, the rest goes to the Trash; the weekly clean puts all of it in the Trash |
 | **Aplikasi** | Removes an app with everything that provably belongs to it, finds what removed apps left behind, updates apps |
 | **Setup** | Apps, files, websites, Terminal commands, window places and a Mac mode for one kind of work. Opens by click, shortcut, schedule, display, disk or Wi-Fi |

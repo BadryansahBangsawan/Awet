@@ -35,7 +35,7 @@ Pearcleaner has ten pages (`AppState.swift`, `CurrentPage`). Uninstalling has it
 A slim dark rail. Each room is a vessel drawn from the logo's w, and it shows live state: the battery vessel holds the real
 charge, the cleanup vessel shows sand only while there is something to drain, the apps vessel shows an orange block when an
 update waits. An orange cord runs down from the top; its float carries the name of the open room, the only name on the rail, and slides there on a
-change (instant with Reduce Motion). Name and exact numbers of the others appear in the tooltip and the VoiceOver label. Cmd+1 to Cmd+5 open the
+change (instant with Reduce Motion). Name and exact numbers of the others appear in the tooltip and the VoiceOver label. Cmd+1 to Cmd+6 open the
 rooms, Cmd+, opens Settings. The rail does not collapse: it is already 84 wide.
 
 ## Icons before text (owner, 2026-12-22)
@@ -118,4 +118,22 @@ because Pairdraw refuses links above 10,000 nodes in a file).
 - Awet is a new app (`com.awet.app`) with new permissions; Sift keeps its own updates (`../adr/0001-foundation.md`).
 - Two languages: Indonesian and English. Sift's other eleven are not carried over.
 - Added later: the room Setup (`setup-kerja.md`) and the SSD tab in Mac (`jaga-ssd.md`).
+- After an update of the app the installed helper stays. Awet then offers to replace it (one admin prompt).
 - The battery helper works without a Developer ID in the simulator; the real Mac is `../hardware-test.md`.
+
+## Completeness
+
+| Part | Verdict | Where, proof |
+|---|---|---|
+| Updates: check, download, install, take back | Must-have | `scripts/tests/update-e2e.sh`: 1.0.0 updates itself to 1.0.1, a changed byte is refused, a rollback works |
+| Update of the root helper | Must-have | offered on the battery page, panel, permission page and as a notification; `offersANewerHelper`, `anOldHelperIsToldOnceUntilItIsReplaced` |
+| Failure of the limit is told | Must-have | "Masih ngecas" on every surface and as a notification; helper tests with a battery that ignores the stop |
+| Restore after a mistake | Must-have | everything but caches goes to the Trash, "Balikin" for cleaning and uninstalling |
+| Removal of Awet itself | Must-have | "Copot Awet", `RemovalTests`, `Packaging/UNINSTALL.md` |
+| Data format changes | Must-have | new fields are optional; a file that cannot be read is kept aside |
+| Reports of faults | Must-have | a report to copy (`Salin laporan`), battery data only. Nothing is sent by itself |
+| Backup of work setups | Must-have | export and import of a setup as a file |
+| Release and rollback from the docs | Must-have | `docs/releasing.md` |
+| Licences | Must-have | `THIRD-PARTY-NOTICES.md`, Setelan > Lisensi |
+| Accounts, server data, roles | Not needed | the server only hands out files |
+| Usage statistics, crash upload | Not needed | nothing leaves the Mac |

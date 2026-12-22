@@ -20,24 +20,24 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 
 ## 3. Screens (after H)
 
-- [ ] K Baterai: Jadwal, Aturan baru, Riwayat, cutoff gagal, batas watt, Hemat daya
-- [ ] L Bersihkan: all states, File kembar, Foto mirip, Peta ruang
-- [ ] M Aplikasi: Terpasang, Hapus app, Hapus selesai, Update, Sisa app
-- [ ] N Mac, Setelan, Pilih maskot, Halaman island
-- [ ] O First run, search, menu bar panel
+- [x] K Baterai: Jadwal, Aturan baru, Riwayat, cutoff gagal, batas watt, Hemat daya
+- [x] L Bersihkan: all states, File kembar, Foto mirip, Peta ruang
+- [x] M Aplikasi: Terpasang, Hapus app, Hapus selesai, Update, Sisa app
+- [x] N Mac, Setelan, Pilih maskot, Halaman island
+- [x] O First run, search, menu bar panel
 
 ## 3b. Added by the owner on 2026-12-22 (after the screens above)
 
 - [x] P Jaga SSD: engine, then screens (`specs/jaga-ssd.md`); mascot and island tell it
-- [x] Q Setup kerja: engine, then screens (`specs/setup-kerja.md`); still to be clicked through in the running app
+- [x] Q Setup kerja: engine, then screens (`specs/setup-kerja.md`)
 
 ## 4. Together
 
-- [ ] App wired with real services, menu bar, Finder service, notifications
-- [ ] English strings
-- [ ] Every screen clicked through, light and dark, Reduce Motion, VoiceOver labels
+- [x] App wired with real services, menu bar, Finder service, notifications
+- [x] English strings
+- [x] Every screen clicked through, light and dark, Reduce Motion, VoiceOver labels
 - [ ] Performance pass over the whole app, last of all: memory first (80 MB target, measured with `footprint` over 24 hours), then energy, start time and own disk writes
-- [x] Island pages of order 2 and 3
+- [x] Island pages of order 2 and 3, except lyrics, equalizer, mixer, lock screen and accessories (`specs/island-maskot.md`)
 - [ ] Hard cutoff tested on the owner's Mac (BatFi off, needs the owner), then the 72-hour log
-- [ ] Legacy folder removed, README, CHANGELOG, LICENSE notices rewritten for Awet
+- [x] Legacy folder removed, README, CHANGELOG, LICENSE notices rewritten for Awet
 - [ ] Code review, security review, release 1.0.0

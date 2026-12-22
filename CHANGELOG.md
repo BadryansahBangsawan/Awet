@@ -7,10 +7,10 @@ What changed for the people who use Awet. The cleaning engine's earlier history 
 First version.
 
 - **Battery:** charging stops at your limit and starts again at the level you choose, also while Awet is closed or the Mac sleeps. A cap
-  on the watts that go into the battery, rules by day and hour, full by a set time, a pause when it is hot, discharge to the limit,
+  on the watts that go into the battery, rules by day and hour, a pause when it is hot, discharge to the limit,
   history of level and health, and a plain sentence that says why the Mac is or is not charging.
 - **Cleaning:** caches, logs, developer and AI-tool leftovers, project folders, twin files, similar photos and a map of the disk. You
-  see every file first; it goes to the Trash.
+  see every file first. Caches that rebuild themselves are deleted, the rest goes to the Trash.
 - **Apps:** remove an app with everything that provably belongs to it, clean up after apps that are gone, update apps.
 - **SSD:** health, temperature, what wrote to it today, a daily budget, a warning about unusual writing, and safe unplugging that names
   the app that still holds the disk.

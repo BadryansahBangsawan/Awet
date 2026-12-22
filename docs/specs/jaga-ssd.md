@@ -6,9 +6,10 @@
 ## Decisions
 - Health of the internal SSD comes from its own report (percentage used, spare, temperature, bytes written, errors), read without admin.
 - A USB SSD does not report its health to macOS: the screen says "nggak bisa dibaca lewat USB" and never shows an estimate.
-- Bytes per day come from the counters of each disk; the app list from the counters of each process. System processes need the Awet
-  helper; without it they are one row "Sistem". A process that lives shorter than one reading can be missed: the list says "sekitar".
-- Readings: every 60 s while the feature is on, every 5 s only while the page is open. History: one row per disk, app and day, 90 days.
+- Bytes per day come from the counters of each disk; the app list from the counters of each process. macOS hides
+  those of system processes, so they are one row "Sistem". A process that lives shorter than one reading can be missed: the list says "sekitar".
+- Readings: every 60 s while the feature is on, every 5 s only while the page is open. History: one row per disk, app and day, 90 days;
+  of a finished day the 30 apps that wrote most, from 10 MB.
 - Awet never stops a writer by itself. The user gets "Tutup app", a normal quit.
 - Unmounting is always the normal kind, never forced. No defragmenting, no switching off swap: both do harm or nothing.
 - Unusual writing: one app writes 5 GB in 10 minutes. One notice per app per 6 hours. "Biarkan app ini" silences it for good.
@@ -34,11 +35,11 @@ Checked 2026-12-22: 45 tests, health equal to smartctl, 0.87 s of CPU and 4 KB w
 Not tried: a real sleep with eject before sleep on, a physical unplug, macOS 27's TRIM wording.
 
 ## Milestone 2: screens
-- [x] Page SSD: one object per disk with life used, temperature, written today against the budget, free space
+- [x] Page SSD: one object per disk with life used (total written, hours, damaged data on hover; damaged data warns), temperature, written today against the budget, free space
 - [x] Apps that write most today, with "Tutup app" and "Biarkan app ini"
 - [x] History of 7, 30 and 90 days
 - [x] Eject flow: free, in use (which apps), ejected, refused
-- [x] States: first day without history, helper missing, no external disk, health unreadable, life used above 80 %
+- [x] States: first day without history, no external disk, health unreadable, life used above 80 %
 - [x] Mascot and island tell it: budget passed, unusual writing, safe to unplug
 - [x] Search finds the page; notices have a switch; Indonesian and English
 

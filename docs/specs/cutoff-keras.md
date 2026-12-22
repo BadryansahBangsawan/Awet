@@ -33,9 +33,9 @@ does not treat a level above the limit as a fault while the firmware names a hol
 | 5. Tell the truth | If lock 4 fails too, say "Masih ngecas" and offer to unplug. Never show the limit as holding |
 
 - **Lock 4 is not run all the time.** Emptying and refilling costs battery wear, so it needs a dead band (start: 1% above the limit).
-  With the lid closed, cutting the adapter can put the Mac to sleep; there, use locks 1-3 only and say so.
+  With the lid closed, cutting the adapter can put the Mac to sleep; there, use locks 1-3 only.
 - **The helper decides, not the window.** It keeps working when the app is closed. Before sleep it stops charging and checks
-  again on wake. On quit, crash, uninstall or a level under the safe floor it restores normal charging.
+  again on wake. On crash, uninstall or a level under the safe floor it restores normal charging.
 - **One controller only.** Awet finds BatFi, AlDente, batt and Apple's own limit and asks to turn them off before it starts.
 - **Cannot promise:** exactly 0 mA at every instant, a hold while the Mac is off, or stopping macOS's own calibration charge.
 

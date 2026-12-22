@@ -5,7 +5,7 @@ Date: 2026-12-22. Status: accepted (the owner delegated these decisions).
 | Decision | Why |
 |---|---|
 | Swift package, no Xcode project | The Mac has only the Command Line Tools. Everything compiles there; a script assembles the .app |
-| Nine modules, contracts in `AwetCore` | Screens depend on protocols, so screens and engines are built at the same time |
+| Small modules, contracts in `AwetCore` | Screens depend on protocols, so screens and engines are built at the same time |
 | macOS 14 or later | `@Observable`; Sift supported 13 |
 | Swift Testing, not XCTest | XCTest ships only with Xcode. `swift test` alone runs nothing and exits 0, so use `scripts/test.sh` |
 | New app `com.awet.app`, no Sift migration | Sift keeps its own updates. Awet starts with new permissions |

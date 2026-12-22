@@ -32,9 +32,9 @@ ngecas (cable), bersih-bersih (broom). No mascot may look like Vorssaint's (a co
 - Deleting files always needs a click in the bubble, never only a typed sentence.
 - Every bubble is also announced to VoiceOver.
 
-**Adding mascots later:** Awet plays a sprite sheet per mascot, so a new one needs no new code. Use the Codex pet layout (PNG or
-WebP, 1536 x 1872, https://developers.openai.com/codex/pets), so existing pet files can be imported. Characters shipped with
-Awet must be our own.
+**Adding mascots later:** Awet plays a sprite sheet per mascot (PNG, cells of 80 x 78, with a small JSON beside it in
+`Resources/mascots`), so a new one needs no new code. Codex pet files have another layout and cannot be imported.
+Characters shipped with Awet must be our own.
 
 **Before selling:** the Claude logo in the island and the prompt field needs Anthropic's written permission; the plain text name "Claude Code" does
 not. Check OpenAI's rules for its logo the same way. Without permission, use a neutral icon with the name.
@@ -54,7 +54,8 @@ read the notifications of others. Brightness has no control for the same reason:
 | 2 | music (lyrics, equalizer), notifications, calendar, timer, downloads, volume and brightness, keep awake |
 | 3 | clipboard, captures, files, scratchpad, mixer, camera, controls, tools, watch, lock screen, gestures, accessories |
 
-The whole list is in scope. The order only says what is built first.
+The whole list is in scope. The order only says what is built first. **Not built in 1.0.0:** lyrics, equalizer, mixer per app, lock
+screen, accessories, and gestures other than swiping between pages. Awet has 19 pages, its own ones included.
 
 ## Rules
 

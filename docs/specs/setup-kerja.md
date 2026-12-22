@@ -52,9 +52,9 @@ display trigger, tabs of a real browser, a command in the real Terminal.app.
 - [x] Before switching: what opens, what closes; can be switched off per setup
 - [x] While opening: progress per item; after: what is missing, with a fix
 - [x] States: no setup, no Accessibility, no Location, missing item, import with commands
-- [ ] Mascot: click shows the setups, the bubble offers one ("Jam 9. Buka Ngoding?"), the mascot acts it out
+- [x] Mascot: click shows the setups, the bubble offers one ("Jam 9. Buka Ngoding?"), the mascot acts it out
 - [x] Island page and a keyboard shortcut per setup; search finds setups
-- [ ] Indonesian and English, VoiceOver, keyboard, Reduce Motion
+- [x] Indonesian and English, VoiceOver, keyboard, Reduce Motion
 
 ## Not in this feature
 - Question at login: proposed, not chosen
