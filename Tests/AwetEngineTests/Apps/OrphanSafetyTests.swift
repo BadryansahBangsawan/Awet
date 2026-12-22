@@ -23,6 +23,7 @@ import AwetCore
             "home/Library/Preferences/org.cups.PrintingPrefs.plist", "home/Library/Logs/fsck_hfs.log",
             "home/Library/Application Support/Installed/app.log.1", "var/folders/xx/T/tmp.aB3dE5",
             "var/folders/xx/T/com.example.gone.4711",
+            "home/Library/Caches/app.state.json", "home/Library/Caches/dev.notes",
         ] { try fixture.writeFile(path) }
         let service = LiveAppsService(environment: fixture.env)
         await service.scanOrphans()

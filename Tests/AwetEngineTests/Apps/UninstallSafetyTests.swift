@@ -89,7 +89,7 @@ import AwetCore
         let app = try fixture.makeApp(at: "Applications/Vendor/Fixture.app", bundleID: "com.example.fixture", name: "Fixture")
         let folder = fixture.url("Applications")
         try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: folder.path)
-        fixture.env.trash = { _ in throw CocoaError(.fileWriteNoPermission) }
+        fixture.env.privilegedRoots.append(folder)
         let service = LiveAppsService(environment: fixture.env)
         let plan = await service.plan(for: app)
         let result = await service.uninstall(plan, only: [try #require(item(plan, app.url)).id])
