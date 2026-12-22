@@ -16,7 +16,7 @@ enum Snapshots {
     /// `YYYY-MM-DD-HHMMSS`
     static func validTimestamp(_ timestamp: String) -> Bool {
         let characters = Array(timestamp)
-        guard characters.count == 15 else { return false }
+        guard characters.count == 17 else { return false }
         for (index, character) in characters.enumerated() {
             if index == 4 || index == 7 || index == 10 {
                 if character != "-" { return false }

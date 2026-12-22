@@ -232,6 +232,7 @@ struct ProtectionTests {
         #expect(ProtectionParsing.appPermissions(output("Error", status: 1), ownBundleID: nil).state == .unknown)
     }
 
+    @MainActor
     @Test func serviceRefreshesProtectionAndSnapshotsTogether() async {
         let checks = ProtectionCheck.Kind.allCases.map {
             ProtectionCheck(kind: $0, state: .good)

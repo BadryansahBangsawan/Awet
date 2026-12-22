@@ -77,6 +77,7 @@ struct VitalsLifecycleTests {
         let service = makeService(clock: clock, box: box)
 
         var first: AnyObject? = service.startVitals()
+        #expect(first != nil)
         #expect(clock.intervals == [2])
         #expect(clock.handles.count == 1)
         #expect(box.calls == 1)
@@ -85,6 +86,7 @@ struct VitalsLifecycleTests {
         ))
 
         var second: AnyObject? = service.startVitals()
+        #expect(second != nil)
         #expect(clock.handles.count == 1, "A second token shares the running timer")
         #expect(box.calls == 1)
 
@@ -107,6 +109,7 @@ struct VitalsLifecycleTests {
         #expect(service.vitals?.temperatureC == 42, "The last reading stays on screen")
 
         var restarted: AnyObject? = service.startVitals()
+        #expect(restarted != nil)
         #expect(clock.intervals == [2, 2])
         #expect(clock.handles.count == 2)
         #expect(box.calls == 4)
