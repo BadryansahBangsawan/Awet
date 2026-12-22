@@ -16,7 +16,7 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 
 - [ ] H Design system, window shell, Ringkas, Baterai/Sekarang, snapshots
 - [ ] I Island and mascot windows
-- [ ] J Mascot sprite sheets
+- [x] J Mascot sprite sheets (14 mascots x 16 states; checker passes; motion still to be watched live)
 
 ## 3. Screens (after H)
 
