@@ -54,6 +54,42 @@ enum CleanupSnapshots {
             return (CleanModel(), cleanup)
         }
         window(registry, "bersihkan-besar", size: CGSize(width: 1400, height: 900)) { (CleanModel(), DemoCleanup()) }
+        twins(registry, "file-kembar") { _, _ in }
+        twins(registry, "foto-mirip") { model, _ in model.kind = .photos }
+        twins(registry, "file-kembar-konfirmasi", asks: true) { _, _ in }
+        twins(registry, "file-kembar-memuat") { _, service in service.files = .loading(progress: 0.4) }
+        twins(registry, "file-kembar-kosong") { _, service in service.files = .ready([]) }
+        twins(registry, "file-kembar-gagal") { _, service in service.files = .failed(t("Folder nggak bisa dibaca")) }
+        twins(registry, "file-kembar-banyak") { _, service in
+            service.files = .ready((1...9).map { i in
+                DemoDuplicates.sample("Rekaman rapat mingguan yang namanya panjang banget \(i).mov", gigabytes: 1250, copies: 6)
+            })
+        }
+    }
+
+    private static func twins(
+        _ registry: RoomRegistry, _ name: String, asks: Bool = false,
+        _ prepare: @escaping @MainActor (DuplicateModel, DemoDuplicates) -> Void
+    ) {
+        registry.snapshot(name) {
+            let model = DuplicateModel(), duplicates = DemoDuplicates()
+            prepare(model, duplicates)
+            var services = Demo.services()
+            services.duplicates = duplicates
+            let pages = RoomRegistry()
+            CleanupRooms.add(to: pages, clean: CleanModel(), twins: model)
+            let navigator = Navigator()
+            navigator.open(.cleanup, page: "duplicates")
+            let shell = ShellView(services: services, registry: pages, navigator: navigator, isSnapshot: true)
+            guard asks else { return AnyView(shell) }
+            let sets = model.sets(duplicates.files.value ?? [])
+            return AnyView(AwetRoot(reduceMotion: true) {
+                shell.modalCard(isPresented: .constant(true), width: 312) {
+                    DuplicateQuestion(
+                        files: true, count: model.selected(sets).count, bytes: model.bytes(sets), cancel: {}, confirm: {})
+                }
+            })
+        }
     }
 
     /// The finished screen of the design: the five kinds that start ticked are gone.
@@ -79,7 +115,7 @@ enum CleanupSnapshots {
         registry.snapshot(name, size: size) {
             let (model, cleanup) = make()
             let pages = RoomRegistry()
-            CleanupRooms.add(to: pages, clean: model)
+            CleanupRooms.add(to: pages, clean: model, twins: DuplicateModel())
             let navigator = Navigator()
             navigator.open(.cleanup, page: "clean")
             let shell = ShellView(
@@ -89,5 +125,13 @@ enum CleanupSnapshots {
                 shell.modalCard(isPresented: .constant(true), width: card.width) { card.view(model) }
             })
         }
+    }
+}
+
+extension DemoDuplicates {
+    /// A made up set, for the long list picture.
+    static func sample(_ name: String, gigabytes: Double, copies: Int) -> DuplicateSet {
+        let files = (1...copies).map { URL(fileURLWithPath: "/demo/\($0)/\(name)") }
+        return DuplicateSet(id: name, name: name, bytesEach: Int64(gigabytes * 1e9), files: files, keep: files[0])
     }
 }

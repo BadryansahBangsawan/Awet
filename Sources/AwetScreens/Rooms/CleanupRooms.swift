@@ -6,16 +6,16 @@ import SwiftUI
 @MainActor
 enum CleanupRooms {
     static func register(in registry: RoomRegistry) {
-        add(to: registry, clean: CleanModel())
+        add(to: registry, clean: CleanModel(), twins: DuplicateModel())
         CleanupSnapshots.register(in: registry)
     }
 
-    static func add(to registry: RoomRegistry, clean: CleanModel) {
+    static func add(to registry: RoomRegistry, clean: CleanModel, twins: DuplicateModel) {
         registry.add(.cleanup, id: "clean", title: t("Bisa dikuras"), icon: .brushCleaning, order: 0) {
             CleanPage(model: clean)
         }
         registry.add(.cleanup, id: "duplicates", title: t("File kembar"), icon: .copy, order: 1) {
-            PlaceholderPage(title: t("File kembar"))
+            DuplicatesPage(model: twins)
         }
         registry.add(.cleanup, id: "map", title: t("Peta ruang"), icon: .chartPie, order: 2) {
             PlaceholderPage(title: t("Peta ruang"))
