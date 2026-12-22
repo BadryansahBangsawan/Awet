@@ -115,22 +115,3 @@ struct PathList: View {
         .background(Color.inset, in: RoundedRectangle(cornerRadius: 10, style: .circular))
     }
 }
-
-/// `Tank` takes over a change one step late: its `onChange` closures still hold the values from before it. One more
-/// change that draws nothing, right after, makes it catch up.
-struct CaughtUpTank<Content: View>: View {
-    /// Everything the tank animates towards.
-    let inputs: [Double]
-    /// Builds the tank; the layer passed in goes last in its `layers`.
-    @ViewBuilder let tank: (TankLayer) -> Content
-
-    @State private var step = 0
-
-    var body: some View {
-        tank(TankLayer(id: "step\(step)", percent: 0, color: .clear))
-            .task(id: inputs) {
-                try? await Task.sleep(for: .milliseconds(30))
-                if !Task.isCancelled { step = 1 - step }
-            }
-    }
-}

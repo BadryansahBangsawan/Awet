@@ -3,7 +3,7 @@ import AwetUI
 import SwiftUI
 
 /// Copot Awet: says what goes away before it does.
-struct UninstallPage: View {
+struct RemoveAwetPage: View {
     @Environment(\.services) private var services: AppServices
     @Environment(\.settingsHooks) private var injectedHooks: (any SettingsHooks)?
     @Environment(\.roomSize) private var roomSize: CGSize

@@ -110,20 +110,18 @@ private struct LeftoversContent: View {
         let layers = leftovers.sand.enumerated().map { TankLayer(id: "s\($0)", percent: $1.share * 50, color: colors[$0]) }
         let height = roomSize.height
         let level: Double = leftovers.chosen.isEmpty ? 0 : 62
-        return CaughtUpTank(inputs: [level] + layers.map(\.percent)) { step in
-            Tank(
-                level: level, label: t("Sisa app yang dipilih"), spoken: Fmt.bytes(bytes),
-                number: TankNumber(
-                    bytes == 0 ? "0" : number.value, unit: bytes == 0 ? "GB" : number.unit, size: 54, unitSize: 18,
-                    place: .fixed(height - 31)),
-                layers: layers + [step], action: { ghosts.greet() })
-                .overlay(alignment: .top) {
-                    Icon(.ghost, size: 34, color: bytes == 0 ? .onTank : .onWater)
-                        .offset(y: height - 122 + ghosts.bob)
-                        .allowsHitTesting(false)
-                }
-                .overlay(alignment: .top) { failureNote }
-        }
+        return Tank(
+            level: level, label: t("Sisa app yang dipilih"), spoken: Fmt.bytes(bytes),
+            number: TankNumber(
+                bytes == 0 ? "0" : number.value, unit: bytes == 0 ? "GB" : number.unit, size: 54, unitSize: 18,
+                place: .fixed(height - 31)),
+            layers: layers, action: { ghosts.greet() })
+            .overlay(alignment: .top) {
+                Icon(.ghost, size: 34, color: bytes == 0 ? .onTank : .onWater)
+                    .offset(y: height - 122 + ghosts.bob)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .top) { failureNote }
     }
 
     @ViewBuilder private var failureNote: some View {
