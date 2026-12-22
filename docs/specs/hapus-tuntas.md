@@ -63,8 +63,8 @@ Sizes must use the private size (`getattrlist`, `ATTR_CMNEXT_PRIVATESIZE`), or A
   Network access is reported not to be cleared by it.
 - **Receipts:** use `pkgutil --files` as evidence first; `pkgutil --forget` only after the files are gone. It cannot be undone.
 - **System extensions:** Awet cannot remove another maker's extension silently. Apple supports deleting the app in Finder or
-  MDM; developers report that the first one can fail. So uninstall an app that has an extension through Finder, check
-  `systemextensionsctl list` again, and if it is still active open Login Items & Extensions and say so. Never claim it is gone.
+  MDM; developers report that the first one can fail. So check `systemextensionsctl list` again
+  after removing the app, and if the extension is still active say so and offer Login Items & Extensions. Never claim it is gone.
 - **Background item list:** `sfltool resetbtm` resets every app's items, so Awet must not run it.
 - **"0 File tertinggal"** is shown only after a second scan of all three layers. Otherwise the screen shows the real number.
 
@@ -84,7 +84,9 @@ Sizes must use the private size (`getattrlist`, `ATTR_CMNEXT_PRIVATESIZE`), or A
 - "Hapus cache" takes caches only, never cookies or web data, and only while the app is closed.
 - "Balikin" brings back files. Permissions, services and receipts do not come back.
 - Leftovers of a maker that still has another app here are shown unticked.
-- Leftovers uses the same evidence and may offer Application Support, containers, preferences and jobs whose program is gone.
+- Leftovers may offer Application Support, containers, preferences and jobs whose program is gone. They start ticked only with a
+  sign that an app was here and left: a container it made, its installer record, or a service whose program is gone. An id
+  that no app has is listed unticked, because command line tools have such folders too.
 
 Simulated on the same 24 apps, these rules tick 58 more items, 18.4 GB. Two apps share the name "Claude", so that
 12.6 GB stays unticked until the user decides.

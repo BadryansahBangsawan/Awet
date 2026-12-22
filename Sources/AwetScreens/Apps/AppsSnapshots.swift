@@ -31,6 +31,7 @@ enum AppsSnapshots {
         } }
         add("hapus-selesai") { settled(remaining: []) }
         add("hapus-sisa") { settled(remaining: ["background", "permissions"]) }
+        add("hapus-sisa-ekstensi") { settled(remaining: [], extensionLeft: true) }
         add("hapus-gagal") { settled(remaining: nil) }
         add("hapus-bawaan") { uninstalling(app: protected) }
         add("hapus-tanpa-akses") {
@@ -168,16 +169,20 @@ enum AppsSnapshots {
     }
 
     /// `remaining` nil means nothing could be removed.
-    private static func settled(remaining: [String]?) -> AppServices {
+    private static func settled(remaining: [String]?, extensionLeft: Bool = false) -> AppServices {
         let services = uninstalling()
         guard let open = AppsModel.of(services.apps).uninstall, let plan = open.plan else { return services }
         let ticked = plan.leftovers.filter { open.ticked.contains($0.id) }
-        let left = ticked.filter { remaining?.contains($0.id) ?? true }
+        var left = ticked.filter { remaining?.contains($0.id) ?? true }
         let failures = left.flatMap(\.paths).map {
             CleanResult.Failure(path: $0.path, reason: t("macOS nolak, butuh izin admin"))
         }
+        let removed = ticked.filter { !left.contains($0) }
+        if extensionLeft {
+            left.append(Leftover(id: "extension", kind: .systemExtension, layer: .root, paths: [], bytes: 0, ownership: .unclear))
+        }
         open.settle(UninstallResult(
-            removed: ticked.filter { !left.contains($0) }, remaining: left, failures: failures))
+            removed: removed, remaining: left, failures: failures))
         return services
     }
 

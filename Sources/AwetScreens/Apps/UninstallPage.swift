@@ -6,6 +6,7 @@ import SwiftUI
 struct UninstallPage: View {
     let model: AppsModel
     let uninstall: UninstallModel
+    @Environment(\.openURL) private var openURL: OpenURLAction
 
     @State private var shownTile: RootTile?
     @State private var showsReasons = false
@@ -144,6 +145,10 @@ struct UninstallPage: View {
                 ) { Task { await uninstall.putBack() } }
                     .help(t("Ambil lagi dari Tong Sampah. Izin yang direset harus dikasih lagi."))
             }
+            if uninstall.activeExtensionLeft, let pane = Self.extensionsPane {
+                PillButton(t("Buka Setelan Mac"), icon: .externalLink, look: .card, width: .infinity, height: 52) { openURL(pane) }
+                    .help(reasonsDetail)
+            }
             if uninstall.outcome != .clean {
                 PillButton(t("Coba lagi"), icon: .rotateCcw, width: .infinity, height: 52) { Task { await uninstall.retry() } }
                     .disabled(uninstall.isRestoring)
@@ -171,6 +176,9 @@ struct UninstallPage: View {
     }
 
     // MARK: Failures
+
+    /// Umum > Item Masuk & Ekstensi: only the user can switch another maker's system extension off.
+    private static let extensionsPane = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")
 
     private var reasonsDetail: String {
         uninstall.activeExtensionLeft
