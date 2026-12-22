@@ -1065,6 +1065,7 @@
   "Folder ini nggak bisa dibaca: %@": "The selected folder could not be read: %@",
   "Foto yang disimpan hilang atau berubah.": "The photo you keep is missing or changed.",
   "Fotonya hilang atau berubah.": "The photo is missing or changed.",
+  "Daftar app nggak kebaca, jadi nggak bisa dipastiin mana yang sisa": "The list of apps could not be read, so Awet can't tell what is left over",
   "Folder ini nggak bisa dicek: %@": "The selected folder cannot be scanned: %@",
   "Hapus backup dibatalin. Backup yang tersisa dibiarin.": "Backup removal was cancelled. Remaining backups were left in place.",
   "Nggak kebaca": "Could not read",

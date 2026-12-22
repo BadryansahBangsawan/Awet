@@ -102,6 +102,14 @@ struct AppEnvironment {
     var appLocations: (String) -> [URL] = { _ in [] }
     /// Folders the user told Awet to leave alone.
     var excludedPaths: () -> [String] = { CleanupExclusions.paths() }
+
+    /// False when a folder with apps exists but cannot be listed: then the list of apps is not complete.
+    var appFoldersAreReadable: Bool {
+        applications.allSatisfy { folder in
+            !FileManager.default.fileExists(atPath: folder.path)
+                || (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil
+        }
+    }
     var runtimeTools: RuntimeTools
     let appGroups = AppGroupCache()
 

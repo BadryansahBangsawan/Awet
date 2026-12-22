@@ -134,12 +134,16 @@ public final class LiveAppsService: AppsService {
     // MARK: - Orphans
 
     public func scanOrphans() async {
-        if apps.value == nil {
+        if apps.value?.isEmpty != false {
             await loadApps()
         }
         orphans = .loading(progress: nil)
         let allApps = apps.value ?? []
         let environment = env
+        guard !allApps.isEmpty, environment.appFoldersAreReadable else {
+            orphans = .failed(t("Daftar app nggak kebaca, jadi nggak bisa dipastiin mana yang sisa"))
+            return
+        }
         orphans = .ready(await Task.detached(priority: .userInitiated) {
             OrphanScanner(env: environment).scan(installedSummaries: InstalledAppSummaryBuilder.summaries(for: allApps))
         }.value)

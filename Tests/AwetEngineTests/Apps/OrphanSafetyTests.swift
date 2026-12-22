@@ -33,6 +33,7 @@ import AwetCore
     @Test func serviceWhoseProgramStillExistsIsNotOffered() async throws {
         let fixture = try Fixture()
         fixture.configureCodesign()
+        try fixture.makeApp(at: "Applications/Other.app", bundleID: "org.other.tool", name: "Other")
         let jobs: [String: [String: Any]] = [
             "com.user.backup": ["ProgramArguments": ["/bin/sh", "-c", "true"]],
             "homebrew.mxcl.postgresql": ["ProgramArguments": [try fixture.writeFile("opt/postgres").path]],
@@ -65,6 +66,7 @@ import AwetCore
     @Test func appInstalledAfterTheScanKeepsItsFiles() async throws {
         let fixture = try Fixture()
         fixture.configureCodesign()
+        try fixture.makeApp(at: "Applications/Other.app", bundleID: "org.other.tool", name: "Other")
         let cache = try fixture.createDirectory("home/Library/Caches/com.example.back")
         let service = LiveAppsService(environment: fixture.env)
         await service.scanOrphans()
@@ -79,6 +81,7 @@ import AwetCore
     @Test func activeExtensionStaysListedAfterRemovingSomethingElse() async throws {
         let fixture = try Fixture()
         fixture.configureCodesign(extensionsOutput: "*\t*\tTEAMX\tcom.example.gone.tunnel (1.0/1.0)\tTunnel\t[activated enabled]")
+        try fixture.makeApp(at: "Applications/Other.app", bundleID: "org.other.tool", name: "Other")
         try fixture.createDirectory("home/Library/Caches/com.example.old")
         let service = LiveAppsService(environment: fixture.env)
         await service.scanOrphans()
@@ -90,10 +93,31 @@ import AwetCore
     @Test func excludedFolderIsNotOffered() async throws {
         let fixture = try Fixture()
         fixture.configureCodesign()
+        try fixture.makeApp(at: "Applications/Other.app", bundleID: "org.other.tool", name: "Other")
         let cache = try fixture.createDirectory("home/Library/Caches/com.example.gone")
         fixture.env.excludedPaths = { [cache.path] }
         let service = LiveAppsService(environment: fixture.env)
         await service.scanOrphans()
         #expect(offered(service).isEmpty)
+    }
+
+    /// An empty or half-read list of apps would turn the data of every app into leftovers.
+    @Test(arguments: [false, true]) func nothingIsOfferedWhenTheAppsCannotBeRead(oneFolderIsReadable: Bool) async throws {
+        let fixture = try Fixture()
+        fixture.configureCodesign()
+        try fixture.makeApp(at: "Applications/Locked.app", bundleID: "com.example.locked", name: "Locked")
+        let cache = try fixture.createDirectory("home/Library/Caches/com.example.locked")
+        if oneFolderIsReadable {
+            try fixture.makeApp(at: "home/Applications/Other.app", bundleID: "org.other.tool", name: "Other")
+            fixture.env.applications.append(fixture.root.appendingPathComponent("home/Applications"))
+        }
+        let folder = fixture.root.appendingPathComponent("Applications").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: folder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        let service = LiveAppsService(environment: fixture.env)
+        await service.scanOrphans()
+        guard case .failed = service.orphans else { Issue.record("orphans: \(service.orphans)"); return }
+        #expect(OrphanScanner(env: fixture.env).scan(installedSummaries: []).isEmpty)
+        #expect(FileManager.default.fileExists(atPath: cache.path))
     }
 }

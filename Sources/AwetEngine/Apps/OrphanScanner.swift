@@ -20,6 +20,8 @@ struct OrphanScanner {
     }
 
     func scan(installedSummaries: [InstalledAppSummary], measuresSizes: Bool = true) -> [OrphanGroup] {
+        // Without a complete list of apps, everything would look like it belongs to none.
+        guard !installedSummaries.isEmpty, env.appFoldersAreReadable else { return [] }
         var candidates: [Candidate] = []
         var seen: Set<String> = []
 
