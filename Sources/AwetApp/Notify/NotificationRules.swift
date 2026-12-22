@@ -4,7 +4,7 @@ import Foundation
 
 enum NoticeKind: String, CaseIterable, Sendable {
     case cutoffFailed, helperLost, limitReached, chargedToFull, heatPaused, conflict, update, diskFull
-    case ssdBudget, ssdWriting, ssdSpace, ssdKeptMounted, ssdRemount
+    case ssdBudget, ssdWriting, ssdSpace, ssdKeptMounted, ssdRemount, setupOffer, setupTrouble
 
     init(_ storage: StorageNotice.Kind) {
         self = switch storage {
@@ -23,6 +23,16 @@ enum NoticeKind: String, CaseIterable, Sendable {
         case .update: (.settings, nil)
         case .diskFull: (.cleanup, "clean")
         case .ssdBudget, .ssdWriting, .ssdSpace, .ssdKeptMounted, .ssdRemount: (.mac, "ssd")
+        case .setupOffer, .setupTrouble: (.setup, nil)
+        }
+    }
+
+    /// What a click asks of the Setup room, as a `CompanionTarget` name. `subject` is the setup's id.
+    func target(_ subject: String?) -> String? {
+        switch self {
+        case .setupOffer: subject.map { "setup:open.\($0)" }
+        case .setupTrouble: "setup:report"
+        default: nil
         }
     }
 }
@@ -31,6 +41,7 @@ struct Notice: Equatable, Sendable {
     var kind: NoticeKind
     var title: String
     var body: String
+    var subject: String?
 }
 
 /// What the rules look at, taken from the services at one moment.
@@ -43,6 +54,10 @@ struct NotificationFacts: Equatable {
     var freeBytes: Int64?
     /// The user is looking at Awet.
     var isInFront = false
+    var offers: [SetupOffer] = []
+    /// No island and no mascot: offers have only macOS to speak for them.
+    var isCompanionOff = false
+    var report: SetupReport?
 }
 
 /// What was already said, kept across launches.
@@ -56,6 +71,9 @@ struct NotificationMemory: Codable, Equatable {
     var heatSeen: Date?
     var updateVersion: String?
     var diskDay: Date?
+    /// Optional, so memory saved before them still loads.
+    var seenOffers: [UUID]?
+    var reportDate: Date?
 }
 
 /// Turns changes of state into the few things worth interrupting for.
@@ -83,6 +101,7 @@ struct NotificationRules {
         var notices: [Notice] = []
         battery(facts, into: &notices)
         other(facts, into: &notices)
+        setups(facts, into: &notices)
         previous = facts
         return notices
     }
@@ -153,6 +172,22 @@ struct NotificationRules {
             }
         } else {
             conflictSince = nil
+        }
+    }
+
+    private mutating func setups(_ facts: NotificationFacts, into notices: inout [Notice]) {
+        let seen = Set(memory.seenOffers ?? [])
+        if facts.isCompanionOff {
+            for offer in facts.offers where !seen.contains(offer.id) {
+                notices.append(Notice(kind: .setupOffer, title: offer.name, body: offer.text, subject: offer.setupID.uuidString))
+            }
+        }
+        let pending = facts.offers.map(\.id)
+        memory.seenOffers = pending.isEmpty ? nil : pending
+        if let report = facts.report, report.automatic, !report.isClean, report.date != memory.reportDate {
+            memory.reportDate = report.date
+            notices.append(Notice(
+                kind: .setupTrouble, title: t("%@ kebuka, ada yang gagal", report.name), body: t("Klik buat lihat yang belum beres.")))
         }
     }
 

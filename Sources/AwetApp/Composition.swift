@@ -52,11 +52,15 @@ enum Composition {
         shortcuts = SetupShortcuts(setups: services.setups, keys: keys, showWindow: showWindow)
     }
 
-    /// Sends what the storage engine reports through the app's notifications. The one place that decides:
-    /// the switches in Setelan are asked here.
-    static func followStorage(_ services: AppServices, sender: any NoticeSender) {
+    /// One event, one voice: the island or the mascot says what the storage engine reports, a macOS notification only
+    /// when neither can. The one place that decides: the switches in Setelan are asked here. A kind that is switched
+    /// off is told nowhere; the master switch is about macOS notifications.
+    static func followStorage(
+        _ services: AppServices, sender: any NoticeSender, switches: StorageNoticeSwitches = StorageNoticeSwitches(),
+        companion: @escaping @MainActor (StorageNotice) -> Bool
+    ) {
         services.storage.onNotice = { notice in
-            guard StorageNoticeSwitches().allows(notice.kind, master: services.preferences.notifications) else { return }
+            guard switches.isOn(notice.kind), !companion(notice), services.preferences.notifications else { return }
             sender.send(Notice(kind: NoticeKind(notice.kind), title: notice.title, body: notice.body))
         }
     }
