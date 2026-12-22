@@ -14,6 +14,7 @@ enum SnapshotData {
         models.downloads = DownloadsModel(fixed: downloads(name))
         models.sound = SoundModel(fixed: sound(name))
         models.control = control(name)
+        models.clipboard = clipboard(name)
         return models
     }
 
@@ -79,6 +80,17 @@ enum SnapshotData {
         case "controls-denied": ControlModel(problem: .appearanceDenied)
         default: ControlModel()
         }
+    }
+
+    private static func clipboard(_ name: String) -> ClipboardModel {
+        func clip(_ content: Clip.Content, _ minutesAgo: Double) -> Clip { Clip(content, date: Demo.now - minutesAgo * 60) }
+        let clips = [
+            clip(.text("Alamat kirim: Jl. Diponegoro 12, Serui, Kepulauan Yapen, Papua, dekat pelabuhan lama"), 2),
+            clip(.link(URL(string: "https://example.com/katalog/semen") ?? URL(fileURLWithPath: "/")), 9),
+            clip(.files([URL(fileURLWithPath: "/demo/Nota Desember.pdf"), URL(fileURLWithPath: "/demo/b.pdf")]), 31),
+            clip(.text("Semen 12\nPaku 3\nCat 5"), 48), clip(.text("0812"), 60),
+        ]
+        return ClipboardModel(fixed: name == "clipboard" ? clips : [], isDenied: name == "clipboard-denied")
     }
 
     private static func fill(_ log: NewsLog) {

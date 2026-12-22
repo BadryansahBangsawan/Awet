@@ -10,11 +10,7 @@ struct SoundPage: View {
         Group {
             if let state = sound.state {
                 if state.current == nil {
-                    VStack(spacing: 14) {
-                        IslandVessel(.volume2, size: 74, level: 0)
-                        Text(t("Nggak ada speaker yang nyambung")).font(.awet(14, .medium)).foregroundStyle(Ink.text)
-                    }
-                    .frame(maxWidth: .infinity)
+                    EmptyObject(.volume2, t("Nggak ada speaker yang nyambung"))
                 } else { ready(state) }
             } else {
                 PageNote(text: t("Lagi baca suara..."))

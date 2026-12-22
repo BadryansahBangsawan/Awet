@@ -164,10 +164,12 @@ public final class CompanionController {
         let made = IslandWindow(model: island)
         made.onFrame = { [weak self] in self?.placeTalk() }
         window = made
+        island.isRunning = true
     }
 
     private func closeIsland() {
         guard let window else { return }
+        island.isRunning = false
         island.close()
         window.hide()
         self.window = nil
@@ -213,6 +215,7 @@ public final class CompanionController {
 
     private func presenceChanged() {
         island.isCovered = watch.isFullScreen
+        island.isAway = watch.isAway
         if watch.isAway { island.close() }
         watch.isAway ? window?.hide() : window?.show()
         mascot?.setPaused(watch.isAway || watch.isFullScreen)

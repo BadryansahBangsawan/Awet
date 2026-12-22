@@ -19,6 +19,7 @@ struct PageModels {
     var downloads = DownloadsModel()
     var sound = SoundModel()
     var control = ControlModel()
+    var clipboard = ClipboardModel()
 
     func feed(_ page: IslandPage) -> (any PageFeed)? {
         switch page {
@@ -26,6 +27,14 @@ struct PageModels {
         case .calendar: agenda
         case .downloads: downloads
         case .sound: sound
+        default: nil
+        }
+    }
+
+    /// Readers that go on while the island is closed, for as long as their page is switched on.
+    func background(_ page: IslandPage) -> (any PageFeed)? {
+        switch page {
+        case .clipboard: clipboard
         default: nil
         }
     }

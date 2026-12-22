@@ -17,7 +17,7 @@ func testIsland(_ pages: Set<IslandPage>, models: PageModels? = nil, live: Bool 
 extension PageModels {
     static func fakes() -> PageModels { PageModels(music: MusicModel(source: SilentMusic()), agenda: AgendaModel(source: FakeAgenda()),
             downloads: DownloadsModel(source: FakeDownloads(), pause: .milliseconds(5)), sound: SoundModel(source: FakeSound()),
-            control: ControlModel(source: FakeControls())) }
+            control: ControlModel(source: FakeControls()), clipboard: ClipboardModel(source: FakeClipboard(), pause: .milliseconds(5))) }
 }
 
 struct SilentMusic: MusicSource {
@@ -46,6 +46,31 @@ struct LoadingTests {
         island.update(island.facts, mood: .relaxed, news: [])
         #expect(!feed.isListening)
         island.show(.page(page))
+        #expect(!feed.isListening)
+    }
+
+    /// Pages that go on reading while the island is closed.
+    @Test(arguments: IslandPage.allCases.filter { [.clipboard].contains($0) })
+    func aBackgroundPageIsLoadedOnlyWhileItIsSwitchedOn(page: IslandPage) throws {
+        let island = testIsland([.battery])
+        let feed = try #require(island.models.background(page))
+        func apply() { island.update(island.facts, mood: .relaxed, news: []) }
+        island.isRunning = true
+        apply()
+        #expect(!feed.isListening)
+        island.services.preferences.islandPages.insert(page)
+        apply()
+        #expect(feed.isListening)
+        island.isAway = true
+        #expect(!feed.isListening)
+        island.isAway = false
+        #expect(feed.isListening)
+        island.services.preferences.islandPages.remove(page)
+        apply()
+        #expect(!feed.isListening)
+        island.services.preferences.islandPages.insert(page)
+        apply()
+        island.isRunning = false
         #expect(!feed.isListening)
     }
 

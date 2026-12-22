@@ -9,7 +9,8 @@ extension CompanionController {
         "timer", "notifications", "notifications-empty", "calendar", "calendar-empty", "calendar-ask",
         "calendar-denied", "downloads", "downloads-idle", "downloads-empty", "downloads-denied",
         "sound", "sound-muted", "sound-screen", "sound-none",
-        "controls", "controls-awake", "controls-open", "controls-denied", "all", "all-pages", "mascot-bubble",
+        "controls", "controls-awake", "controls-open", "controls-denied",
+        "clipboard", "clipboard-empty", "clipboard-denied", "all", "all-pages", "mascot-bubble",
     ]
 
     public static func snapshot(name: String) -> NSImage {

@@ -7,7 +7,7 @@ import Observation
 @Observable
 final class IslandModel {
     /// Pages that exist. A page that is not built is absent everywhere instead of being an empty page.
-    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls]
+    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard]
 
     let services: AppServices
     let models: PageModels
@@ -25,6 +25,10 @@ final class IslandModel {
     private(set) var mood: CompanionMood = .relaxed
     private(set) var sheet: SpriteSheet?
     var notch: NotchGeometry
+    /// The island is part of the desktop now. Without it nothing reads in the background.
+    var isRunning = false { didSet { if isRunning != oldValue { followBackground() } } }
+    /// Nobody is at the Mac: screen asleep or session locked.
+    var isAway = false { didSet { if isAway != oldValue { followBackground() } } }
     var isCovered = false { didSet { if isCovered != oldValue { settle() } } }
     @ObservationIgnored var openMainWindow: (String) -> Void = { _ in }
     @ObservationIgnored var now: () -> Date = Date.init
@@ -61,6 +65,7 @@ final class IslandModel {
         if case .news(let shown) = stage, !shown.stillHolds(facts) { nextNews() }
         announce(news)
         unload()
+        followBackground()
         if case .open(.page(let page)) = stage, !pages.contains(page) { show(pages.first.map(IslandTab.page) ?? .all) }
     }
 
@@ -78,12 +83,21 @@ final class IslandModel {
         if isLive { page.flatMap(feed)?.start() }
     }
 
+    private func followBackground() {
+        for page in Self.built {
+            guard let feed = models.background(page) else { continue }
+            let wanted = isLive && isRunning && !isAway && pages.contains(page)
+            if wanted != feed.isListening { wanted ? feed.start() : feed.stop() }
+        }
+    }
+
     func feed(_ page: IslandPage) -> (any PageFeed)? { page == .monitor ? vitals : models.feed(page) }
 
     /// Ends what a page may leave running in the background once the page is switched off.
     private func unload() {
         if !pages.contains(.timer), timer.isActive { timer.reset() }
         if !pages.contains(.controls), models.control.awake != nil { models.control.sleepAgain() }
+        if !pages.contains(.clipboard), !models.clipboard.clips.isEmpty { models.clipboard.clear() }
         if !pages.contains(.notifications), !log.entries.isEmpty { log.clear() }
     }
 

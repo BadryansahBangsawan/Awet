@@ -10,11 +10,7 @@ struct NotificationsPage: View {
         Ticking(model: model, every: 60) { now in
             let entries = model.log.today(now)
             if entries.isEmpty {
-                VStack(spacing: 14) {
-                    IslandVessel(.bell, size: 74, level: 0)
-                    Text(t("Belum ada kabar hari ini")).font(.awet(14, .medium)).foregroundStyle(Ink.text)
-                }
-                .frame(maxWidth: .infinity)
+                EmptyObject(.bell, t("Belum ada kabar hari ini"))
             } else {
                 HStack(alignment: .center, spacing: 20) {
                     PageHero(value: "\(entries.count)", detail: t("kabar")) {

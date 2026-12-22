@@ -22,6 +22,21 @@ struct PageHero<Object: View>: View {
     }
 }
 
+/// A page with nothing to show yet: its object, empty, and one line.
+struct EmptyObject: View {
+    let kind: VesselKind
+    let text: String
+    init(_ kind: VesselKind, _ text: String) { (self.kind, self.text) = (kind, text) }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            IslandVessel(kind, size: 74, level: 0)
+            Text(text).font(.awet(14, .medium)).foregroundStyle(Ink.text)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
 /// Rows beside the hero.
 struct PageList<Item: Identifiable, Row: View>: View {
     let model: IslandModel
@@ -89,6 +104,8 @@ struct PageRow<Mark: View, Extra: View>: View {
     var tip: String
     /// A file that can be dragged out of the row.
     var dragged: URL?
+    /// Names keep their ending, sentences their beginning.
+    var cut = Text.TruncationMode.middle
     let action: () -> Void
     @ViewBuilder let mark: Mark
     @ViewBuilder let extra: Extra
@@ -101,7 +118,7 @@ struct PageRow<Mark: View, Extra: View>: View {
                 HStack(spacing: 12) {
                     mark.frame(width: 24, height: 24)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(title).font(.awet(14, .semibold)).foregroundStyle(Ink.text).truncationMode(.middle)
+                        Text(title).font(.awet(14, .semibold)).foregroundStyle(Ink.text).truncationMode(cut)
                         if let detail { Text(detail).font(.awet(12, .medium)).foregroundStyle(Ink.text2) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

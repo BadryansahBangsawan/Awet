@@ -58,6 +58,7 @@ struct AllPage: View {
         case .downloads: .arrowDownToLine
         case .sound: .volume2
         case .controls: .slidersHorizontal
+        case .clipboard: .clipboard
         default: .bot
         }
     }
