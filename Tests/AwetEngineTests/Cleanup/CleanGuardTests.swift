@@ -155,7 +155,7 @@ struct CleanGuardTests {
 
         let result = await service.clean([item])
 
-        #expect(result.failures.first?.reason == "Gagal dipindah ke Trash: no access to the trash")
+        #expect(result.failures.first?.reason == "Gagal dipindah ke Tong Sampah: no access to the trash")
         #expect(exists(file))
         #expect(service.items(.mail).count == 1)
     }
