@@ -56,7 +56,7 @@ public final class LiveStorageService: StorageService {
     @ObservationIgnored private var pastRows: [String: [AppWrite]] = [:]
     /// Between attempts to mount after waking; a USB disk needs a moment to answer.
     @ObservationIgnored var retryDelay: Duration = .seconds(2)
-    @ObservationIgnored private var unmountedForSleep: [String] = []
+    @ObservationIgnored private var unmountedForSleep: [VolumeSnapshot] = []
     @ObservationIgnored private var busyAtSleep: [(id: String, name: String)] = []
     /// False in tests, which call `read()` themselves.
     @ObservationIgnored private let runsLoop: Bool
@@ -397,7 +397,9 @@ public final class LiveStorageService: StorageService {
             if !busy {
                 let result = await unmount(disk)
                 busy = result.reason != nil
-                unmountedForSleep += result.done.filter { !unmountedForSleep.contains($0) }
+                unmountedForSleep += disk.volumes.filter { volume in
+                    result.done.contains(volume.bsdName) && !unmountedForSleep.contains { $0.isSameVolume(as: volume) }
+                }
             }
             if busy, !busyAtSleep.contains(where: { $0.id == disk.id }) { busyAtSleep.append((disk.id, disk.name)) }
         }
@@ -412,18 +414,28 @@ public final class LiveStorageService: StorageService {
         busyAtSleep = []
         let volumes = unmountedForSleep
         unmountedForSleep = []
-        for name in volumes { await remount(name) }
+        for volume in volumes { await remount(volume) }
     }
 
-    private func remount(_ name: String) async {
+    /// Where this volume is now. nil when it is gone, or when a copy of it makes that unsure.
+    private func present(_ volume: VolumeSnapshot) -> (disk: DiskSnapshot, volume: VolumeSnapshot)? {
+        let same = sources.disks.disks().filter { !$0.isInternal }.flatMap { disk in
+            disk.volumes.filter { $0.isSameVolume(as: volume) }.map { (disk: disk, volume: $0) }
+        }
+        return same.count == 1 ? same[0] : same.first { $0.volume.bsdName == volume.bsdName }
+    }
+
+    private func remount(_ volume: VolumeSnapshot) async {
         var reason: String?
         for attempt in 0..<3 {
             if attempt > 0 { try? await Task.sleep(for: retryDelay) }
-            reason = await sources.operations.mount(name)
+            // macOS may have given its BSD name to another disk meanwhile.
+            guard let now = present(volume) else { continue }
+            reason = await sources.operations.mount(now.volume.bsdName)
             if reason == nil { return }
         }
         // Unplugged while asleep: nothing to say.
-        guard let reason, let disk = sources.disks.disks().first(where: { $0.volumes.contains { $0.bsdName == name } }) else { return }
+        guard let reason, let disk = present(volume)?.disk else { return }
         post(StorageNotice(kind: .remountFailed, subject: disk.id, title: t("%@ belum terpasang lagi", disk.name), body: reason))
     }
 }
