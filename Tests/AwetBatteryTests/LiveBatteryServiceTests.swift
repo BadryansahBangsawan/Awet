@@ -125,6 +125,7 @@ private final class FakeLink: HelperLink, @unchecked Sendable {
         await service.save(rule: rule)
         installer.during = { await service.refresh() }
         await service.installHelper()
+        installer.during = nil
         #expect(service.settings == settings && service.rules == [rule])
         #expect(bench.core.snapshot().settings == settings && bench.core.snapshot().rules == [rule])
     }
