@@ -336,7 +336,8 @@ public final class LiveSetupService: SetupService {
         return remember()
     }
 
-    /// After a restart: keep awake ended with the old process, and a crash may have come between two parts.
+    /// After a restart only keep awake is gone, because it ends with the process. The limit and the pages are stored where
+    /// they belong, and may have been changed by hand since. What was added to the setup later waits for its next opening.
     private func resumeMode() async {
         guard run == nil, !isChangingMode, let id = memory.activeID else { return }
         guard let setup = setups.first(where: { $0.id == id }) else {
@@ -345,7 +346,9 @@ public final class LiveSetupService: SetupService {
         }
         isChangingMode = true
         defer { isChangingMode = false }
-        if !setup.mode.parts.isEmpty, memory.before != nil { _ = await mode.apply(setup.mode) }
+        if let keep = setup.mode.keepAwake, memory.before?.parts.contains(.keepAwake) == true {
+            _ = await mode.apply(MacMode(keepAwake: keep))
+        }
     }
 
     // MARK: Permissions and files
