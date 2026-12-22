@@ -41,7 +41,7 @@ func measureTheFeature() async throws {
     let after = usage()
     service.flush()
     let size = (try? FileManager.default.attributesOfItem(atPath: HistoryFile(folder: folder).url.path)[.size] as? Int) ?? 0
-    print("MEASURE seconds=\(seconds) cpu_total=\(after.cpu - before.cpu) cpu_first8s=\(first.cpu - before.cpu) written=\(after.written - before.written) history_file=\(size ?? 0)")
+    print("MEASURE seconds=\(seconds) cpu_total=\(after.cpu - before.cpu) cpu_first8s=\(first.cpu - before.cpu) written=\(after.written - before.written) history_file=\(size)")
     print("MEASURE end_apps=\(service.appsToday.count) sistem=\(service.appsToday.contains { $0.isSystem }) today=\(service.disks.map(\.writtenToday))")
     service.setOn(false)
 }

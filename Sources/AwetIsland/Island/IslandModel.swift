@@ -7,7 +7,7 @@ import Observation
 @Observable
 final class IslandModel {
     /// Pages that exist. A page that is not built is absent everywhere instead of being an empty page.
-    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard, .notes, .camera, .capture, .files, .tools, .watch]
+    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard, .notes, .camera, .capture, .files, .tools, .watch, .setups]
 
     let services: AppServices
     let models: PageModels

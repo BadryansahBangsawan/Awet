@@ -69,6 +69,11 @@ struct LaunchTests {
         #expect(CompanionTarget("battery").room == .battery)
         #expect(CompanionTarget("mascot").room == .settings)
         #expect(CompanionTarget("mascot").request == "mascot")
+        #expect(CompanionTarget("setup:report") == CompanionTarget("setup:report"))
+        #expect(CompanionTarget("setup:report").room == .setup)
+        let files = [URL(fileURLWithPath: "/tmp/a.txt"), URL(fileURLWithPath: "/tmp/Kerja pagi.awetsetup")]
+        #expect(CompanionTarget(setupFile: files)?.request == "import./tmp/Kerja pagi.awetsetup")
+        #expect(CompanionTarget(setupFile: [files[0]]) == nil)
     }
 
     @Test func realServicesInventNothing() {

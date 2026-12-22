@@ -17,6 +17,7 @@ extension CompanionController {
         "files", "files-empty", "files-drop",
         "tools", "tools-color", "tools-plain", "tools-code", "tools-nothing",
         "watch", "watch-calm", "watch-empty", "watch-news", "all", "all-pages", "mascot-bubble",
+        "setups", "setups-many", "setups-empty", "mascot-setups", "mascot-offer",
     ]
 
     public static func snapshot(name: String) -> NSImage {
@@ -41,7 +42,9 @@ private struct SnapshotScene: View {
 
     init(name: String, sheet: SpriteSheet?) {
         let agents = DemoAgents(), battery = DemoBattery(level: 80, watts: 0, phase: .holding(at: 80))
-        isTalking = name == "mascot-bubble"
+        isTalking = name.hasPrefix("mascot")
+        let setups = DemoSetups(name == "setups-empty" ? .empty : .active)
+        if name == "setups-many" { setups.setups += DemoSetups.four.map { var copy = $0; copy.id = UUID(); return copy } }
         switch name {
         case "closed", "finished", "monitor", "battery", "music", "cleaning", "timer", "all", "all-pages":
             agents.sessions = []
@@ -56,7 +59,7 @@ private struct SnapshotScene: View {
         case "cutoff-failed": battery.status?.phase = .stillCharging
         default: break
         }
-        let services = Demo.services(battery: battery, agents: agents)
+        let services = Demo.services(battery: battery, agents: agents, setups: setups)
         let desk = CGRect(origin: .zero, size: Self.size)
         let side = (desk.width - 179) / 2
         let notch = NotchGeometry(
@@ -85,7 +88,14 @@ private struct SnapshotScene: View {
             let page = name.prefix { $0 != "-" }
             if let page = IslandPage(rawValue: String(page)) { model.open(.page(page)) }
         }
-        if isTalking {
+        if name == "mascot-setups" {
+            chat.showSetups(setups.setups, active: setups.activeID) { _ in }
+        } else if name == "mascot-offer", let setup = setups.setups.first {
+            chat.offer(
+                SetupOffer(setupID: setup.id, name: setup.name, reason: .schedule(minute: 540, late: false), expires: Demo.now + 3600),
+                logos: BubbleSetup(setup).logos,
+                actions: [BubbleAction(title: t("Buka"), isPrimary: true) {}, BubbleAction(title: t("Nanti")) {}, BubbleAction(title: t("Yang lain")) {}])
+        } else if isTalking {
             chat.say(t("Boleh jalanin %@?", "bun test"), actions: [
                 BubbleAction(title: t("Boleh"), isPrimary: true) {}, BubbleAction(title: t("Jangan")) {},
             ])
@@ -109,8 +119,8 @@ private struct SnapshotScene: View {
     private var talk: some View {
         ZStack(alignment: .topLeading) {
             SpriteView(sheet: model.sheet, state: .butuh, quota: 0.62, pixel: 2.5).offset(x: 560, y: 209)
-            BubbleView(chat: chat, tail: .right).offset(x: 268, y: 206)
-            FieldView(chat: chat).offset(x: 194, y: 384)
+            BubbleView(chat: chat, tail: .right).offset(x: 226, y: chat.bubble?.setups.isEmpty == false ? 96 : 206)
+            if chat.bubble?.offerID == nil, chat.bubble?.setups.isEmpty != false { FieldView(chat: chat).offset(x: 194, y: 384) }
         }
     }
 }

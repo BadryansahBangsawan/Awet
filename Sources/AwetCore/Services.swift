@@ -13,12 +13,13 @@ public struct AppServices {
     public var agents: any AgentService
     public var storage: any StorageService
     public var updater: any UpdaterService
+    public var setups: any SetupService
     public var preferences: Preferences
 
     public init(
         battery: any BatteryService, cleanup: any CleanupService, duplicates: any DuplicateService,
         spaceMap: any SpaceMapService, apps: any AppsService, system: any SystemService, agents: any AgentService,
-        storage: any StorageService, updater: any UpdaterService, preferences: Preferences
+        storage: any StorageService, updater: any UpdaterService, setups: any SetupService, preferences: Preferences
     ) {
         self.battery = battery
         self.cleanup = cleanup
@@ -29,6 +30,7 @@ public struct AppServices {
         self.agents = agents
         self.storage = storage
         self.updater = updater
+        self.setups = setups
         self.preferences = preferences
     }
 }
@@ -46,10 +48,10 @@ public protocol UpdaterService: AnyObject, Observable {
 
 public enum IslandPage: String, Codable, Sendable, CaseIterable, Identifiable {
     case agent, monitor, battery, cleaning, music, notifications, calendar, timer, downloads, sound
-    case clipboard, notes, camera, capture, files, controls, tools, watch
+    case clipboard, notes, camera, capture, files, controls, tools, watch, setups
     public var id: String { rawValue }
     public static let initial: Set<IslandPage> = [
-        .agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound,
+        .agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .setups,
     ]
 }
 
@@ -78,7 +80,14 @@ public final class Preferences {
         mascotID = defaults.string(forKey: "mascot.id") ?? "oyen"
         mascotSize = defaults.object(forKey: "mascot.size") as? Int ?? 2
         placement = defaults.string(forKey: "companion.placement").flatMap(CompanionPlacement.init) ?? .both
-        islandPages = (defaults.stringArray(forKey: "island.pages")?.compactMap(IslandPage.init)).map(Set.init) ?? IslandPage.initial
+        var pages = (defaults.stringArray(forKey: "island.pages")?.compactMap(IslandPage.init)).map(Set.init) ?? IslandPage.initial
+        // Setup came after people had already chosen their pages: it starts on once, then follows their choice.
+        if !defaults.bool(forKey: "island.pages.setups") {
+            pages.insert(.setups)
+            defaults.set(true, forKey: "island.pages.setups")
+            if defaults.object(forKey: "island.pages") != nil { defaults.set(pages.map(\.rawValue).sorted(), forKey: "island.pages") }
+        }
+        islandPages = pages
         appearance = defaults.string(forKey: "appearance").flatMap(Appearance.init) ?? .system
         language = defaults.string(forKey: "language")
         notifications = defaults.object(forKey: "notifications") as? Bool ?? true

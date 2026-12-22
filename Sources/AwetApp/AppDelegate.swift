@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.servicesProvider = provider
         SingleInstance.listen { [weak self] in self?.open(nil) }
         Composition.start(services)
+        Composition.registerShortcuts(services) { [weak self] in self?.open(CompanionTarget($0)) }
         followPreferences()
         if LaunchRules.showsWindow(atLogin: atLogin) { open(nil) }
     }
@@ -79,9 +80,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
-    /// Apps dropped on the Dock icon (Info.plist, CFBundleDocumentTypes).
+    /// Apps dropped on the Dock icon and setup files opened from Finder (Info.plist, CFBundleDocumentTypes).
     func application(_ application: NSApplication, open urls: [URL]) {
-        if let app = UninstallServiceProvider.app(in: urls) { showUninstall(app) }
+        if let app = UninstallServiceProvider.app(in: urls) { return showUninstall(app) }
+        if let target = CompanionTarget(setupFile: urls) { open(target) }
+    }
+
+    private func open(_ target: CompanionTarget) {
+        open(target.room, request: target.request)
     }
 
     /// The request is the app's path, which is also `AppInfo.id`.
@@ -128,8 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func startCompanion() {
         let companion = CompanionController(services: services)
         companion.openMainWindow = { [weak self] name in
-            let target = CompanionTarget(name)
-            self?.open(target.room, request: target.request)
+            self?.open(CompanionTarget(name))
         }
         self.companion = companion
         companion.start()
@@ -192,12 +197,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 }
 
-/// What the island and the mascot ask for: a room's raw value, or "mascot" for the picker in Settings.
+/// What the island, the mascot and a shortcut ask for: a room's raw value, "mascot" for the picker in Settings,
+/// or "setup:" and what the Setup room should do.
 struct CompanionTarget: Equatable {
     var room: Room?
     var request: String?
 
+    /// The first setup file among them. Importing runs nothing: its commands wait for a yes.
+    init?(setupFile urls: [URL]) {
+        guard let file = urls.first(where: { $0.isFileURL && $0.pathExtension.lowercased() == "awetsetup" }) else { return nil }
+        self.init("setup:import.\(file.path)")
+    }
+
     init(_ name: String) {
+        if name.hasPrefix("setup:") {
+            (room, request) = (.setup, String(name.dropFirst(6)))
+            return
+        }
         room = name == "mascot" ? .settings : Room(rawValue: name)
         request = name == "mascot" ? "mascot" : nil
     }

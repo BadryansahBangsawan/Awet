@@ -196,14 +196,11 @@ struct SSDModelTests {
     }
 
     @Test func eachNoticeHasASwitchUnderTheMainOne() {
-        let defaults = UserDefaults(suiteName: "awet.tests.ssd.notices")!
-        defaults.removePersistentDomain(forName: "awet.tests.ssd.notices")
-        let switches = StorageNoticeSwitches(defaults: defaults)
+        let switches = StorageNoticeSwitches(defaults: MemoryDefaults())
         for kind in StorageNotice.Kind.allCases { #expect(switches.allows(kind, master: true)) }
         switches.set(.budget, false)
         #expect(!switches.allows(.budget, master: true) && switches.allows(.lowSpace, master: true))
         #expect(!switches.allows(.lowSpace, master: false))
-        defaults.removePersistentDomain(forName: "awet.tests.ssd.notices")
     }
 
     @Test(arguments: [("cabut ssd", "page.mac.ssd.eject"), ("eject", "page.mac.ssd.eject"), ("ssd", "page.mac.ssd")])

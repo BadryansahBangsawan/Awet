@@ -4,6 +4,7 @@ import AwetBattery
 import AwetCore
 import AwetMonitor
 import AwetScreens
+import AwetSetups
 import AwetStorage
 import AwetUI
 import SwiftUI
@@ -17,24 +18,38 @@ enum Composition {
             services.preferences.onboardingDone = true
             return services
         }
+        let battery = LiveBatteryService()
+        let preferences = Preferences()
         return AppServices(
-            battery: LiveBatteryService(),
+            battery: battery,
             // Not wired yet: replace each stand-in with the real service when its module is merged.
             cleanup: EmptyCleanup(), duplicates: EmptyDuplicates(), spaceMap: EmptySpaceMap(), apps: EmptyApps(),
             system: LiveSystemService(), agents: LiveAgentService(),
             storage: LiveStorageService.live(folder: URL.applicationSupportDirectory.appendingPathComponent("Awet", isDirectory: true)),
-            updater: LiveUpdater(), preferences: Preferences())
+            updater: LiveUpdater(),
+            setups: LiveSetupService(mode: SetupMacMode(battery: battery, preferences: preferences)), preferences: preferences)
     }
 
     /// Starts what reads in the background.
     static func start(_ services: AppServices) {
         (services.battery as? LiveBatteryService)?.start()
+        (services.setups as? LiveSetupService)?.start()
     }
 
     /// The helper keeps the limit by itself, so stopping never touches charging.
     static func stop(_ services: AppServices) {
         (services.battery as? LiveBatteryService)?.stop()
         (services.storage as? LiveStorageService)?.flush()
+        (services.setups as? LiveSetupService)?.stop()
+    }
+
+    private static var shortcuts: SetupShortcuts?
+
+    /// A shortcut per setup, also while Awet is in the background.
+    static func registerShortcuts(_ services: AppServices, showWindow: @escaping (String) -> Void) {
+        let keys = SetupHotKeys()
+        SetupHotKeys.shared = keys
+        shortcuts = SetupShortcuts(setups: services.setups, keys: keys, showWindow: showWindow)
     }
 
     /// Sends what the storage engine reports through the app's notifications. The one place that decides:

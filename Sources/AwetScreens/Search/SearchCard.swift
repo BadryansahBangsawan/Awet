@@ -15,10 +15,11 @@ struct SearchCard: View {
     private struct Source: Equatable {
         var apps: [AppInfo]
         var groups: [JunkGroup]
+        var setups: [WorkSetup]
     }
 
     var body: some View {
-        let source = Source(apps: services.apps.apps.value ?? [], groups: services.cleanup.groups)
+        let source = Source(apps: services.apps.apps.value ?? [], groups: services.cleanup.groups, setups: services.setups.setups)
         VStack(spacing: 12) {
             SearchField(
                 text: $model.query, label: t("Cari app, sampah, atau setelan"), size: .large, focusOnAppear: true,
@@ -26,7 +27,7 @@ struct SearchCard: View {
             shelves
         }
         .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .tab], phases: [.down, .repeat], action: move)
-        .onChange(of: source, initial: true) { model.update(apps: source.apps, groups: source.groups) }
+        .onChange(of: source, initial: true) { model.update(apps: source.apps, groups: source.groups, setups: source.setups) }
         .task {
             if case .idle = services.apps.apps { await services.apps.loadApps() }
         }
