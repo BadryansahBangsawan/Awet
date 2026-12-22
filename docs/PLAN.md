@@ -4,7 +4,7 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 
 ## 1. Services (parallel)
 
-- [ ] A Battery: reader, SMC, five locks, watt cap, rules, history, helper, installer, simulator tests
+- [x] A Battery: reader, SMC, five locks, watt cap, rules, history, helper, installer, simulator tests (nothing written to real hardware yet; see step 4)
 - [ ] B Cleanup: `CleanupService`, `DuplicateService`, `SpaceMapService` on the Sift engine, extra junk places
 - [ ] C Apps: `AppsService`, three-layer uninstall with proof, leftovers, updates
 - [ ] D Old tests converted to Swift Testing
