@@ -68,6 +68,18 @@ private final class FakeLink: HelperLink, @unchecked Sendable {
         #expect(bench.mac.isNormal)
     }
 
+    @Test func saysWhenTheBatteryStopsAnswering() async {
+        let service = service()
+        bench.mac.unreadable = true
+        await service.refresh()
+        #expect(service.status == nil)
+        bench.mac.unreadable = false
+        await service.refresh()
+        bench.mac.unreadable = true
+        await service.refresh()
+        #expect(service.status?.phase == .unreadable)
+    }
+
     @Test func namesTheOtherLimiterAndRefusesToInstallBesideIt() async {
         conflicts.names = ["BatFi"]
         let service = service()

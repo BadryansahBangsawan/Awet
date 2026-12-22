@@ -164,7 +164,8 @@ public final class LiveBatteryService: BatteryService {
         helperUpdateAvailable = false
         let look = await probe.look()
         guard let reading = look.sample?.reading else {
-            status = nil
+            // Never read: this Mac may have no battery. Read before: the battery stopped answering.
+            status?.phase = .unreadable
             return
         }
         let phase: ChargePhase

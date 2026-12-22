@@ -51,7 +51,8 @@ import Testing
         mac.advance(5)
         let line = RunLog.line(
             mac.sample(), observed: ControlState(chargingAllowed: false, adapterConnected: true),
-            state: RunState(phase: ChargePhase.conflict(["a", "b,c"]).logName, command: "stopCharging"), at: start)
+            state: RunState(phase: ChargePhase.conflict(["a", "b,c"]).logName, command: "stopCharging", limit: 80, mode: .normal, keepsAwake: false, sleepCharging: "off"),
+            at: start)
         let fields = line.trimmingCharacters(in: .newlines).components(separatedBy: ",")
         #expect(fields.count == RunLog.header.components(separatedBy: ",").count)
         #expect(fields[0] == "2026-12-22T00:00:00Z")

@@ -7,18 +7,31 @@ package struct HelperSurroundings {
     package var macOSWantsFull: () -> Bool
     package var isLowPowerModeOn: () -> Bool
     package var setLowPowerMode: (Bool) -> Void
+    package var setKeepAwake: (Bool) -> Void
+    /// False when macOS refused to book the wake.
+    package var scheduleWake: (Date) -> Bool
+    package var cancelWake: () -> Void
+    package var wokenByTimer: () -> Bool
+    package var system: String
     package var now: () -> Date
     package var uptime: () -> TimeInterval
 
     package init(
         conflicts: @escaping () -> [String], macOSWantsFull: @escaping () -> Bool,
         isLowPowerModeOn: @escaping () -> Bool, setLowPowerMode: @escaping (Bool) -> Void,
+        setKeepAwake: @escaping (Bool) -> Void, scheduleWake: @escaping (Date) -> Bool, cancelWake: @escaping () -> Void,
+        wokenByTimer: @escaping () -> Bool, system: String,
         now: @escaping () -> Date = Date.init, uptime: @escaping () -> TimeInterval = { Uptime.now }
     ) {
         self.conflicts = conflicts
         self.macOSWantsFull = macOSWantsFull
         self.isLowPowerModeOn = isLowPowerModeOn
         self.setLowPowerMode = setLowPowerMode
+        self.setKeepAwake = setKeepAwake
+        self.scheduleWake = scheduleWake
+        self.cancelWake = cancelWake
+        self.wokenByTimer = wokenByTimer
+        self.system = system
         self.now = now
         self.uptime = uptime
     }
@@ -44,6 +57,9 @@ package final class HelperCore {
     private var lastCommand: ChargeCommand?
     private var conflicts: (names: [String], wantsFull: Bool, at: TimeInterval)?
     private var removalUntil: TimeInterval?
+    private var sleepCharging: SleepCharging
+    private var wantedCharge = false
+    private var keepsAwake = false
 
     /// `controller` is nil on a Mac whose firmware offers no control Awet knows.
     package init(
@@ -57,8 +73,10 @@ package final class HelperCore {
         self.around = around
         state = store.load()
         lowPower = LowPowerPolicy(owned: state.ownsLowPowerMode)
+        sleepCharging = SleepCharging(record: state.wakeRecord)
         // The last run may have ended in the middle of a stop.
         controller?.restore()
+        around.cancelWake()
     }
 
     /// One look and one decision. Returns the seconds to wait before the next.
@@ -66,6 +84,7 @@ package final class HelperCore {
     package func tick(_ event: EngineEvent = .tick) -> TimeInterval {
         let sample = source.sample()
         guard let controller, !isBeingRemoved else {
+            keepAwake(false)
             if let reading = sample?.reading { publish(reading, phase: controller == nil ? .unsupported : .helperMissing) }
             return 10
         }
@@ -73,7 +92,10 @@ package final class HelperCore {
         let out = engine.step(EngineInput(
             now: around.now(), uptime: around.uptime(), sample: sample, settings: state.settings, mode: state.mode,
             rules: state.rules, observed: controller.observe(), canCutAdapter: controller.hardware.adapter != nil,
-            conflicts: others.names, macOSWantsFull: others.wantsFull, event: event))
+            conflicts: others.names, macOSWantsFull: others.wantsFull,
+            mayChargeAsleep: sample.map { mayChargeAsleep($0, event) } ?? false, event: event))
+        wantedCharge = out.wantsCharge
+        keepAwake(out.keepsAwake)
         for command in out.commands {
             controller.run(command)
             if command != .ledSystem, command != .ledGreen { lastCommand = command }
@@ -123,6 +145,8 @@ package final class HelperCore {
     /// Puts everything back as macOS had it. True when the keys confirm it.
     @discardableResult
     package func shutDown() -> Bool {
+        keepAwake(false)
+        around.cancelWake()
         if lowPower.owned {
             around.setLowPowerMode(false)
             lowPower.owned = false
@@ -171,10 +195,46 @@ package final class HelperCore {
             effectiveResume: resume ?? state.settings.resume, averageBatteryWatts: average)
         next.limitReachedAt = LimitForecast.date(for: next)
         status = next
-        store.note(RunState(phase: phase.logName, command: lastCommand?.rawValue ?? ""))
+        store.note(RunState(
+            phase: phase.logName, command: lastCommand?.rawValue ?? "", limit: limit, mode: state.mode, keepsAwake: keepsAwake,
+            sleepCharging: sleepChargingState))
         history.add(BatterySample(
             date: reading.date, level: reading.level, limit: limit, watts: reading.batteryWatts,
             temperatureC: reading.temperatureC))
+    }
+
+    private func keepAwake(_ on: Bool) {
+        guard on != keepsAwake else { return }
+        keepsAwake = on
+        around.setKeepAwake(on)
+    }
+
+    private func mayChargeAsleep(_ sample: HardwareSample, _ event: EngineEvent) -> Bool {
+        let reading = sample.reading
+        if reading.batteryWatts > (state.highestWatts ?? 0) + 1 {
+            state.highestWatts = reading.batteryWatts
+            store.save(state)
+        }
+        let rule = RuleSchedule.active(state.rules, at: around.now(), calendar: .current)
+        // The engine stops up to 1.5% early, so a step must end there too.
+        let level = Double(RuleSchedule.effective(state.settings, rule: rule).limit) - HoldEngine.widestMargin
+        let may = sleepCharging.mayCharge(
+            SleepCharging.Situation(
+                now: around.now(), isAsleep: event == .willSleep || !sample.isFullyAwake || (engine.isAsleep && event != .didWake),
+                lidClosed: sample.lidClosed, pluggedIn: reading.adapterConnected, wantsCharge: wantedCharge,
+                secondsToLimit: SleepCharging.secondsToLimit(reading, level: level, highestWatts: state.highestWatts ?? 0),
+                wokenByTimer: around.wokenByTimer(), system: around.system),
+            requested: store.wantsSleepCharging, schedule: around.scheduleWake, cancel: around.cancelWake)
+        if state.wakeRecord != sleepCharging.record {
+            state.wakeRecord = sleepCharging.record
+            store.save(state)
+        }
+        return may
+    }
+
+    private var sleepChargingState: String {
+        guard let record = state.wakeRecord else { return "off" }
+        return record.failed ? "failed" : record.isTrusted ? "on" : "checking \(record.onTime)/\(WakeRecord.needed)"
     }
 
     private func updateLowPowerMode(_ reading: BatteryReading) {

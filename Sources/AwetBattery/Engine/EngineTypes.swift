@@ -18,13 +18,16 @@ package struct EngineInput: Sendable {
     package var conflicts: [String]
     /// macOS itself holds a request to charge to full.
     package var macOSWantsFull: Bool
+    /// A trusted wake is booked before the limit, so a charge may go on while the Mac sleeps.
+    package var mayChargeAsleep: Bool
     package var event: EngineEvent
     package var calendar: Calendar
 
     package init(
         now: Date, uptime: TimeInterval, sample: HardwareSample?, settings: ChargeSettings, mode: PowerMode = .normal,
         rules: [ChargeRule] = [], observed: ControlState = ControlState(), canCutAdapter: Bool = true,
-        conflicts: [String] = [], macOSWantsFull: Bool = false, event: EngineEvent = .tick, calendar: Calendar = .current
+        conflicts: [String] = [], macOSWantsFull: Bool = false, mayChargeAsleep: Bool = false,
+        event: EngineEvent = .tick, calendar: Calendar = .current
     ) {
         self.now = now
         self.uptime = uptime
@@ -36,6 +39,7 @@ package struct EngineInput: Sendable {
         self.canCutAdapter = canCutAdapter
         self.conflicts = conflicts
         self.macOSWantsFull = macOSWantsFull
+        self.mayChargeAsleep = mayChargeAsleep
         self.event = event
         self.calendar = calendar
     }
@@ -50,6 +54,10 @@ package struct EngineOutput: Sendable, Equatable {
     package var resume: Int
     package var averageWatts: Double?
     package var events: [BatteryEvent.Kind] = []
+    /// The Mac should not fall asleep by itself: it would stop short of the limit.
+    package var keepsAwake = false
+    /// Charging toward the limit is what should happen now, awake or not.
+    package var wantsCharge = false
     /// Seconds until the engine wants to look again.
     package var nextCheck: TimeInterval
 }

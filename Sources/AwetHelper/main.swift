@@ -1,12 +1,17 @@
 import AwetBattery
 import Foundation
 
-// Without arguments: the root daemon. `--log <file> [seconds]` only reads. `--restore` gives charging back to macOS.
-setvbuf(stdout, nil, _IOLBF, 0)
+// Without arguments: the root daemon. `--log <file> [seconds]` and `--status` only read. `--restore` gives charging back to macOS.
 switch Array(CommandLine.arguments.dropFirst()) {
 case []:
     guard getuid() == 0 else { exitWithUsage() }
     HelperDaemon().run()
+case ["--status"]:
+    guard let state = HelperStore.runState() else {
+        FileHandle.standardError.write(Data("No state: the helper has not run on this Mac.\n".utf8))
+        exit(1)
+    }
+    FileHandle.standardOutput.write(Data((state.report + "\n").utf8))
 case ["--restore"]:
     guard getuid() == 0 else { exitWithUsage() }
     exit(restoreCharging() ? 0 : 1)
@@ -19,7 +24,7 @@ default:
 }
 
 func exitWithUsage() -> Never {
-    FileHandle.standardError.write(Data("usage: awet-helper --log <file> [seconds 1-600]\nThe daemon and --restore need root.\n".utf8))
+    FileHandle.standardError.write(Data("usage: awet-helper --log <file> [seconds 1-600]\n       awet-helper --status\nThe daemon and --restore need root.\n".utf8))
     exit(64)
 }
 
