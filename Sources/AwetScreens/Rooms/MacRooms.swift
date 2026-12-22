@@ -6,8 +6,10 @@ import SwiftUI
 enum MacRooms {
     static func register(in registry: RoomRegistry) {
         registry.add(.mac, id: "performance", title: t("Kinerja"), icon: .gauge, order: 0) { KinerjaPage() }
-        registry.add(.mac, id: "protection", title: t("Pengaman"), icon: .shieldCheck, order: 1) { ProtectionPage() }
-        registry.add(.mac, id: "apple", title: t("Fitur Apple"), icon: .sparkles, order: 2) { AppleFeaturesPage() }
+        registry.add(.mac, id: "ssd", title: t("SSD"), icon: .hardDrive, order: 1) { SSDPage() }
+        registry.add(.mac, id: "protection", title: t("Pengaman"), icon: .shieldCheck, order: 2) { ProtectionPage() }
+        registry.add(.mac, id: "apple", title: t("Fitur Apple"), icon: .sparkles, order: 3) { AppleFeaturesPage() }
+        SSDSnapshots.register(in: registry)
 
         registry.snapshot("mac-kinerja", room: .mac, page: "performance")
         registry.snapshot("mac-kinerja-kosong", room: .mac, page: "performance") {

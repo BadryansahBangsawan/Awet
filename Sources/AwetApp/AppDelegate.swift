@@ -87,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             isInFront: { NSApp.isActive && NSApp.windows.contains { $0.isKeyWindow } })
         notices = watcher
         watcher.start()
+        Composition.followStorage(services, sender: sender)
     }
 
     private func openNotice(_ kind: NoticeKind) {

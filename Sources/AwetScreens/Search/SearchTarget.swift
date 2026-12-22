@@ -111,6 +111,10 @@ enum SearchCatalog {
             page(.apps, "updates", t("Update"), .refreshCw, 46, aliases: ["Updates", "Pembaruan", "Perbarui", "Upgrade", "Versi baru"]),
             page(.apps, "leftovers", t("Sisa app"), .folderX, 40, .sand2, aliases: ["Leftovers", "Orphans", "Bekas app"]),
             page(.mac, "performance", t("Kinerja"), .cpu, 40, aliases: ["Performance", "Prosesor", "CPU", "Memori", "Memory", "RAM", "Login items", "Snapshot"]),
+            page(.mac, "ssd", t("SSD"), .hardDrive, 40, aliases: ["Disk", "SSD luar", "External", "Kesehatan SSD", "SSD health", "Tulisan disk", "Disk writes", "TRIM"]),
+            SearchTarget(
+                id: "page.mac.ssd.eject", title: t("Cabut SSD"), look: .solid(.hardDrive), room: .mac, page: "ssd",
+                request: "ssd.external", aliases: ["Eject", "Lepas SSD", "Unmount", "Cabut disk"]),
             page(.mac, "protection", t("Pengaman"), .shieldCheck, 90, aliases: ["Protection", "Security", "Keamanan", "Firewall", "FileVault", "Update macOS"]),
             page(.mac, "apple", t("Fitur Apple"), .sparkles, 60, aliases: ["Apple features", "Apple Intelligence", "Siri", "Analitik", "Iklan"]),
             page(.settings, nil, t("Setelan"), .slidersHorizontal, 60, aliases: ["Settings", "Preferences", "Pengaturan"]),
