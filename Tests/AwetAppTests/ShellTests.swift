@@ -4,14 +4,6 @@ import Foundation
 import Testing
 @testable import AwetApp
 
-/// Preferences that live only as long as the test.
-private func scratchDefaults() -> UserDefaults {
-    let name = "awet.apptests.\(UUID().uuidString)"
-    let defaults = UserDefaults(suiteName: name) ?? .standard
-    defaults.removePersistentDomain(forName: name)
-    return defaults
-}
-
 @MainActor
 struct StatusIconTests {
     private func status(_ level: Double, _ phase: ChargePhase) -> BatteryStatus {
@@ -60,7 +52,7 @@ struct ShortcutTests {
     }
 
     @Test func isOffUntilSetAndComesBackAfterARelaunch() {
-        let keys = FakeKeys(), defaults = scratchDefaults()
+        let keys = FakeKeys(), defaults = MemoryDefaults()
         let shortcut = make(keys, defaults)
         shortcut.reload()
         #expect(keys.registered == nil)
@@ -77,7 +69,7 @@ struct ShortcutTests {
     @Test func refusesKeysThatBelongToSomethingElse() {
         let keys = FakeKeys()
         let spotlight = Shortcut(keyCode: 49, modifiers: .command)
-        let shortcut = make(keys, scratchDefaults(), system: [spotlight])
+        let shortcut = make(keys, MemoryDefaults(), system: [spotlight])
         #expect(shortcut.set(Shortcut(keyCode: 0, modifiers: .shift)) == .needsModifier)
         #expect(shortcut.set(Shortcut(keyCode: 8, modifiers: .command)) == .usedByApps)
         #expect(shortcut.set(spotlight) == .usedByMacOS)
@@ -85,7 +77,7 @@ struct ShortcutTests {
     }
 
     @Test func aRefusedKeyKeepsTheOneThatWorks() {
-        let keys = FakeKeys(), defaults = scratchDefaults()
+        let keys = FakeKeys(), defaults = MemoryDefaults()
         keys.refused = [11]
         let shortcut = make(keys, defaults)
         let good = Shortcut(keyCode: 0, modifiers: [.control, .option])
@@ -183,12 +175,12 @@ struct NotificationWatcherTests {
     private func services(_ updater: DemoUpdater) -> AppServices {
         var services = Demo.services()
         services.updater = updater
-        services.preferences = Preferences(defaults: scratchDefaults())
+        services.preferences = Preferences(defaults: MemoryDefaults())
         return services
     }
 
     @Test func staysQuietWhenOffAndAsksWhenTurnedOn() {
-        let updater = DemoUpdater(), sender = FakeSender(), defaults = scratchDefaults()
+        let updater = DemoUpdater(), sender = FakeSender(), defaults = MemoryDefaults()
         let services = services(updater)
         services.preferences.notifications = false
         let watcher = NotificationWatcher(
@@ -208,7 +200,7 @@ struct NotificationWatcherTests {
         updater.availableVersion = "2.0.0"
         var reads = 0
         let watcher = NotificationWatcher(
-            services: services(updater), sender: sender, defaults: scratchDefaults(),
+            services: services(updater), sender: sender, defaults: MemoryDefaults(),
             freeBytes: { reads += 1; return 1_000_000 }, isInFront: { false })
         watcher.start()
         updater.availableVersion = "2.1.0"
@@ -220,7 +212,7 @@ struct NotificationWatcherTests {
     @Test func readsTheDiskNowAndThenOnly() {
         var reads = 0
         let watcher = NotificationWatcher(
-            services: services(DemoUpdater()), sender: FakeSender(), defaults: scratchDefaults(),
+            services: services(DemoUpdater()), sender: FakeSender(), defaults: MemoryDefaults(),
             freeBytes: { reads += 1; return 50_000_000_000 }, isInFront: { false })
         let start = Date()
         for seconds in [0.0, 5, 200, 301] { watcher.check(now: start.addingTimeInterval(seconds)) }
@@ -228,7 +220,7 @@ struct NotificationWatcherTests {
     }
 
     @Test func doesNotRepeatAfterARelaunch() {
-        let updater = DemoUpdater(), sender = FakeSender(), defaults = scratchDefaults()
+        let updater = DemoUpdater(), sender = FakeSender(), defaults = MemoryDefaults()
         updater.availableVersion = "2.0.0"
         let services = services(updater)
         for _ in 0..<2 {
