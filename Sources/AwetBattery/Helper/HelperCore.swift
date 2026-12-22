@@ -213,8 +213,16 @@ package final class HelperCore {
 
     /// Awet.app itself is talking to the helper from this place.
     package func appIsHere(_ path: String) {
-        guard AppPresence.isLasting(path) else { return }
+        let wasMissing = missingLooks > 0 || state.appIsGone == true
         missingLooks = 0
+        guard AppPresence.isLasting(path) else {
+            // The old place is gone and this one goes with the next quit, so there is no place to watch.
+            guard wasMissing else { return }
+            state.appPath = nil
+            state.appIsGone = nil
+            store.save(state)
+            return
+        }
         guard state.appPath != path || state.appIsGone == true else { return }
         state.appPath = path
         state.appIsGone = nil

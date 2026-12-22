@@ -25,6 +25,37 @@ import Testing
         #expect(bench.mac.level < 41)
     }
 
+    // MARK: Awet runs from a temporary place
+
+    @Test func aDeletedAppThatIsDownloadedAgainGetsControl() {
+        let bench = HelperBench(level: 95)
+        bench.core.appIsHere("/Applications/Awet.app")
+        bench.app = .missing
+        bench.run(11 * 60)
+        #expect(bench.core.shouldLeave)
+        bench.core.shutDown()
+        bench.restart()
+        bench.core.appIsHere(Self.temporaryPlace)
+        bench.run(60)
+        #expect(bench.phase == .drainingToLimit(80))
+    }
+
+    @Test func anAppInATemporaryPlaceIsNotGone() {
+        let bench = HelperBench(level: 79.8)
+        bench.core.appIsHere("/Applications/Awet.app")
+        bench.app = .missing
+        for _ in 0..<15 {
+            bench.run(60)
+            bench.core.appIsHere(Self.temporaryPlace)
+        }
+        #expect(!bench.core.shouldLeave)
+        // Quitting it keeps the limit, as for any other Awet.
+        bench.run(30 * 60)
+        #expect(!bench.core.shouldLeave && bench.mac.stopKeySet)
+    }
+
+    private static let temporaryPlace = "/private/var/folders/x/AppTranslocation/1/d/Awet.app"
+
     // MARK: A sudden end
 
     /// The process dies right after its n-th write, in every phase of a day. Then launchd starts it again, or the
