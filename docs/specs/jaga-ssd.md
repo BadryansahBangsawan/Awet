@@ -11,6 +11,8 @@
 - Readings: every 60 s while the feature is on, every 5 s only while the page is open. History: one row per disk, app and day, 90 days;
   of a finished day the 30 apps that wrote most, from 10 MB.
 - Awet never stops a writer by itself. The user gets "Tutup app", a normal quit.
+- A disk and its copy, which share a volume UUID, are two disks. After waking a volume is mounted again by its UUID, because macOS
+  may have given its old name to another disk.
 - Unmounting is always the normal kind, never forced. No defragmenting, no switching off swap: both do harm or nothing.
 - Unusual writing: one app writes 5 GB in 10 minutes. One notice per app per 6 hours. "Biarkan app ini" silences it for good.
 

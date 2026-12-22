@@ -15,11 +15,14 @@
   last one is asked first ("Herdr masih jalanin 6 kerjaan"), because closing it would kill running work.
 - Opening is safe to repeat: what is already open is brought forward, not opened twice. Terminal commands run only once per opening.
 - Commands run exactly as the user typed them, only in setups made on this Mac. A setup that came from a file shows its commands and asks
-  before the first run.
+  before the first run. A "folder" in such a file that is really a program counts as a command.
 - Windows: Accessibility permission, asked when the user first adds window places. Without it everything else works. Places are stored per
   display set; a missing display puts windows on the main one. Moving windows between Spaces and full screen is not possible in a supported way.
 - Automatic start: schedule, device plugged in (display or disk), Wi-Fi name. Each one either offers through the mascot (default) or opens at
-  once. An automatic start never closes apps without offering first, unless the user switched that on for this setup.
+  once. An automatic start never closes apps without offering first, unless the user switched that on for this setup. The yes to
+  "Tutup yang lain?" closes only the apps it named (more than three are shown in the window first) and opens nothing again; the
+  offer ends with the setup.
+- After waking, automatic starts wait about ten seconds. A device that was connected before the sleep and comes back within a minute is not new.
 - Wi-Fi needs the Location permission (macOS hides the name without it), asked only when the user adds a Wi-Fi trigger.
 - Mac mode: the values from before are kept and come back on "Selesai", also after a crash or restart. The battery's hard safety rules win.
 
