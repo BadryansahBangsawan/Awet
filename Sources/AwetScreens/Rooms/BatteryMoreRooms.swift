@@ -7,13 +7,68 @@ import SwiftUI
 enum BatteryMoreRooms {
     static func register(in registry: RoomRegistry) {
         registry.add(.battery, id: "schedule", title: t("Jadwal"), icon: .calendarClock, order: 1) {
-            PlaceholderPage(title: t("Jadwal"))
+            SchedulePage()
         }
         registry.add(.battery, id: "history", title: t("Riwayat"), icon: .chartArea, order: 2) {
             PlaceholderPage(title: t("Riwayat"))
         }
         registry.add(.battery, id: "saver", title: t("Hemat daya"), icon: .leaf, order: 3) {
             PlaceholderPage(title: t("Hemat daya"))
+        }
+        schedule(registry, "jadwal") { design() }
+        schedule(registry, "jadwal-kosong") {
+            let battery = design()
+            battery.rules = []
+            return battery
+        }
+        schedule(registry, "jadwal-banyak") {
+            let battery = design()
+            battery.rules += [
+                ChargeRule(place: .pin, days: [6, 7], startMinute: 600, endMinute: 660, limit: 55, resume: 45),
+                ChargeRule(place: .pin, days: [2], startMinute: 1200, endMinute: 1260, limit: 90, resume: 80, enabled: false),
+            ]
+            return battery
+        }
+        schedule(registry, "jadwal-izin") {
+            let battery = design()
+            battery.status?.phase = .helperMissing
+            return battery
+        }
+        schedule(registry, "aturan-baru", request: "rule.new") { design() }
+        let battery = design()
+        schedule(registry, "aturan-ubah", request: "rule.\(battery.rules[0].id.uuidString)") { battery }
+        schedule(registry, "aturan-tabrakan", request: "rule.new") {
+            let battery = design()
+            battery.rules.append(ChargeRule(place: .pin, days: [2], startMinute: 480, endMinute: 600, limit: 90, resume: 80))
+            return battery
+        }
+    }
+
+    /// The rules of the approved design: office, home across midnight, and a trip on Tuesday.
+    static func design() -> DemoBattery {
+        let battery = DemoBattery()
+        battery.rules = [
+            ChargeRule(place: .work, days: Set(1...5), startMinute: 420, endMinute: 870, limit: 80, resume: 70),
+            ChargeRule(place: .home, days: Set(1...7), startMinute: 990, endMinute: 420, limit: 60, resume: 50),
+            ChargeRule(place: .travel, days: [2], startMinute: 870, endMinute: 990, limit: 100, resume: 90),
+        ]
+        return battery
+    }
+
+    private static func schedule(
+        _ registry: RoomRegistry, _ name: String, request: String? = nil, _ battery: @escaping @MainActor () -> DemoBattery
+    ) {
+        window(registry, name, page: "schedule", request: request, battery)
+    }
+
+    static func window(
+        _ registry: RoomRegistry, _ name: String, page: String, request: String? = nil,
+        _ battery: @escaping @MainActor () -> DemoBattery
+    ) {
+        registry.snapshot(name) { [unowned registry] in
+            let navigator = Navigator()
+            navigator.open(.battery, page: page, request: request)
+            return ShellView(services: Demo.services(battery: battery()), registry: registry, navigator: navigator, isSnapshot: true, reduceMotion: true)
         }
     }
 }
