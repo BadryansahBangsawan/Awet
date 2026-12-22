@@ -25,6 +25,10 @@ let package = Package(
         .target(name: "AwetEngine", dependencies: ["AwetCore"]),
         // CPU, GPU, memory, temperature, power, processes.
         .target(name: "AwetMonitor", dependencies: ["AwetCore"]),
+        // SSD health, bytes written per disk and app, safe eject.
+        .target(name: "AwetStorage", dependencies: ["AwetCore"]),
+        // Work setups: opening, closing, window places, triggers.
+        .target(name: "AwetSetups", dependencies: ["AwetCore"]),
         // Claude Code and Codex: quota, sessions, prompts.
         .target(name: "AwetAgents", dependencies: ["AwetCore"]),
         // Design system: colours, type, tanks, vessels, controls.
@@ -38,6 +42,7 @@ let package = Package(
             name: "AwetApp",
             dependencies: [
                 "AwetCore", "AwetBattery", "AwetEngine", "AwetMonitor", "AwetAgents",
+                "AwetStorage", "AwetSetups",
                 "AwetUI", "AwetScreens", "AwetIsland",
                 .product(name: "Sparkle", package: "Sparkle"),
             ]
@@ -46,6 +51,8 @@ let package = Package(
         .testTarget(name: "AwetBatteryTests", dependencies: ["AwetBattery"]),
         .testTarget(name: "AwetEngineTests", dependencies: ["AwetEngine"]),
         .testTarget(name: "AwetMonitorTests", dependencies: ["AwetMonitor"]),
+        .testTarget(name: "AwetStorageTests", dependencies: ["AwetStorage"]),
+        .testTarget(name: "AwetSetupsTests", dependencies: ["AwetSetups"]),
         .testTarget(name: "AwetAgentsTests", dependencies: ["AwetAgents"]),
         .testTarget(name: "AwetUITests", dependencies: ["AwetUI"]),
         .testTarget(name: "AwetScreensTests", dependencies: ["AwetScreens"]),
