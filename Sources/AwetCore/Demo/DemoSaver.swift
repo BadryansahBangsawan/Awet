@@ -7,7 +7,7 @@ public final class DemoSaver: SaverService {
     public var lastError: String?
 
     /// The four apps of the approved design.
-    public static let design = [
+    public nonisolated static let design = [
         SaverApp(bundleID: "com.google.Chrome", name: "Google Chrome", isOn: true, isRunning: true, cpu: 0.03),
         SaverApp(bundleID: "com.hnc.Discord", name: "Discord", isOn: true, isRunning: true, cpu: 0.03),
         SaverApp(bundleID: "com.tinyspeck.slackmacgap", name: "Slack", isOn: true, isRunning: true, cpu: 0.03),
