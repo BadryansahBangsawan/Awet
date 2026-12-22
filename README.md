@@ -38,7 +38,7 @@ Only the Command Line Tools are needed, no Xcode.
 
 ```sh
 scripts/build-app.sh                  # build/Awet.app
-open build/Awet.app --args --demo     # sample data, touches nothing on the Mac
+open build/Awet.app --args --demo     # sample data, cleans and changes nothing
 scripts/test.sh                       # every test; plain `swift test` runs nothing without Xcode
 ```
 

@@ -15,8 +15,6 @@ struct LicensesPage: View {
         [
             Entry(name: "PureMac", use: t("Mesin scan dan bersih-bersih"), text: LicenseTexts.pureMac),
             Entry(name: "Sparkle", use: t("Update otomatis"), text: LicenseTexts.sparkle),
-            Entry(name: "RemoveMacAI", use: t("Fitur Apple"), text: LicenseTexts.removeMacAI),
-            Entry(name: "pared", use: t("Fitur Apple"), text: LicenseTexts.pared),
             Entry(name: "Schibsted Grotesk", use: t("Huruf"), text: file("fonts/OFL-SchibstedGrotesk.txt")),
             Entry(name: "Lucide", use: t("Ikon"), text: file("fonts/LICENSE-Lucide.txt")),
         ]
