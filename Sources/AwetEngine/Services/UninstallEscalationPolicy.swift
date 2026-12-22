@@ -16,8 +16,7 @@ enum UninstallEscalationPolicy {
     ]
 
     /// `/Library/Application Support` entries that are system-wide or shared,
-    /// so they are never one app's leftovers. `CrashReporter` is scanned by
-    /// `Locations` and holds every app's crash reports.
+    /// so they are never one app's leftovers. `CrashReporter` holds every app's crash reports.
     static let protectedApplicationSupportNames: Set<String> =
         sharedVendorFolders.union(["crashreporter"])
 

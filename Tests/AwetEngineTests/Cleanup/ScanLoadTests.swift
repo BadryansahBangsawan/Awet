@@ -44,7 +44,7 @@ struct ScanLoadTests {
         let project = try makeProject(sandbox, files: 50_000)
         try fillWithEmptyFiles(sandbox.home.appendingPathComponent("Library/Application Support/Big"), count: 50_000)
         let service = makeCleanupService(
-            sandbox: sandbox, defaults: defaults, projectFolders: [project], legacyCategories: []
+            sandbox: sandbox, defaults: defaults, projectFolders: [project], engineCategories: []
         )
 
         let measured = await longestStall { await service.scan() }
@@ -61,7 +61,7 @@ struct ScanLoadTests {
         let project = try makeProject(sandbox, files: 1)
         let ranOnMain = LockedBox<[Bool]>([])
         let service = makeCleanupService(
-            sandbox: sandbox, defaults: defaults, projectFolders: [project], legacyCategories: [],
+            sandbox: sandbox, defaults: defaults, projectFolders: [project], engineCategories: [],
             trash: { url in
                 ranOnMain.withLock { $0.append(pthread_main_np() != 0) }
                 return try sandbox.trash.trash(url)
@@ -80,7 +80,7 @@ struct ScanLoadTests {
         defer { sandbox.cleanUp() }
         let defaults = MemoryDefaults()
         try fillWithEmptyFiles(sandbox.home.appendingPathComponent("Library/Application Support/Big"), count: 60_000)
-        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [])
+        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, engineCategories: [])
         let before = processorSeconds()
         await service.scan()
         let whole = processorSeconds() - before

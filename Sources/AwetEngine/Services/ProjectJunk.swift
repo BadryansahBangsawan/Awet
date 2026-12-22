@@ -4,15 +4,12 @@ import Foundation
 // Project junk: dependency folders and build output inside the user's project
 // folders (node_modules, .venv, target, .build, ...).
 //
-// The one rule: offer a folder only when Sift can prove it is generated
+// The one rule: offer a folder only when Awet can prove it is generated
 // output. Missing some junk is acceptable; offering a folder that holds code
 // or committed files is not. Every check runs at scan time AND again right
 // before a folder is moved, and folders go to the Trash, never unlinked.
-//
-// The artifact names match `cli/Sources/sift/Core/Purger.swift`; the app adds
-// the parent-marker, content-signature and git checks on top.
 
-/// A generated folder Sift can offer for removal.
+/// A generated folder Awet can offer for removal.
 struct ProjectArtifact: Identifiable, Hashable, Sendable {
     let url: URL
     let project: URL
@@ -54,21 +51,21 @@ enum ProjectArtifactRejection: Equatable, Sendable {
 
     var message: String {
         switch self {
-        case .notAnArtifact: return String(localized: "Not a known build or dependency folder")
-        case .outsideProjectFolders: return String(localized: "Outside your project folders")
-        case .scanRoot: return String(localized: "This is one of your project folders")
-        case .excludedByUser: return String(localized: "Excluded in Settings")
-        case .symlink: return String(localized: "Reached through a symbolic link")
-        case .notADirectory: return String(localized: "Not a folder")
-        case .insideAnotherArtifact: return String(localized: "Inside another dependency folder")
-        case .insideHiddenFolder: return String(localized: "Inside a hidden folder that a tool manages")
-        case .cloudPlaceholder: return String(localized: "Stored in iCloud, not on this Mac")
-        case .containsRepository: return String(localized: "Contains a git repository")
-        case .missingProjectMarker: return String(localized: "No matching project file next to it")
-        case .missingContentSignature: return String(localized: "Its contents don't look generated")
-        case .trackedByGit: return String(localized: "Git tracks files inside it")
-        case .notIgnoredByGit: return String(localized: "Git does not ignore it")
-        case .gitUnavailable: return String(localized: "Git could not confirm it is ignored")
+        case .notAnArtifact: return "Not a known build or dependency folder"
+        case .outsideProjectFolders: return "Outside your project folders"
+        case .scanRoot: return "This is one of your project folders"
+        case .excludedByUser: return "Excluded in Settings"
+        case .symlink: return "Reached through a symbolic link"
+        case .notADirectory: return "Not a folder"
+        case .insideAnotherArtifact: return "Inside another dependency folder"
+        case .insideHiddenFolder: return "Inside a hidden folder that a tool manages"
+        case .cloudPlaceholder: return "Stored in iCloud, not on this Mac"
+        case .containsRepository: return "Contains a git repository"
+        case .missingProjectMarker: return "No matching project file next to it"
+        case .missingContentSignature: return "Its contents don't look generated"
+        case .trackedByGit: return "Git tracks files inside it"
+        case .notIgnoredByGit: return "Git does not ignore it"
+        case .gitUnavailable: return "Git could not confirm it is ignored"
         }
     }
 }
@@ -90,14 +87,6 @@ struct ProjectJunkScanResult: Sendable {
     /// Folders with an artifact name that failed a check, with the reason.
     let skipped: [ProjectArtifactSkip]
 
-    var totalSize: Int64 { artifacts.reduce(0) { $0 + $1.size } }
-}
-
-struct ProjectJunkScanProgress: Sendable {
-    var foldersVisited: Int
-    var candidatesChecked: Int
-    var candidatesTotal: Int
-    var currentURL: URL?
 }
 
 struct ProjectJunkTrashReport: Sendable {
@@ -348,9 +337,9 @@ struct ProjectJunkFinder: Sendable {
     var maxDepth = 8
 
     init(
+        cleanupLog: CleanupLog,
         git: ProjectGitInspecting = GitCommandLine(),
-        excludedPaths: [String] = CleanupExclusions.paths(),
-        cleanupLog: CleanupLog = .shared
+        excludedPaths: [String] = CleanupExclusions.paths()
     ) {
         self.git = git
         self.excludedPaths = excludedPaths
@@ -417,8 +406,7 @@ struct ProjectJunkFinder: Sendable {
     }
 
     func scan(
-        roots: [URL],
-        progress: @escaping @Sendable (ProjectJunkScanProgress) async -> Void
+        roots: [URL]
     ) async throws -> ProjectJunkScanResult {
         let normalizedRoots = ProjectFolders.normalized(roots)
         var candidates: [URL] = []
@@ -435,7 +423,6 @@ struct ProjectJunkFinder: Sendable {
                 visited += 1
                 if visited % 500 == 0 {
                     try Task.checkCancellation()
-                    await progress(ProjectJunkScanProgress(foldersVisited: visited, candidatesChecked: 0, candidatesTotal: candidates.count, currentURL: url))
                 }
                 let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
                 if values?.isSymbolicLink == true { enumerator.skipDescendants(); continue }
@@ -454,9 +441,8 @@ struct ProjectJunkFinder: Sendable {
         var artifacts: [ProjectArtifact] = []
         var skipped: [ProjectArtifactSkip] = []
         var accepted: [(url: URL, kind: String, project: URL, evidence: [String], git: ProjectArtifactGitState)] = []
-        for (index, candidate) in candidates.enumerated() {
+        for candidate in candidates {
             try Task.checkCancellation()
-            await progress(ProjectJunkScanProgress(foldersVisited: visited, candidatesChecked: index, candidatesTotal: candidates.count, currentURL: candidate))
             switch evaluate(candidate, roots: normalizedRoots) {
             case .accepted(let kind, let project, let evidence, let git):
                 accepted.append((candidate, kind, project, evidence, git))
@@ -480,10 +466,6 @@ struct ProjectJunkFinder: Sendable {
             }
             while let result = try await group.next() {
                 results.append(result)
-                await progress(ProjectJunkScanProgress(
-                    foldersVisited: visited, candidatesChecked: candidates.count,
-                    candidatesTotal: candidates.count, currentURL: acceptedURLs[result.0]
-                ))
                 if next < acceptedURLs.count {
                     let index = next, url = acceptedURLs[index]
                     group.addTask {
@@ -589,9 +571,9 @@ struct ProjectJunkFinder: Sendable {
 
 // MARK: - Project folders
 
-/// The folders Sift searches for project junk.
+/// The folders Awet searches for project junk.
 enum ProjectFolders {
-    static let defaultsKey = "Sift.ProjectFolders"
+    static let defaultsKey = "awet.cleanup.projectFolders"
     static let defaultNames = ["Projects", "Code", "dev", "Developer", "GitHub", "Workspace"]
 
     static func load(
@@ -607,10 +589,6 @@ enum ProjectFolders {
             return fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
         }
         return normalized(existing)
-    }
-
-    static func save(_ folders: [URL], defaults: UserDefaults = .standard) {
-        defaults.set(normalized(folders).map(\.path), forKey: defaultsKey)
     }
 
     /// Resolved, de-duplicated, without `/` and without folders nested in another one.

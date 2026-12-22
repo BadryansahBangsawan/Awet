@@ -22,7 +22,7 @@ struct CleanupPersistenceScheduleTests {
         let first = makeCleanupService(
             sandbox: sandbox,
             defaults: defaults,
-            legacyCategories: [.mailAttachments],
+            engineCategories: [.mailAttachments],
             historyFileURL: historyURL
         )
         #expect(first.history.isEmpty)
@@ -45,7 +45,7 @@ struct CleanupPersistenceScheduleTests {
         let second = makeCleanupService(
             sandbox: sandbox,
             defaults: defaults,
-            legacyCategories: [.userCache],
+            engineCategories: [.userCache],
             historyFileURL: historyURL
         )
         defer { second.setSchedule(CleanSchedule()) }

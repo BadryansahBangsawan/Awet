@@ -1,7 +1,7 @@
 import Foundation
 
-/// Append-only, local audit trail of every path Sift moves to the Trash or
-/// deletes. One JSON object per line at `~/Library/Logs/Sift/cleanup.log`.
+/// Append-only, local audit trail of every path Awet moves to the Trash or
+/// deletes. One JSON object per line at `~/Library/Logs/Awet/cleanup.log`.
 ///
 /// The log contains paths only, never file contents, and is never uploaded.
 /// Logging must never fail a cleanup: a write error is reported through the
@@ -10,7 +10,6 @@ final class CleanupLog: @unchecked Sendable {
     enum Action: String {
         case trashed
         case removed
-        case removedWithAdmin
         case skipped
         case failed
     }
@@ -25,13 +24,6 @@ final class CleanupLog: @unchecked Sendable {
         let path: String
         let bytes: Int64?
         let reason: String?
-    }
-
-    static let shared = CleanupLog()
-
-    static var defaultFileURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/Sift/cleanup.log", isDirectory: false)
     }
 
     private static var appVersion: String {
@@ -52,7 +44,7 @@ final class CleanupLog: @unchecked Sendable {
     private let formatter = ISO8601DateFormatter()
 
     init(
-        fileURL: URL = CleanupLog.defaultFileURL,
+        fileURL: URL,
         clock: @escaping () -> Date = Date.init,
         fileManager: FileManager = .default,
         version: String = CleanupLog.appVersion,

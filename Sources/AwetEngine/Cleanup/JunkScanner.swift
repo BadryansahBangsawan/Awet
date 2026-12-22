@@ -6,7 +6,7 @@ import Foundation
 struct JunkScanner {
     let home: URL
     let engine: ScanEngine
-    let legacyCategories: Set<CleaningCategory>
+    let engineCategories: Set<CleaningCategory>
     let varFolderRoots: [URL]
     let projectRoots: [URL]
     let excludedPaths: [String]
@@ -39,7 +39,7 @@ struct JunkScanner {
 
     private func engineItems(_ categories: [CleaningCategory], kind: JunkKind) async -> [FoundItem] {
         var found: [FoundItem] = []
-        for category in categories where legacyCategories.contains(category) && !Task.isCancelled {
+        for category in categories where engineCategories.contains(category) && !Task.isCancelled {
             found += await engine.scanCategory(category).items
                 .filter { !$0.isActionItem }
                 .map { FoundItem(sayingTrash($0), kind: kind) }
@@ -57,8 +57,9 @@ struct JunkScanner {
 
     private func projects() async -> [FoundItem] {
         guard !projectRoots.isEmpty else { return [] }
-        let finder = ProjectJunkFinder(git: GitCommandLine(homeDirectory: home), excludedPaths: excludedPaths)
-        guard let result = try? await finder.scan(roots: projectRoots, progress: { _ in }) else { return [] }
+        let finder = ProjectJunkFinder(
+            cleanupLog: cleanupLog, git: GitCommandLine(homeDirectory: home), excludedPaths: excludedPaths)
+        guard let result = try? await finder.scan(roots: projectRoots) else { return [] }
         return result.artifacts.map { artifact in
             FoundItem(
                 JunkItem(
@@ -73,7 +74,7 @@ struct JunkScanner {
 
     private func phoneBackups() async -> [FoundItem] {
         let excluded = excludedPaths
-        let service = DeviceBackupService(homeDirectory: home, exclusions: { excluded }, cleanupLog: cleanupLog)
+        let service = DeviceBackupService(cleanupLog: cleanupLog, homeDirectory: home, exclusions: { excluded })
         guard let scan = try? await service.scan() else { return [] }
         return await detached {
             scan.backups.map { backup in

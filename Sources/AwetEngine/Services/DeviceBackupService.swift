@@ -40,11 +40,11 @@ actor DeviceBackupService {
     private let maxEntries: Int
 
     init(
+        cleanupLog: CleanupLog,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         trashHandler: ((URL) throws -> Void)? = nil,
         exclusions: @escaping () -> [String] = { CleanupExclusions.paths() },
-        maxEntries: Int = 500_000,
-        cleanupLog: CleanupLog = .shared
+        maxEntries: Int = 500_000
     ) {
         root = homeDirectory.appendingPathComponent("Library/Application Support/MobileSync/Backup", isDirectory: true)
         self.trashHandler = trashHandler ?? { url in

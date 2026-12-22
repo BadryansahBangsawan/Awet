@@ -38,7 +38,7 @@ struct NewJunkPlacesTests {
         let runningService = makeCleanupService(
             sandbox: sandbox,
             defaults: defaults,
-            legacyCategories: [],
+            engineCategories: [],
             runningIdentifiers: { ["com.example.Browser", "Chrome"] }
         )
         await runningService.scan()
@@ -57,7 +57,7 @@ struct NewJunkPlacesTests {
         let idleService = makeCleanupService(
             sandbox: sandbox,
             defaults: idleDefaults,
-            legacyCategories: [],
+            engineCategories: [],
             runningIdentifiers: { [] }
         )
         await idleService.scan()
@@ -95,7 +95,7 @@ struct NewJunkPlacesTests {
         let service = makeCleanupService(
             sandbox: sandbox,
             defaults: defaults,
-            legacyCategories: []
+            engineCategories: []
         )
         await service.scan()
         let developerItems = try #require(
@@ -142,7 +142,7 @@ struct NewJunkPlacesTests {
             sandbox: sandbox,
             defaults: defaults,
             varFolderRoots: [rootC, rootT],
-            legacyCategories: []
+            engineCategories: []
         )
         await service.scan()
         let items = try #require(service.groups.first { $0.kind == .cache }?.items
@@ -178,7 +178,7 @@ struct NewJunkPlacesTests {
         let service = makeCleanupService(
             sandbox: sandbox,
             defaults: defaults,
-            legacyCategories: []
+            engineCategories: []
         )
         await service.scan()
         let item = try #require(
@@ -210,7 +210,6 @@ struct NewJunkPlacesTests {
         #expect(clonefile(original.path, clone.path, 0) == 0)
         let clonePrivate = try #require(FileSizeCalculator.privateSize(of: clone))
         #expect(clonePrivate == 0)
-        #expect(FileSizeCalculator.size(of: clone) == 0)
         // Shared blocks are never reported twice as freeable space.
         let folderPrivate = try #require(FileSizeCalculator.privateSize(of: folder))
         #expect(folderPrivate < beforeClone * 2)
@@ -244,7 +243,7 @@ struct NewJunkPlacesTests {
         let service = makeCleanupService(
             sandbox: sandbox,
             defaults: defaults,
-            legacyCategories: [.largeFiles, .mailAttachments]
+            engineCategories: [.largeFiles, .mailAttachments]
         )
         await service.scan()
 

@@ -29,7 +29,7 @@ struct RunningAppTests {
         try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Application Support/\(app.folder)/Code Cache/b.bin"))
         let isOpen = LockedBox(true)
         let service = makeCleanupService(
-            sandbox: sandbox, defaults: defaults, legacyCategories: [],
+            sandbox: sandbox, defaults: defaults, engineCategories: [],
             runningIdentifiers: { isOpen.withLock { $0 } ? [app.bundleID, app.name] : ["com.apple.finder", "Finder"] }
         )
 
@@ -46,6 +46,10 @@ struct RunningAppTests {
         #expect(closed.note == nil)
     }
 
+    @Test func systemCheckReportsAnUnknownAppAsNotRunning() {
+        #expect(!RunningAppGuard.systemIsRunning(bundleIdentifier: "com.example.awet.no-such-app", appURL: nil))
+    }
+
     @Test func anAppOpenedAfterTheScanKeepsItsCache() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
@@ -53,7 +57,7 @@ struct RunningAppTests {
         let file = try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Application Support/Slack/GPUCache/a.bin"))
         let running = LockedBox<Set<String>>([])
         let service = makeCleanupService(
-            sandbox: sandbox, defaults: defaults, legacyCategories: [], runningIdentifiers: { running.withLock { $0 } }
+            sandbox: sandbox, defaults: defaults, engineCategories: [], runningIdentifiers: { running.withLock { $0 } }
         )
         await service.scan()
         let item = try #require(service.items(.cache).first)
@@ -76,7 +80,7 @@ struct RunningAppTests {
             try makeFixtureFile(folder.appendingPathComponent("a.bin"), size: 409_600)
         }
         let service = makeCleanupService(
-            sandbox: sandbox, defaults: defaults, legacyCategories: [.aiApps],
+            sandbox: sandbox, defaults: defaults, engineCategories: [.aiApps],
             runningIdentifiers: { ["Cursor", "Windsurf", "com.microsoft.VSCode", "com.anthropic.claudefordesktop"] }
         )
 
@@ -98,7 +102,7 @@ struct RunningAppTests {
             try makeFixtureFile(caches.appendingPathComponent("\(name)/x.bin"))
         }
         let service = makeCleanupService(
-            sandbox: sandbox, defaults: defaults, legacyCategories: [.userCache],
+            sandbox: sandbox, defaults: defaults, engineCategories: [.userCache],
             runningIdentifiers: { ["Spotify", "com.spotify.client", "com.brave.Browser"] }
         )
 
@@ -116,7 +120,7 @@ struct RunningAppTests {
         defer { sandbox.cleanUp() }
         let defaults = MemoryDefaults()
         try makeFixtureFile(sandbox.home.appendingPathComponent("Library/org.swift.swiftpm/security/fingerprints/a.json"))
-        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [.xcodeJunk])
+        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, engineCategories: [.xcodeJunk])
         await service.scan()
         let item = try #require(service.items(.developer).first { $0.name == "org.swift.swiftpm" })
         #expect(!item.suggested)

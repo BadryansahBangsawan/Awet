@@ -1,7 +1,7 @@
 import Foundation
 
 enum CleanupExclusions {
-    static let defaultsKey = "settings.cleaning.excludedPaths"
+    static let defaultsKey = "awet.cleanup.excludedPaths"
 
     static func paths(in defaults: UserDefaults = .standard) -> [String] {
         defaults.stringArray(forKey: defaultsKey) ?? []

@@ -11,7 +11,7 @@ struct CleanGuardTests {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
         let defaults = MemoryDefaults()
-        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [])
+        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, engineCategories: [])
         await service.scan()
 
         for folder in ["Library/Caches/App", "Library/Application Support", "Library/Preferences", "Documents"] {
@@ -33,7 +33,7 @@ struct CleanGuardTests {
         let defaults = MemoryDefaults()
         try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Caches/App/data.bin"))
         let other = try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Caches/Other.bin"))
-        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [.userCache])
+        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, engineCategories: [.userCache])
         await service.scan()
         var item = try #require(service.items(.cache).first { $0.name == "App" })
         item.paths = [other]
@@ -49,8 +49,8 @@ struct CleanGuardTests {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
         let engine = CleaningEngine(
-            homeDirectory: sandbox.home,
             cleanupLog: CleanupLog(fileURL: sandbox.root.appendingPathComponent("log")),
+            homeDirectory: sandbox.home,
             varFolderRoots: [],
             exclusions: { [] }
         )
@@ -60,7 +60,7 @@ struct CleanGuardTests {
             let item = CleanableItem(
                 name: name, path: root.path, size: 1, category: .userCache, isSelected: true, lastModified: nil
             )
-            let result = await engine.cleanItems([item]) { _ in }
+            let result = await engine.cleanItems([item])
             #expect(exists(root), "\(name) was removed")
             #expect(result.refusals[root.path] == .outsideAllowedFolders)
         }
@@ -72,7 +72,7 @@ struct CleanGuardTests {
         let defaults = MemoryDefaults()
         let emulator = sandbox.home.appendingPathComponent(".android/avd/Pixel.avd")
         try makeFixtureFile(emulator.appendingPathComponent("userdata.img"))
-        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [])
+        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, engineCategories: [])
         await service.scan()
         var item = try #require(service.items(.largeFiles).first)
         item.method = .permanent
@@ -89,7 +89,7 @@ struct CleanGuardTests {
         defer { sandbox.cleanUp() }
         let defaults = MemoryDefaults()
         let file = try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Caches/App/data.bin"))
-        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [.userCache])
+        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, engineCategories: [.userCache])
         await service.scan()
         let item = try #require(service.items(.cache).first)
         service.exclude(file.deletingLastPathComponent().path)
@@ -107,7 +107,7 @@ struct CleanGuardTests {
         let folder = try makeFixtureFile(
             sandbox.home.appendingPathComponent("Library/Caches/App/data.bin")
         ).deletingLastPathComponent()
-        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [.userCache])
+        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, engineCategories: [.userCache])
         await service.scan()
         let item = try #require(service.items(.cache).first)
         try #require(chflags(folder.path, UInt32(UF_IMMUTABLE)) == 0)
@@ -125,7 +125,7 @@ struct CleanGuardTests {
         let folder = try makeFixtureFile(
             sandbox.home.appendingPathComponent("Library/Caches/App/data.bin")
         ).deletingLastPathComponent()
-        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [.userCache])
+        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, engineCategories: [.userCache])
         await service.scan()
         let item = try #require(service.items(.cache).first)
         let outside = try makeFixtureFile(sandbox.home.appendingPathComponent("Documents/outside/keep.bin"))
@@ -145,7 +145,7 @@ struct CleanGuardTests {
         defer { sandbox.cleanUp() }
         let defaults = MemoryDefaults()
         let file = try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Mail Downloads/excluded trash.pdf"))
-        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [.mailAttachments])
+        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, engineCategories: [.mailAttachments])
         await service.scan()
         let item = try #require(service.items(.mail).first)
         sandbox.trash.failure = NSError(

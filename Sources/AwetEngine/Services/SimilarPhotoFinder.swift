@@ -51,8 +51,6 @@ struct SimilarPhotoScanResult: Sendable {
     let photoLimitReached: Bool
     let entryLimitReached: Bool
 
-    var matchedPhotoCount: Int { groups.reduce(0) { $0 + $1.photos.count } }
-    var matchedPhotoSize: Int64 { groups.reduce(0) { $0.saturatedSum($1.totalSize) } }
     var isPartial: Bool { photoLimitReached || entryLimitReached }
 }
 
@@ -77,8 +75,8 @@ enum SimilarPhotoFinderError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .keptPhotoChanged: return String(localized: "The photo marked Keep is missing or changed")
-        case .photoChanged: return String(localized: "The photo is missing or changed")
+        case .keptPhotoChanged: return t("Foto yang disimpan hilang atau berubah.")
+        case .photoChanged: return t("Fotonya hilang atau berubah.")
         case .invalidFolder(let path):
             return t("Folder ini nggak bisa dicek: %@", path)
         }

@@ -28,7 +28,7 @@ struct CleanupServiceBasicsTests {
         let service = makeCleanupService(
             sandbox: sandbox,
             defaults: defaults,
-            legacyCategories: [],
+            engineCategories: [],
             beforeGroup: { kind in await recorder.record(kind) }
         )
         recorder.service = service
@@ -115,7 +115,7 @@ struct CleanupServiceBasicsTests {
             sandbox: sandbox,
             defaults: defaults,
             projectFolders: [project],
-            legacyCategories: [
+            engineCategories: [
                 .systemJunk, .userCache, .xcodeJunk, .installers, .aiApps, .largeFiles, .mailAttachments,
             ]
         )

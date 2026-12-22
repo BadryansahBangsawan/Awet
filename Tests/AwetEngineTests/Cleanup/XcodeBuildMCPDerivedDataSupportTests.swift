@@ -1,0 +1,542 @@
+import Testing
+import Foundation
+@testable import AwetEngine
+
+@Suite(.serialized) final class XcodeBuildMCPDerivedDataSupportTests {
+    @Test func xcodeJunkIncludesManagedDerivedDataForEachWorkspace() async throws {
+        try await assertXcodeJunkIncludesManagedDerivedDataForEachWorkspace(tool: "XcodeBuildMCP")
+    }
+
+    @Test func xcodeJunkIncludesMobileBuildMCPDerivedDataForEachWorkspace() async throws {
+        try await assertXcodeJunkIncludesManagedDerivedDataForEachWorkspace(tool: "MobileBuildMCP")
+    }
+
+    private func assertXcodeJunkIncludesManagedDerivedDataForEachWorkspace(tool: String) async throws {
+        let fileManager = FileManager.default
+        let temporaryHome = fileManager.temporaryDirectory
+            .appendingPathComponent("Awet-XcodeBuildMCP-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: temporaryHome) }
+
+        let workspaceRoot = temporaryHome
+            .appendingPathComponent("Library/Developer/\(tool)/workspaces/Awet-59316969cafe", isDirectory: true)
+        let derivedData = workspaceRoot.appendingPathComponent("DerivedData", isDirectory: true)
+        let logs = workspaceRoot.appendingPathComponent("logs", isDirectory: true)
+        let outsideDirectory = temporaryHome.appendingPathComponent("outside", isDirectory: true)
+        let symlinkedDerivedData = temporaryHome
+            .appendingPathComponent("Library/Developer/\(tool)/workspaces/Symlinked-111111111111/DerivedData")
+        try fileManager.createDirectory(at: derivedData, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: logs, withIntermediateDirectories: true)
+        try fileManager.createDirectory(
+            at: symlinkedDerivedData.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try fileManager.createDirectory(at: outsideDirectory, withIntermediateDirectories: true)
+        try fileManager.createSymbolicLink(at: symlinkedDerivedData, withDestinationURL: outsideDirectory)
+        try Data(repeating: 0xAB, count: 4_096)
+            .write(to: derivedData.appendingPathComponent("build-product"))
+        try Data(repeating: 0xCD, count: 4_096)
+            .write(to: logs.appendingPathComponent("build.log"))
+        try Data(repeating: 0xEF, count: 4_096)
+            .write(to: outsideDirectory.appendingPathComponent("must-not-be-scanned"))
+
+        let engine = ScanEngine(homeDirectory: temporaryHome)
+        let result = await engine.scanCategory(.xcodeJunk)
+
+        let expectedPath = derivedData.resolvingSymlinksInPath().path
+        let item = try #require(
+            result.items.first {
+                URL(fileURLWithPath: $0.path).resolvingSymlinksInPath().path == expectedPath
+            },
+            "Expected \(expectedPath); scanned: \(result.items.map(\.path))"
+        )
+        #expect((item.name) == ("\(tool): Awet"))
+        #expect(!(item.isSelected))
+        #expect(!(result.items.contains { $0.path == logs.path }))
+        #expect(!(result.items.contains { $0.path == symlinkedDerivedData.path }))
+    }
+
+    @Test func symlinkedXcodeBuildMCPRootIsNotScanned() async throws {
+        let fileManager = FileManager.default
+        let temporaryHome = fileManager.temporaryDirectory
+            .appendingPathComponent("Awet-XcodeBuildMCP-RootLink-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: temporaryHome) }
+
+        let externalRoot = temporaryHome
+            .appendingPathComponent("Library/Application Support/FakeXcodeBuildMCP", isDirectory: true)
+        let externalDerivedData = externalRoot
+            .appendingPathComponent("workspaces/Foreign-222222222222/DerivedData", isDirectory: true)
+        let developerDirectory = temporaryHome
+            .appendingPathComponent("Library/Developer", isDirectory: true)
+        let managedRoot = developerDirectory.appendingPathComponent("XcodeBuildMCP", isDirectory: true)
+        try fileManager.createDirectory(at: externalDerivedData, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: developerDirectory, withIntermediateDirectories: true)
+        try fileManager.createSymbolicLink(at: managedRoot, withDestinationURL: externalRoot)
+        try Data(repeating: 0xAA, count: 4_096)
+            .write(to: externalDerivedData.appendingPathComponent("foreign-data"))
+
+        let result = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
+
+        #expect(!(result.items.contains { $0.name.hasPrefix("XcodeBuildMCP:") }))
+    }
+
+    @Test func cleaningRejectsManagedPathWhoseRootResolvesOutsideManagedStorage() async throws {
+        let fileManager = FileManager.default
+        let temporaryHome = fileManager.temporaryDirectory
+            .appendingPathComponent("Awet-XcodeBuildMCP-CleanRootLink-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: temporaryHome) }
+
+        let externalRoot = temporaryHome
+            .appendingPathComponent("Library/Application Support/FakeXcodeBuildMCP", isDirectory: true)
+        let externalDerivedData = externalRoot
+            .appendingPathComponent("workspaces/Foreign-222222222222/DerivedData", isDirectory: true)
+        let developerDirectory = temporaryHome
+            .appendingPathComponent("Library/Developer", isDirectory: true)
+        let managedRoot = developerDirectory.appendingPathComponent("XcodeBuildMCP", isDirectory: true)
+        let apparentDerivedData = managedRoot
+            .appendingPathComponent("workspaces/Foreign-222222222222/DerivedData", isDirectory: true)
+        try fileManager.createDirectory(at: externalDerivedData, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: developerDirectory, withIntermediateDirectories: true)
+        try fileManager.createSymbolicLink(at: managedRoot, withDestinationURL: externalRoot)
+        try Data(repeating: 0xBB, count: 4_096)
+            .write(to: externalDerivedData.appendingPathComponent("foreign-data"))
+
+        let item = CleanableItem(
+            name: "XcodeBuildMCP: Foreign",
+            path: apparentDerivedData.path,
+            size: 4_096,
+            category: .xcodeJunk,
+            isSelected: true,
+            lastModified: nil
+        )
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome)
+            .cleanItems([item])
+
+        #expect((result.itemsCleaned) == (0))
+        #expect(fileManager.fileExists(atPath: externalDerivedData.path))
+    }
+
+    @Test func xcodeJunkIncludesLegacySharedDerivedData() async throws {
+        let fileManager = FileManager.default
+        let temporaryHome = fileManager.temporaryDirectory
+            .appendingPathComponent("Awet-XcodeBuildMCP-Legacy-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: temporaryHome) }
+
+        let legacyDerivedData = temporaryHome
+            .appendingPathComponent("Library/Developer/XcodeBuildMCP/DerivedData", isDirectory: true)
+        try fileManager.createDirectory(at: legacyDerivedData, withIntermediateDirectories: true)
+        try Data(repeating: 0xEF, count: 4_096)
+            .write(to: legacyDerivedData.appendingPathComponent("legacy-build-product"))
+
+        let result = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
+        let expectedPath = legacyDerivedData.resolvingSymlinksInPath().path
+        let item = try #require(result.items.first {
+            URL(fileURLWithPath: $0.path).resolvingSymlinksInPath().path == expectedPath
+        })
+
+        #expect((item.name) == ("XcodeBuildMCP: Legacy DerivedData"))
+        #expect(!(item.isSelected))
+    }
+
+    @Test func trashedManagedDerivedDataIsNotCountedAsFreedSpace() async throws {
+        let fileManager = FileManager.default
+        let temporaryHome = fileManager.temporaryDirectory
+            .appendingPathComponent("Awet-XcodeBuildMCP-TrashFreed-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: temporaryHome) }
+
+        let managedRoot = temporaryHome
+            .appendingPathComponent("Library/Developer/XcodeBuildMCP", isDirectory: true)
+        let derivedData = managedRoot.appendingPathComponent("DerivedData", isDirectory: true)
+        try fileManager.createDirectory(at: derivedData, withIntermediateDirectories: true)
+        try Data(repeating: 0xAB, count: 4_096)
+            .write(to: derivedData.appendingPathComponent("build-product"))
+
+        let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
+        let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: Legacy DerivedData" })
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome).cleanItems([item])
+
+        #expect((result.itemsCleaned) == (1))
+        #expect(result.errors.isEmpty, "\(result.errors)")
+        let trashedPath = try #require(result.trashedPaths.first)
+        #expect(fileManager.fileExists(atPath: trashedPath))
+        #expect((result.freedSpace) == (0), "The bundle sits in the Trash; its bytes are only freed when the Trash is emptied")
+        try? fileManager.removeItem(atPath: trashedPath)
+    }
+
+    @Test func cleaningLegacySharedDerivedDataMovesToTrashWithoutWorkspaceLock() async throws {
+        let fileManager = FileManager.default
+        let temporaryHome = fileManager.temporaryDirectory
+            .appendingPathComponent("Awet-XcodeBuildMCP-LegacyClean-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: temporaryHome) }
+
+        let managedRoot = temporaryHome
+            .appendingPathComponent("Library/Developer/XcodeBuildMCP", isDirectory: true)
+        let legacyDerivedData = managedRoot.appendingPathComponent("DerivedData", isDirectory: true)
+        try fileManager.createDirectory(at: legacyDerivedData, withIntermediateDirectories: true)
+        try Data(repeating: 0xEF, count: 4_096)
+            .write(to: legacyDerivedData.appendingPathComponent("legacy-build-product"))
+
+        let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
+        let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: Legacy DerivedData" })
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome).cleanItems([item])
+
+        #expect((result.itemsCleaned) == (1))
+        #expect(result.errors.isEmpty)
+        #expect(!(fileManager.fileExists(atPath: legacyDerivedData.path)))
+        #expect(!(fileManager.fileExists(atPath: managedRoot.appendingPathComponent("locks").path)))
+        let trashedPath = try #require(result.trashedPaths.first)
+        #expect(fileManager.fileExists(atPath: trashedPath))
+        try? fileManager.removeItem(atPath: trashedPath)
+    }
+
+    @Test func cleaningManagedDerivedDataLeavesWorkspaceStateIntact() async throws {
+        try await assertCleaningManagedDerivedDataLeavesWorkspaceStateIntact(tool: "XcodeBuildMCP")
+    }
+
+    @Test func cleaningMobileBuildMCPDerivedDataLeavesWorkspaceStateIntact() async throws {
+        try await assertCleaningManagedDerivedDataLeavesWorkspaceStateIntact(tool: "MobileBuildMCP")
+    }
+
+    @Test func workspaceManagedDerivedDataTrashedCountsNoFreedSpace() async throws {
+        let fileManager = FileManager.default
+        let temporaryHome = fileManager.temporaryDirectory
+            .appendingPathComponent("Awet-XcodeBuildMCP-WorkspaceFreed-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: temporaryHome) }
+
+        let workspaceRoot = temporaryHome
+            .appendingPathComponent("Library/Developer/XcodeBuildMCP/workspaces/Awet-59316969cafe", isDirectory: true)
+        let derivedData = workspaceRoot.appendingPathComponent("DerivedData", isDirectory: true)
+        let logs = workspaceRoot.appendingPathComponent("logs", isDirectory: true)
+        try fileManager.createDirectory(at: derivedData, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: logs, withIntermediateDirectories: true)
+        try Data(repeating: 0xAB, count: 4_096)
+            .write(to: derivedData.appendingPathComponent("build-product"))
+        try Data(repeating: 0xCD, count: 256).write(to: logs.appendingPathComponent("build.log"))
+
+        let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
+        let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: Awet" })
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome).cleanItems([item])
+
+        #expect((result.itemsCleaned) == (1))
+        #expect(!(fileManager.fileExists(atPath: derivedData.path)))
+        #expect((result.freedSpace) == (0))
+        #expect((result.trashedPaths.count) == (1))
+        #expect(fileManager.fileExists(atPath: logs.appendingPathComponent("build.log").path))
+        #expect(!(fileManager.fileExists(atPath: workspaceRoot.appendingPathComponent("locks/filesystem-lifecycle.lock").path)))
+        if let trashedPath = result.trashedPaths.first {
+            try? fileManager.removeItem(atPath: trashedPath)
+        }
+    }
+
+    @Test func ordinaryXcodeDerivedDataStillCountsAsFreedSpace() async throws {
+        let fileManager = FileManager.default
+        let temporaryHome = fileManager.temporaryDirectory
+            .appendingPathComponent("Awet-Xcode-DerivedDataFreed-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: temporaryHome) }
+
+        let derivedDataRoot = temporaryHome.appendingPathComponent("Library/Developer/Xcode/DerivedData", isDirectory: true)
+        let derivedData = derivedDataRoot.appendingPathComponent("Project-abc123", isDirectory: true)
+        try fileManager.createDirectory(at: derivedData, withIntermediateDirectories: true)
+        try Data(repeating: 0xEF, count: 4_096).write(to: derivedData.appendingPathComponent("build-product"))
+
+        let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
+        let item = try #require(scan.items.first { $0.path == derivedDataRoot.path })
+        #expect(!(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(item.path, homeDirectory: temporaryHome)))
+
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome).cleanItems([item])
+
+        #expect((result.itemsCleaned) == (1))
+        #expect(!(fileManager.fileExists(atPath: derivedDataRoot.path)))
+        #expect((result.freedSpace) == (item.size))
+        #expect(result.trashedPaths.isEmpty)
+    }
+
+    @Test func mixedBatchFreesOnlyTheUnlinkedBytes() async throws {
+        let fileManager = FileManager.default
+        let temporaryHome = fileManager.temporaryDirectory
+            .appendingPathComponent("Awet-Xcode-MixedFreed-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: temporaryHome) }
+
+        let managed = temporaryHome.appendingPathComponent("Library/Developer/XcodeBuildMCP/DerivedData", isDirectory: true)
+        let ordinaryRoot = temporaryHome.appendingPathComponent("Library/Developer/Xcode/DerivedData", isDirectory: true)
+        let ordinary = ordinaryRoot.appendingPathComponent("Project-abc123", isDirectory: true)
+        try fileManager.createDirectory(at: managed, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: ordinary, withIntermediateDirectories: true)
+        try Data(repeating: 0x11, count: 4_096).write(to: managed.appendingPathComponent("managed"))
+        try Data(repeating: 0x22, count: 4_096).write(to: ordinary.appendingPathComponent("ordinary"))
+
+        let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
+        let managedItem = try #require(scan.items.first { $0.path == managed.path })
+        let ordinaryItem = try #require(scan.items.first { $0.path == ordinaryRoot.path })
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome)
+            .cleanItems([managedItem, ordinaryItem])
+
+        #expect((result.itemsCleaned) == (2))
+        #expect((result.freedSpace) == (ordinaryItem.size))
+        #expect((result.trashedPaths.count) == (1))
+        for trashedPath in result.trashedPaths {
+            try? fileManager.removeItem(atPath: trashedPath)
+        }
+    }
+
+    private func assertCleaningManagedDerivedDataLeavesWorkspaceStateIntact(tool: String) async throws {
+        let fileManager = FileManager.default
+        let temporaryHome = fileManager.temporaryDirectory
+            .appendingPathComponent("Awet-XcodeBuildMCP-Clean-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: temporaryHome) }
+
+        let workspaceRoot = temporaryHome
+            .appendingPathComponent("Library/Developer/\(tool)/workspaces/Awet-59316969cafe", isDirectory: true)
+        let derivedData = workspaceRoot.appendingPathComponent("DerivedData", isDirectory: true)
+        let preservedDirectories = ["logs", "state", "locks", "result-bundles", "test-products"].map {
+            workspaceRoot.appendingPathComponent($0, isDirectory: true)
+        }
+        try fileManager.createDirectory(at: derivedData, withIntermediateDirectories: true)
+        for directory in preservedDirectories {
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data(repeating: 0xCD, count: 256)
+                .write(to: directory.appendingPathComponent("must-survive"))
+        }
+        try Data(repeating: 0xAB, count: 4_096)
+            .write(to: derivedData.appendingPathComponent("build-product"))
+
+        let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
+        let item = try #require(scan.items.first { $0.name == "\(tool): Awet" })
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome)
+            .cleanItems([item])
+
+        #expect((result.itemsCleaned) == (1))
+        #expect(!(fileManager.fileExists(atPath: derivedData.path)))
+        #expect((result.trashedPaths.count) == (1))
+        let trashedPath = try #require(result.trashedPaths.first)
+        #expect(fileManager.fileExists(atPath: trashedPath))
+        #expect(trashedPath.hasPrefix(
+                fileManager.homeDirectoryForCurrentUser
+                    .appendingPathComponent(".Trash", isDirectory: true)
+                    .path + "/"
+            ))
+        try? fileManager.removeItem(atPath: trashedPath)
+        for directory in preservedDirectories {
+            #expect(fileManager.fileExists(atPath: directory.appendingPathComponent("must-survive").path))
+        }
+    }
+
+    @Test func managedDerivedDataSafetyOnlyAllowsDerivedDataDirectories() {
+        let home = URL(fileURLWithPath: "/Users/tester", isDirectory: true)
+        let managedRoot = "/Users/tester/Library/Developer/XcodeBuildMCP"
+
+        #expect(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
+            "\(managedRoot)/workspaces/Awet-59316969cafe/DerivedData",
+            homeDirectory: home
+        ))
+        #expect(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
+            "\(managedRoot)/DerivedData",
+            homeDirectory: home
+        ))
+        #expect(!(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
+            "\(managedRoot)/workspaces/Awet-59316969cafe/logs",
+            homeDirectory: home
+        )))
+        #expect(!(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
+            "\(managedRoot)/workspaces/Awet-59316969cafe",
+            homeDirectory: home
+        )))
+        #expect(!(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
+            "\(managedRoot)-backup/workspaces/Awet-59316969cafe/DerivedData",
+            homeDirectory: home
+        )))
+        #expect(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
+            "/Users/tester/Library/Developer/MobileBuildMCP/workspaces/Awet-59316969cafe/DerivedData",
+            homeDirectory: home
+        ))
+        #expect(!(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
+            "/Users/tester/Library/Developer/MobileBuildMCP/workspaces/Awet-59316969cafe/logs",
+            homeDirectory: home
+        )))
+    }
+
+    @Test func symlinkedHomeScanOutputCanStillBeCleaned() async throws {
+        let fileManager = FileManager.default
+        let container = fileManager.temporaryDirectory
+            .appendingPathComponent("Awet-XcodeBuildMCP-HomeLink-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: container) }
+
+        let realHome = container.appendingPathComponent("real-home", isDirectory: true)
+        let linkedHome = container.appendingPathComponent("linked-home", isDirectory: true)
+        let derivedData = realHome
+            .appendingPathComponent("Library/Developer/XcodeBuildMCP/workspaces/Awet-59316969cafe/DerivedData", isDirectory: true)
+        try fileManager.createDirectory(at: derivedData, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: container, withIntermediateDirectories: true)
+        try fileManager.createSymbolicLink(at: linkedHome, withDestinationURL: realHome)
+        try Data(repeating: 0xA1, count: 4_096)
+            .write(to: derivedData.appendingPathComponent("build-product"))
+
+        let scan = await ScanEngine(homeDirectory: linkedHome).scanCategory(.xcodeJunk)
+        let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: Awet" })
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: linkedHome).cleanItems([item])
+
+        #expect((result.itemsCleaned) == (1))
+        #expect(result.errors.isEmpty)
+        #expect(!(fileManager.fileExists(atPath: derivedData.path)))
+    }
+
+    @Test func cleaningRejectsDerivedDataSymlinkToAnotherManagedWorkspace() async throws {
+        let fileManager = FileManager.default
+        let temporaryHome = fileManager.temporaryDirectory
+            .appendingPathComponent("Awet-XcodeBuildMCP-ManagedLink-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: temporaryHome) }
+
+        let workspaces = temporaryHome
+            .appendingPathComponent("Library/Developer/XcodeBuildMCP/workspaces", isDirectory: true)
+        let sourceWorkspace = workspaces.appendingPathComponent("Source-111111111111", isDirectory: true)
+        let targetDerivedData = workspaces
+            .appendingPathComponent("Target-222222222222/DerivedData", isDirectory: true)
+        let apparentDerivedData = sourceWorkspace.appendingPathComponent("DerivedData", isDirectory: true)
+        try fileManager.createDirectory(at: sourceWorkspace, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: targetDerivedData, withIntermediateDirectories: true)
+        try Data(repeating: 0xB2, count: 4_096)
+            .write(to: targetDerivedData.appendingPathComponent("must-survive"))
+        try fileManager.createSymbolicLink(at: apparentDerivedData, withDestinationURL: targetDerivedData)
+
+        let item = CleanableItem(
+            name: "XcodeBuildMCP: Source",
+            path: apparentDerivedData.path,
+            size: 4_096,
+            category: .xcodeJunk,
+            isSelected: true,
+            lastModified: nil
+        )
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome).cleanItems([item])
+
+        #expect((result.itemsCleaned) == (0))
+        #expect(!(result.skippedPaths.isEmpty))
+        #expect(fileManager.fileExists(atPath: targetDerivedData.appendingPathComponent("must-survive").path))
+    }
+
+    @Test func cleaningSkipsDerivedDataWhenLifecycleLockIsHeld() async throws {
+        try await assertCleaningSkipsDerivedDataWhenLifecycleLockIsHeld(tool: "XcodeBuildMCP")
+    }
+
+    @Test func cleaningSkipsMobileBuildMCPDerivedDataWhenLifecycleLockIsHeld() async throws {
+        try await assertCleaningSkipsDerivedDataWhenLifecycleLockIsHeld(tool: "MobileBuildMCP")
+    }
+
+    private func assertCleaningSkipsDerivedDataWhenLifecycleLockIsHeld(tool: String) async throws {
+        let fileManager = FileManager.default
+        let temporaryHome = fileManager.temporaryDirectory
+            .appendingPathComponent("Awet-XcodeBuildMCP-Lock-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: temporaryHome) }
+
+        let workspaceRoot = temporaryHome
+            .appendingPathComponent("Library/Developer/\(tool)/workspaces/Awet-59316969cafe", isDirectory: true)
+        let derivedData = workspaceRoot.appendingPathComponent("DerivedData", isDirectory: true)
+        let lockDir = workspaceRoot
+            .appendingPathComponent("locks/filesystem-lifecycle.lock", isDirectory: true)
+        try fileManager.createDirectory(at: derivedData, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: lockDir, withIntermediateDirectories: true)
+        try Data(repeating: 0xAB, count: 4_096)
+            .write(to: derivedData.appendingPathComponent("build-product"))
+
+        let nowMs = Date().timeIntervalSince1970 * 1000
+        let owner: [String: Any] = [
+            "token": UUID().uuidString,
+            "pid": Int(getpid()),
+            "purpose": "filesystem-lifecycle",
+            "acquiredAtMs": nowMs,
+            "expiresAtMs": nowMs + 600_000,
+        ]
+        let ownerData = try JSONSerialization.data(withJSONObject: owner)
+        try ownerData.write(to: lockDir.appendingPathComponent("owner.json"))
+
+        let item = CleanableItem(
+            name: "\(tool): Awet",
+            path: derivedData.path,
+            size: 4_096,
+            category: .xcodeJunk,
+            isSelected: true,
+            lastModified: nil
+        )
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome)
+            .cleanItems([item])
+
+        #expect((result.itemsCleaned) == (0))
+        #expect(!(result.errors.isEmpty))
+        #expect(fileManager.fileExists(atPath: derivedData.appendingPathComponent("build-product").path))
+    }
+
+    @Test func symlinkedHomeAllowlistsOrdinaryCachesConsistently() async throws {
+        let fileManager = FileManager.default
+        let container = fileManager.temporaryDirectory
+            .appendingPathComponent("Awet-XcodeBuildMCP-CacheHome-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: container) }
+
+        let realHome = container.appendingPathComponent("real-home", isDirectory: true)
+        let linkedHome = container.appendingPathComponent("linked-home", isDirectory: true)
+        let cacheDir = realHome.appendingPathComponent("Library/Caches/com.example.junk", isDirectory: true)
+        try fileManager.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: container, withIntermediateDirectories: true)
+        try fileManager.createSymbolicLink(at: linkedHome, withDestinationURL: realHome)
+        try Data(repeating: 0x11, count: 4_096)
+            .write(to: cacheDir.appendingPathComponent("blob"))
+
+        let item = CleanableItem(
+            name: "com.example.junk",
+            path: cacheDir.path,
+            size: 4_096,
+            category: .userCache,
+            isSelected: true,
+            lastModified: nil
+        )
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: linkedHome).cleanItems([item])
+
+        #expect((result.itemsCleaned) == (1))
+        #expect(result.errors.isEmpty)
+        #expect(!(fileManager.fileExists(atPath: cacheDir.appendingPathComponent("blob").path)))
+    }
+
+    @Test func symlinkedHomeStillRefusesCloudProviderState() async throws {
+        let fileManager = FileManager.default
+        let container = fileManager.temporaryDirectory
+            .appendingPathComponent("Awet-XcodeBuildMCP-ProviderHome-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: container) }
+
+        let realHome = container.appendingPathComponent("real-home", isDirectory: true)
+        let linkedHome = container.appendingPathComponent("linked-home", isDirectory: true)
+        let birdCache = realHome.appendingPathComponent("Library/Caches/com.apple.bird", isDirectory: true)
+        let cloudStorage = realHome.appendingPathComponent("Library/CloudStorage/Dropbox", isDirectory: true)
+        let ordinaryCache = realHome.appendingPathComponent("Library/Caches/com.example.junk", isDirectory: true)
+        for directory in [birdCache, cloudStorage, ordinaryCache] {
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data(repeating: 0x22, count: 4_096).write(to: directory.appendingPathComponent("blob"))
+        }
+        try fileManager.createSymbolicLink(at: linkedHome, withDestinationURL: realHome)
+
+        let scan = await ScanEngine(homeDirectory: linkedHome).scanCategory(.userCache)
+        #expect(scan.items.contains { $0.path.hasSuffix("/Library/Caches/com.example.junk") })
+        #expect(!(scan.items.contains { $0.path.hasSuffix("/Library/Caches/com.apple.bird") }))
+
+        let items = [birdCache, cloudStorage].map { directory in
+            CleanableItem(
+                name: directory.lastPathComponent,
+                path: directory.path,
+                size: 4_096,
+                category: .userCache,
+                isSelected: true,
+                lastModified: nil
+            )
+        }
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: linkedHome).cleanItems(items)
+
+        #expect((result.itemsCleaned) == (0))
+        #expect(result.cleanedPaths.isEmpty)
+        #expect((result.skippedPaths.count) == (2))
+        for directory in [birdCache, cloudStorage] {
+            #expect(fileManager.fileExists(atPath: directory.appendingPathComponent("blob").path))
+        }
+        #expect(ProviderPaths.isProviderOwned(birdCache.path, homeDirectory: linkedHome))
+        #expect(ProviderPaths.isProviderOwned(
+            linkedHome.appendingPathComponent("Library/CloudStorage/Dropbox").path,
+            homeDirectory: linkedHome
+        ))
+    }
+
+}

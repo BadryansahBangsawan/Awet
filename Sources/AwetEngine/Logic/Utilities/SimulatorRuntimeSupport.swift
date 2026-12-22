@@ -78,7 +78,7 @@ enum SimulatorRuntimeSupport {
     }
 
     /// Build opt-in cleanable rows. Runtime downloads are recoverable only by
-    /// downloading them again, so Smart Scan must never preselect them.
+    /// downloading them again, so a scan must never preselect them.
     static func makeCleanableItems(from runtimes: [RuntimeInfo]) -> [CleanableItem] {
         runtimes.compactMap { runtime in
             guard runtime.sizeBytes > 0 else { return nil }
@@ -147,7 +147,7 @@ enum SimulatorRuntimeSupport {
         let outBox = LockedData()
         let errBox = LockedData()
         let readers = DispatchGroup()
-        let pipeQueue = DispatchQueue(label: "com.sift.xcrun.pipes", attributes: .concurrent)
+        let pipeQueue = DispatchQueue(label: "com.awet.xcrun.pipes", attributes: .concurrent)
         for (pipe, box) in [(stdoutPipe, outBox), (stderrPipe, errBox)] {
             readers.enter()
             pipeQueue.async {
