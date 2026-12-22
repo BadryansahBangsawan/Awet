@@ -1451,5 +1451,7 @@
   "Perbarui izin baterai": "Update battery permission",
   "Izin baterai perlu diperbarui": "Battery permission needs an update",
   "Awet udah versi baru, pembantu baterainya belum. Klik buat perbarui.": "Awet is up to date, its battery helper is not. Click to update it.",
-  "Awet udah versi baru, pembantu baterainya belum. Butuh sekali password admin.": "Awet is up to date, its battery helper is not. It needs the admin password once."
+  "Awet udah versi baru, pembantu baterainya belum. Butuh sekali password admin.": "Awet is up to date, its battery helper is not. It needs the admin password once.",
+  "Ada data yang rusak": "Some data is damaged",
+  "Total ditulis %@. Nyala %@ jam, %@ kali mati mendadak, %@ data rusak.": "%@ written in total. On for %@ hours, %@ sudden power losses, %@ data errors."
 }

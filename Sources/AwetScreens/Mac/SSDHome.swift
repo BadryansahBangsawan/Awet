@@ -34,13 +34,11 @@ struct SSDHome: View {
     private func lifeTank(_ disk: StorageDisk?) -> some View {
         let health = health
         let left = health.map(SSDFacts.lifeLeft)
-        let spareLow = health.map(SSDFacts.isSpareLow) ?? false
-        let warns = health.map { $0.isWorn || $0.criticalWarning } ?? false || spareLow
+        let warning = health.flatMap(SSDFacts.warning)
+        let warns = warning != nil
         let status: TankStatus =
             if health == nil { TankStatus(.circleHelp, t("Nggak kebaca")) }
-            else if spareLow { TankStatus(.triangleAlert, t("Cadangan tipis")) }
-            else if health?.criticalWarning == true { TankStatus(.triangleAlert, t("SSD ngasih peringatan")) }
-            else if health?.isWorn == true { TankStatus(.triangleAlert, t("Umur tinggal dikit")) }
+            else if let warning { TankStatus(.triangleAlert, warning) }
             else { TankStatus(.heartPulse, t("Umur tersisa")) }
         let spoken: String =
             left.map { t("%@%% tersisa", "\($0)") + (warns ? ", " + status.text : "") } ?? status.text
@@ -48,6 +46,7 @@ struct SSDHome: View {
             level: Double(left ?? 0), label: t("Umur SSD"), spoken: spoken,
             number: TankNumber(left.map { "\($0)" } ?? "–", unit: left == nil ? "" : "%", size: 76), status: [status],
             water: warns ? .float : .water)
+            .tip(t("Umur SSD"), health.map(SSDFacts.record) ?? "")
     }
 
     private func writtenTank(_ disk: StorageDisk?) -> some View {

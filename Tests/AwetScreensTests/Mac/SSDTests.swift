@@ -59,6 +59,12 @@ final class FakeStorage: StorageService {
 private let brave = "/Applications/Brave Browser.app"
 
 struct SSDFactsTests {
+    @Test func damagedDataIsAWarningEvenOnAYoungDisk() {
+        #expect(SSDFacts.warning(SSDHealth(percentUsed: 3)) == nil)
+        #expect(SSDFacts.warning(SSDHealth(percentUsed: 3, mediaErrors: 2)) == t("Ada data yang rusak"))
+        #expect(SSDFacts.record(SSDHealth(percentUsed: 3, mediaErrors: 2)).contains("2"))
+    }
+
     @Test func lifeLeftNeverGoesBelowZero() {
         #expect(SSDFacts.lifeLeft(SSDHealth(percentUsed: 3)) == 97)
         #expect(SSDFacts.lifeLeft(SSDHealth(percentUsed: 130)) == 0)

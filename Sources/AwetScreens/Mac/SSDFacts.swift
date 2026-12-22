@@ -12,6 +12,20 @@ enum SSDFacts {
 
     static func isSpareLow(_ health: SSDHealth) -> Bool { health.sparePercent < health.spareThresholdPercent }
 
+    /// The most serious thing the SSD says about itself.
+    static func warning(_ health: SSDHealth) -> String? {
+        if isSpareLow(health) { return t("Cadangan tipis") }
+        if health.criticalWarning { return t("SSD ngasih peringatan") }
+        if health.mediaErrors > 0 { return t("Ada data yang rusak") }
+        return health.isWorn ? t("Umur tinggal dikit") : nil
+    }
+
+    /// Its whole life in one line.
+    static func record(_ health: SSDHealth) -> String {
+        t("Total ditulis %@. Nyala %@ jam, %@ kali mati mendadak, %@ data rusak.", text(health.bytesWritten),
+          Fmt.number(Double(health.powerOnHours)), Fmt.number(Double(health.unsafeShutdowns)), Fmt.number(Double(health.mediaErrors)))
+    }
+
     /// Gigabytes the written tank holds. A budget of 200 sits at 76 %, as drawn.
     static func tankScale(budget: Int64?, written: Int64) -> Double {
         let top = budget.map { Double($0) } ?? Double(written)
