@@ -41,15 +41,13 @@ import Foundation
     @Test func progressAdvancesAfterDeletionFinishes() async throws {
         let file = fixtureRoot.appendingPathComponent("progress.bin")
         try Data(repeating: 1, count: 4096).write(to: file)
-        let observed = expectation(description: "progress")
-
-        let result = await CleaningEngine().cleanItems([makeItem(path: file.path, size: 4096)]) { progress in
-            #expect((progress) == (1))
-            #expect(!(FileManager.default.fileExists(atPath: file.path)))
-            observed.fulfill()
+        let result = await confirmation("progress") { confirm in
+            await CleaningEngine().cleanItems([makeItem(path: file.path, size: 4096)]) { progress in
+                #expect((progress) == (1))
+                #expect(!(FileManager.default.fileExists(atPath: file.path)))
+                confirm()
+            }
         }
-
-        await fulfillment(of: [observed], timeout: 1)
         #expect((result.itemsCleaned) == (1))
         #expect((result.freedSpace) == (4096))
     }

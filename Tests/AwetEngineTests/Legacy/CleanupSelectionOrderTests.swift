@@ -62,6 +62,6 @@ import Foundation
         let ordered = CleanupReviewFilter(order: .smallest).ordered(rows)
         #expect((Set(ordered.map(\.id))) == (Set(rows.map(\.id))))
         #expect((ordered.count) == (rows.count))
-        #expect(ordered.allSatisfy(\.isSelected))
+        #expect(ordered.allSatisfy { $0.isSelected })
     }
 }

@@ -25,6 +25,7 @@ import Foundation
     }
 
     @Test func lastScanDateSurvivesRelaunch() {
+        UserDefaults.standard.removeObject(forKey: AppState.lastScanDateKey)
         #expect((AppState.lastScanDateKey) == ("PureMac.LastScanDate"))
         #expect((AppState(performStartupTasks: false).lastScanDate) == nil)
 

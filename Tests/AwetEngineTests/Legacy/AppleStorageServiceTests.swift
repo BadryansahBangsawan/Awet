@@ -14,7 +14,7 @@ import Foundation
     }
 
     deinit {
-        if let root { try FileManager.default.removeItem(at: root) }
+        if let root { try? FileManager.default.removeItem(at: root) }
     }
 
     @Test func emptyAndMissingFoldersHaveDifferentStates() async throws {

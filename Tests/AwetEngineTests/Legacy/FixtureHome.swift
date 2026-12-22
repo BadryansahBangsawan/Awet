@@ -67,7 +67,7 @@ final class FixtureHome {
             sensitivity: sensitivity,
             homeDirectory: home
         )
-        await withCheckedContinuation { continuation in
+        return await withCheckedContinuation { continuation in
             finder.findPathsAsync { urls in
                 continuation.resume(returning: urls)
             }

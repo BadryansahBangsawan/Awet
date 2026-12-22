@@ -15,7 +15,7 @@ import Foundation
 
     deinit {
         if let fixtureHome, fileManager.fileExists(atPath: fixtureHome.path) {
-            try fileManager.removeItem(at: fixtureHome)
+            try? fileManager.removeItem(at: fixtureHome)
         }
     }
 

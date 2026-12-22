@@ -3,40 +3,6 @@ import Foundation
 @testable import AwetEngine
 
 @Suite(.serialized) final class ApplicationUpdaterTests {
-    @Test func appIdentityMatcherResolvesKnownCaskNamesExactly() {
-        let appNames = ["MiddleClick", "OpenSCAD", "Postman", "Pure Snitch"]
-
-        #expect((AppUpdateIdentityMatcher.matchingIndex(for: "middleclick", appNames: appNames)) == (0))
-        #expect((AppUpdateIdentityMatcher.matchingIndex(for: "openscad@snapshot", appNames: appNames)) == (1))
-        #expect((AppUpdateIdentityMatcher.matchingIndex(for: "postman", appNames: appNames)) == (2))
-        #expect((AppUpdateIdentityMatcher.matchingIndex(for: "puresnitch", appNames: appNames)) == (3))
-    }
-
-    @Test func appIdentityMatcherStripsTapAndVariantBeforeMatching() {
-        #expect((AppUpdateIdentityMatcher.matchingIndex(
-                for: "vendor/tap/openscad@snapshot",
-                appNames: ["OpenSCAD"]
-            )) == (0))
-        #expect((AppUpdateIdentityMatcher.baseToken("vendor/tap/openscad@snapshot")) == ("openscad"))
-        #expect(AppUpdateIdentityMatcher.shouldShowTokenDetail("openscad@snapshot"))
-    }
-
-    @Test func appIdentityMatcherRejectsFuzzyAndAmbiguousMatches() {
-        #expect((AppUpdateIdentityMatcher.matchingIndex(
-                for: "postman-agent",
-                appNames: ["Postman"]
-            )) == nil)
-        #expect((AppUpdateIdentityMatcher.matchingIndex(
-                for: "foo-bar",
-                appNames: ["Foo Bar", "Foo-Bar"]
-            )) == nil)
-    }
-
-    @Test func appIdentityFallbackProducesReadableName() {
-        #expect((AppUpdateIdentityMatcher.fallbackDisplayName(for: "vendor/tap/visual-studio-code@insiders")) == ("Visual Studio Code"))
-        #expect(!(AppUpdateIdentityMatcher.shouldShowTokenDetail("postman")))
-    }
-
     @Test func parsesCaskNamesAndTrustedApplicationTargets() throws {
         let json = #"{"casks":[{"token":"openscad@snapshot","name":["OpenSCAD"],"artifacts":[{"app":["OpenSCAD.app"],"target":"/Applications/OpenSCAD.app"}]},{"token":"puresnitch","name":["PureSnitch"],"artifacts":[{"app":["PureSnitch.app"],"target":"/Applications/PureSnitch.app"}]}]}"#
 

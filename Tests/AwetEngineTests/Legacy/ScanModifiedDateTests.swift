@@ -17,7 +17,7 @@ import Testing
 
     deinit {
         if let homeDirectory, fileManager.fileExists(atPath: homeDirectory.path) {
-            try fileManager.removeItem(at: homeDirectory)
+            try? fileManager.removeItem(at: homeDirectory)
         }
     }
 

@@ -3,6 +3,12 @@ import Testing
 @testable import AwetEngine
 
 @Suite(.serialized) final class AppleIntelligenceTests {
+    private var temporaryFolders: [URL] = []
+
+    deinit {
+        for folder in temporaryFolders { try? FileManager.default.removeItem(at: folder) }
+    }
+
     private final class FakeAssets: AppleAssetServicing {
         var available = true
         var assetTypes: [String: String] = Dictionary(
@@ -86,7 +92,7 @@ import Testing
     ) -> (AppleIntelligenceService, FakeAssets, FakePreferences, FakeProfiles, URL) {
         let folder = directory ?? FileManager.default.temporaryDirectory
             .appendingPathComponent("sift-apple-ai-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: folder) }
+        temporaryFolders.append(folder)
         let service = AppleIntelligenceService(
             assets: assets,
             preferences: preferences,

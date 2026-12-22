@@ -15,7 +15,7 @@ import Foundation
     }
 
     deinit {
-        if let home { try FileManager.default.removeItem(at: home) }
+        if let home { try? FileManager.default.removeItem(at: home) }
     }
 
     @Test func scanMeasuresAllocatedStorageAndListsOnlyChildFolders() async throws {

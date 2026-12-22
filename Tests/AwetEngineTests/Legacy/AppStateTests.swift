@@ -78,31 +78,31 @@ import Foundation
             URL(fileURLWithPath: "/Users/fixture/Library/Containers/com.fixture.app")
         ]
         var receivedURLs: Set<URL> = []
-        let invoked = expectation(description: "app file trasher")
-        let state = AppState(
-            performStartupTasks: false,
-            appFileTrasher: { urls, completion in
-                receivedURLs = Set(urls)
-                completion(urls, false, [], [])
-                invoked.fulfill()
+        await confirmation("app file trasher") { confirm in
+            let state = AppState(
+                performStartupTasks: false,
+                appFileTrasher: { urls, completion in
+                    receivedURLs = Set(urls)
+                    completion(urls, false, [], [])
+                    confirm()
+                }
+            )
+            let items = expectedURLs.map {
+                CleanableItem(
+                    name: $0.lastPathComponent,
+                    path: $0.path,
+                    size: 100,
+                    category: .systemJunk,
+                    isSelected: true,
+                    lastModified: nil
+                )
             }
-        )
-        let items = expectedURLs.map {
-            CleanableItem(
-                name: $0.lastPathComponent,
-                path: $0.path,
-                size: 100,
-                category: .systemJunk,
-                isSelected: true,
-                lastModified: nil
+
+            await state.retryAfterFullDiskAccess(
+                items: items,
+                context: .uninstall(appName: "Fixture", failedCount: items.count)
             )
         }
-
-        await state.retryAfterFullDiskAccess(
-            items: items,
-            context: .uninstall(appName: "Fixture", failedCount: items.count)
-        )
-        await fulfillment(of: [invoked], timeout: 1)
 
         #expect((receivedURLs) == (expectedURLs))
     }
@@ -204,7 +204,7 @@ import Foundation
         state.scanSingleCategory(.userCache)
         try await waitUntil(timeout: 60) { state.scanState == .completed }
         #expect((state.categoryResults[.userCache]?.items.count) == (itemCount))
-        #expect(state.categoryResults[.userCache]?.items.allSatisfy(\.isSelected) == true)
+        #expect(state.categoryResults[.userCache]?.items.allSatisfy { $0.isSelected } == true)
 
         // Every assignment to scanState publishes, and each publication
         // invalidates the whole window. Thousands of them while one cleanup

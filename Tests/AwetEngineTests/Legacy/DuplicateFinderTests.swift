@@ -93,6 +93,7 @@ import Testing
         } catch let error as DuplicateFinderError {
             guard case .fileChanged = error else {
                 Issue.record("Unexpected error: \(error)")
+                return
             }
         }
         #expect(FileManager.default.fileExists(atPath: selected.url.path))
@@ -117,6 +118,7 @@ import Testing
         } catch let error as DuplicateFinderError {
             guard case .keeperChanged = error else {
                 Issue.record("Unexpected error: \(error)")
+                return
             }
         }
         #expect(FileManager.default.fileExists(atPath: selected.url.path))
@@ -139,6 +141,7 @@ import Testing
         } catch let error as DuplicateFinderError {
             guard case .invalidSelection(let path) = error else {
                 Issue.record("Unexpected error: \(error)")
+                return
             }
             #expect((path) == (group.keeper.url.path))
         }

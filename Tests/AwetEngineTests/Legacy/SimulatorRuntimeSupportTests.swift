@@ -3,6 +3,11 @@ import Foundation
 @testable import AwetEngine
 
 @Suite(.serialized) final class SimulatorRuntimeSupportTests {
+    private var temporaryDirectories: [URL] = []
+
+    deinit {
+        for directory in temporaryDirectories { try? FileManager.default.removeItem(at: directory) }
+    }
 
     // MARK: - JSON list parsing
 
@@ -162,11 +167,16 @@ import Foundation
     // MARK: - Missing developer tools
 
     @Test func isXcrunAvailableUsesXcodeSelectStatus() {
-        #expect(!(SimulatorRuntimeSupport.isXcrunAvailable { path, arguments in
-            #expect((path) == (SimulatorRuntimeSupport.xcodeSelectPath))
-            #expect((arguments) == (["-p"]))
+        var seenPath: String?
+        var seenArguments: [String]?
+        let unavailable = SimulatorRuntimeSupport.isXcrunAvailable { path, arguments in
+            seenPath = path
+            seenArguments = arguments
             return 2
-        }))
+        }
+        #expect(!unavailable)
+        #expect((seenPath) == (SimulatorRuntimeSupport.xcodeSelectPath))
+        #expect((seenArguments) == (["-p"]))
         #expect(SimulatorRuntimeSupport.isXcrunAvailable { _, _ in 0 })
     }
 
@@ -192,20 +202,13 @@ import Foundation
     // MARK: - Pipe draining
     @Test func runXcrunTimesOutAndKillsAStuckChild() async throws {
         let script = try makeScript(body: "#!/bin/sh\nsleep 30\n")
-        let finished = expectation(description: "xcrun timed out")
-        let box = RunResultBox()
-
-        Task.detached {
-            box.value = SimulatorRuntimeSupport.runXcrun(
+        let result = await Task.detached {
+            SimulatorRuntimeSupport.runXcrun(
                 [],
                 executablePath: script.path,
                 timeout: 0.5
             )
-            finished.fulfill()
-        }
-
-        await fulfillment(of: [finished], timeout: 5)
-        let result = try #require(box.value, "runXcrun ignored its timeout")
+        }.value
         #expect((result.status) == (-1))
         #expect(result.stderr.contains("timed out"), "\((result.stderr))")
     }
@@ -217,16 +220,9 @@ import Foundation
         print STDOUT "o" x 200000;
         print STDERR "e" x 200000;
         """)
-        let finished = expectation(description: "xcrun call returned")
-        let box = RunResultBox()
-
-        Task.detached {
-            box.value = SimulatorRuntimeSupport.runXcrun([], executablePath: script.path)
-            finished.fulfill()
-        }
-
-        await fulfillment(of: [finished], timeout: 5)
-        let result = try #require(box.value)
+        let result = await Task.detached {
+            SimulatorRuntimeSupport.runXcrun([], executablePath: script.path)
+        }.value
         #expect((result.status) == (0))
         #expect((result.stdout.count) == (200_000))
         #expect((result.stderr.count) == (200_000))
@@ -239,23 +235,16 @@ import Foundation
         let script = directory.appendingPathComponent("xcrun")
         try body.write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        temporaryDirectories.append(directory)
         return script
     }
 
 
     @Test func runXcrunDrainsBothPipesWhenStderrFillsFirst() async throws {
         let script = try makeStderrFirstScript()
-        let finished = expectation(description: "xcrun call returned")
-        let box = RunResultBox()
-
-        Task.detached {
-            box.value = SimulatorRuntimeSupport.runXcrun([], executablePath: script.path)
-            finished.fulfill()
-        }
-
-        await fulfillment(of: [finished], timeout: 2)
-        let result = try #require(box.value, "runXcrun never returned: stderr filled the pipe first")
+        let result = await Task.detached {
+            SimulatorRuntimeSupport.runXcrun([], executablePath: script.path)
+        }.value
         #expect((result.status) == (0))
         #expect((result.stdout) == ("done"))
         #expect((result.stderr.count) == (200_000))
@@ -274,18 +263,8 @@ import Foundation
         """
         try body.write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        temporaryDirectories.append(directory)
         return script
     }
 
-}
-
-private final class RunResultBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: (status: Int32, stdout: String, stderr: String)?
-
-    var value: (status: Int32, stdout: String, stderr: String)? {
-        get { lock.lock(); defer { lock.unlock() }; return stored }
-        set { lock.lock(); stored = newValue; lock.unlock() }
-    }
 }

@@ -32,6 +32,7 @@ import Foundation
 
         guard case .accepted(let kind, let project, let evidence, let git) = evaluation else {
             Issue.record("expected accepted, got \(evaluation)")
+            return
         }
         #expect((kind) == ("node_modules"))
         #expect((project.path) == (app.path))
@@ -48,6 +49,7 @@ import Foundation
 
         guard case .accepted(_, _, let evidence, let git) = evaluation else {
             Issue.record("expected accepted, got \(evaluation)")
+            return
         }
         #expect(evidence.contains("Cargo.toml"))
         #expect(evidence.contains("CACHEDIR.TAG"))

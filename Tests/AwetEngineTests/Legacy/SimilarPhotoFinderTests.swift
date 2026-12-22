@@ -140,6 +140,7 @@ import Testing
                 nil
               ) else {
             Issue.record("Could not create test image")
+            return
         }
         CGImageDestinationAddImage(destination, image, nil)
         #expect(CGImageDestinationFinalize(destination))
