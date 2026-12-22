@@ -9,7 +9,7 @@ import Darwin
 
     init() throws {
         fixtureRoot = fileManager.temporaryDirectory
-            .appendingPathComponent("SiftTmp-\(UUID().uuidString.prefix(8))", isDirectory: true)
+            .appendingPathComponent("AwetTmp-\(UUID().uuidString.prefix(8))", isDirectory: true)
         try fileManager.createDirectory(at: fixtureRoot, withIntermediateDirectories: true)
     }
 

@@ -303,7 +303,7 @@ import Foundation
     private func gitCommitAll(_ repository: URL) throws {
         try git(["init", "-q"], in: repository)
         try git(["add", "-A"], in: repository)
-        try git(["-c", "user.name=Sift Tests", "-c", "user.email=tests@sift.invalid",
+        try git(["-c", "user.name=Awet Tests", "-c", "user.email=tests@awet.invalid",
                  "commit", "-q", "--no-gpg-sign", "-m", "fixture"], in: repository)
     }
 

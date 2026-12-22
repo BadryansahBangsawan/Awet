@@ -14,11 +14,11 @@ import Foundation
 
     init() throws {
         home = fileManager.temporaryDirectory
-            .appendingPathComponent("SiftCleanupLog-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AwetCleanupLog-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
         try fileManager.createDirectory(at: home, withIntermediateDirectories: true)
         trash = fileManager.temporaryDirectory
-            .appendingPathComponent("SiftCleanupLogTrash-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AwetCleanupLogTrash-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: trash, withIntermediateDirectories: true)
         logFile = home.appendingPathComponent("cleanup.log")
         log = CleanupLog(fileURL: logFile, version: "4.2.0", build: "40")
@@ -129,14 +129,4 @@ import Foundation
         return try lines.map { try JSONDecoder().decode(CleanupLog.Record.self, from: Data($0.utf8)) }
     }
 
-    private func waitUntil(timeout: TimeInterval = 5, _ condition: () -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() {
-            guard Date() < deadline else {
-                Issue.record("Timed out waiting for removal to finish")
-                return
-            }
-            try await Task.sleep(for: .milliseconds(5))
-        }
-    }
 }

@@ -72,7 +72,7 @@ import Foundation
 
     @Test func refusesPathThroughSymlinkedParent() throws {
         let root = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("SiftEscalation-\(UUID().uuidString)")
+            .appendingPathComponent("AwetEscalation-\(UUID().uuidString)")
         let linked = root.appendingPathComponent("linked")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }

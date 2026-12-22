@@ -16,7 +16,7 @@ import Foundation
 
     init() throws {
         home = fileManager.temporaryDirectory
-            .appendingPathComponent("SiftSwap-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AwetSwap-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
         try fileManager.createDirectory(at: home, withIntermediateDirectories: true)
     }

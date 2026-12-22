@@ -10,7 +10,7 @@ import Testing
 
     init() throws {
         homeDirectory = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-Modified-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-Modified-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
         try fileManager.createDirectory(at: homeDirectory, withIntermediateDirectories: true)
     }

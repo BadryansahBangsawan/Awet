@@ -11,7 +11,7 @@ import Foundation
 
     init() throws {
         home = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-AITools-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-AITools-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
         try fileManager.createDirectory(at: home, withIntermediateDirectories: true)
     }

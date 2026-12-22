@@ -10,7 +10,7 @@ import Foundation
     init() throws {
         home = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Caches", isDirectory: true)
-            .appendingPathComponent("PureMacBackupTests-\(UUID().uuidString)")
+            .appendingPathComponent("AwetBackupTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: backupRoot, withIntermediateDirectories: true)
     }
 

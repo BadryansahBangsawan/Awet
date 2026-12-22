@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import AwetEngine
 
-/// The cleanup log is the audit trail for every path Sift removes. It is local,
+/// The cleanup log is the audit trail for every path Awet removes. It is local,
 /// append-only JSONL, and must never make a cleanup fail.
 @Suite(.serialized) final class CleanupLogTests {
     private let fileManager = FileManager.default

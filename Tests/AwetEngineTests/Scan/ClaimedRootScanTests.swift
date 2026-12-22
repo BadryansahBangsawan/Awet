@@ -2,13 +2,13 @@ import Testing
 import Foundation
 @testable import AwetEngine
 
-@Suite(.serialized) final class DashboardChipSizeTests {
+@Suite(.serialized) final class ClaimedRootScanTests {
     private let fileManager = FileManager.default
     private var fixtureHome: URL!
 
     init() throws {
         fixtureHome = fileManager.temporaryDirectory
-            .appendingPathComponent("DashboardChipSizeTests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("ClaimedRootScanTests-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: fixtureHome, withIntermediateDirectories: true)
     }
 

@@ -84,7 +84,7 @@ import Testing
 
     private func makeTemporaryFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("PureMac-SimilarPhotoFinderTests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-SimilarPhotoFinderTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         temporaryFolders.append(folder)
         return folder

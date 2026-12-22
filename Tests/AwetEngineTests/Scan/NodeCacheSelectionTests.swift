@@ -10,7 +10,7 @@ import Foundation
 
     init() throws {
         home = fileManager.temporaryDirectory
-            .appendingPathComponent("Sift-NodeCache-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-NodeCache-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
         try fileManager.createDirectory(at: home, withIntermediateDirectories: true)
     }

@@ -12,7 +12,7 @@ import Foundation
 
     init() throws {
         home = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeArchives-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-XcodeArchives-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
         try fileManager.createDirectory(at: home, withIntermediateDirectories: true)
         try createFile("Library/Developer/Xcode/Archives/2024-05-02/App 1.4.xcarchive/Info.plist")

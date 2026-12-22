@@ -14,11 +14,11 @@ import Foundation
     private func assertXcodeJunkIncludesManagedDerivedDataForEachWorkspace(tool: String) async throws {
         let fileManager = FileManager.default
         let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-XcodeBuildMCP-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: temporaryHome) }
 
         let workspaceRoot = temporaryHome
-            .appendingPathComponent("Library/Developer/\(tool)/workspaces/PureMac-59316969cafe", isDirectory: true)
+            .appendingPathComponent("Library/Developer/\(tool)/workspaces/Awet-59316969cafe", isDirectory: true)
         let derivedData = workspaceRoot.appendingPathComponent("DerivedData", isDirectory: true)
         let logs = workspaceRoot.appendingPathComponent("logs", isDirectory: true)
         let outsideDirectory = temporaryHome.appendingPathComponent("outside", isDirectory: true)
@@ -49,7 +49,7 @@ import Foundation
             },
             "Expected \(expectedPath); scanned: \(result.items.map(\.path))"
         )
-        #expect((item.name) == ("\(tool): PureMac"))
+        #expect((item.name) == ("\(tool): Awet"))
         #expect(!(item.isSelected))
         #expect(!(result.items.contains { $0.path == logs.path }))
         #expect(!(result.items.contains { $0.path == symlinkedDerivedData.path }))
@@ -58,7 +58,7 @@ import Foundation
     @Test func symlinkedXcodeBuildMCPRootIsNotScanned() async throws {
         let fileManager = FileManager.default
         let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-RootLink-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-XcodeBuildMCP-RootLink-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: temporaryHome) }
 
         let externalRoot = temporaryHome
@@ -82,7 +82,7 @@ import Foundation
     @Test func cleaningRejectsManagedPathWhoseRootResolvesOutsideManagedStorage() async throws {
         let fileManager = FileManager.default
         let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-CleanRootLink-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-XcodeBuildMCP-CleanRootLink-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: temporaryHome) }
 
         let externalRoot = temporaryHome
@@ -118,7 +118,7 @@ import Foundation
     @Test func xcodeJunkIncludesLegacySharedDerivedData() async throws {
         let fileManager = FileManager.default
         let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-Legacy-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-XcodeBuildMCP-Legacy-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: temporaryHome) }
 
         let legacyDerivedData = temporaryHome
@@ -140,7 +140,7 @@ import Foundation
     @Test func trashedManagedDerivedDataIsNotCountedAsFreedSpace() async throws {
         let fileManager = FileManager.default
         let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-TrashFreed-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-XcodeBuildMCP-TrashFreed-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: temporaryHome) }
 
         let managedRoot = temporaryHome
@@ -165,7 +165,7 @@ import Foundation
     @Test func cleaningLegacySharedDerivedDataMovesToTrashWithoutWorkspaceLock() async throws {
         let fileManager = FileManager.default
         let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-LegacyClean-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-XcodeBuildMCP-LegacyClean-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: temporaryHome) }
 
         let managedRoot = temporaryHome
@@ -199,11 +199,11 @@ import Foundation
     @Test func workspaceManagedDerivedDataTrashedCountsNoFreedSpace() async throws {
         let fileManager = FileManager.default
         let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-WorkspaceFreed-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-XcodeBuildMCP-WorkspaceFreed-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: temporaryHome) }
 
         let workspaceRoot = temporaryHome
-            .appendingPathComponent("Library/Developer/XcodeBuildMCP/workspaces/PureMac-59316969cafe", isDirectory: true)
+            .appendingPathComponent("Library/Developer/XcodeBuildMCP/workspaces/Awet-59316969cafe", isDirectory: true)
         let derivedData = workspaceRoot.appendingPathComponent("DerivedData", isDirectory: true)
         let logs = workspaceRoot.appendingPathComponent("logs", isDirectory: true)
         try fileManager.createDirectory(at: derivedData, withIntermediateDirectories: true)
@@ -213,7 +213,7 @@ import Foundation
         try Data(repeating: 0xCD, count: 256).write(to: logs.appendingPathComponent("build.log"))
 
         let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
-        let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: PureMac" })
+        let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: Awet" })
         let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
@@ -230,7 +230,7 @@ import Foundation
     @Test func ordinaryXcodeDerivedDataStillCountsAsFreedSpace() async throws {
         let fileManager = FileManager.default
         let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-Xcode-DerivedDataFreed-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-Xcode-DerivedDataFreed-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: temporaryHome) }
 
         let derivedDataRoot = temporaryHome.appendingPathComponent("Library/Developer/Xcode/DerivedData", isDirectory: true)
@@ -253,7 +253,7 @@ import Foundation
     @Test func mixedBatchFreesOnlyTheUnlinkedBytes() async throws {
         let fileManager = FileManager.default
         let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-Xcode-MixedFreed-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-Xcode-MixedFreed-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: temporaryHome) }
 
         let managed = temporaryHome.appendingPathComponent("Library/Developer/XcodeBuildMCP/DerivedData", isDirectory: true)
@@ -281,11 +281,11 @@ import Foundation
     private func assertCleaningManagedDerivedDataLeavesWorkspaceStateIntact(tool: String) async throws {
         let fileManager = FileManager.default
         let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-Clean-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-XcodeBuildMCP-Clean-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: temporaryHome) }
 
         let workspaceRoot = temporaryHome
-            .appendingPathComponent("Library/Developer/\(tool)/workspaces/PureMac-59316969cafe", isDirectory: true)
+            .appendingPathComponent("Library/Developer/\(tool)/workspaces/Awet-59316969cafe", isDirectory: true)
         let derivedData = workspaceRoot.appendingPathComponent("DerivedData", isDirectory: true)
         let preservedDirectories = ["logs", "state", "locks", "result-bundles", "test-products"].map {
             workspaceRoot.appendingPathComponent($0, isDirectory: true)
@@ -300,7 +300,7 @@ import Foundation
             .write(to: derivedData.appendingPathComponent("build-product"))
 
         let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
-        let item = try #require(scan.items.first { $0.name == "\(tool): PureMac" })
+        let item = try #require(scan.items.first { $0.name == "\(tool): Awet" })
         let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome)
             .cleanItems([item])
 
@@ -325,7 +325,7 @@ import Foundation
         let managedRoot = "/Users/tester/Library/Developer/XcodeBuildMCP"
 
         #expect(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
-            "\(managedRoot)/workspaces/PureMac-59316969cafe/DerivedData",
+            "\(managedRoot)/workspaces/Awet-59316969cafe/DerivedData",
             homeDirectory: home
         ))
         #expect(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
@@ -333,23 +333,23 @@ import Foundation
             homeDirectory: home
         ))
         #expect(!(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
-            "\(managedRoot)/workspaces/PureMac-59316969cafe/logs",
+            "\(managedRoot)/workspaces/Awet-59316969cafe/logs",
             homeDirectory: home
         )))
         #expect(!(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
-            "\(managedRoot)/workspaces/PureMac-59316969cafe",
+            "\(managedRoot)/workspaces/Awet-59316969cafe",
             homeDirectory: home
         )))
         #expect(!(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
-            "\(managedRoot)-backup/workspaces/PureMac-59316969cafe/DerivedData",
+            "\(managedRoot)-backup/workspaces/Awet-59316969cafe/DerivedData",
             homeDirectory: home
         )))
         #expect(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
-            "/Users/tester/Library/Developer/MobileBuildMCP/workspaces/PureMac-59316969cafe/DerivedData",
+            "/Users/tester/Library/Developer/MobileBuildMCP/workspaces/Awet-59316969cafe/DerivedData",
             homeDirectory: home
         ))
         #expect(!(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
-            "/Users/tester/Library/Developer/MobileBuildMCP/workspaces/PureMac-59316969cafe/logs",
+            "/Users/tester/Library/Developer/MobileBuildMCP/workspaces/Awet-59316969cafe/logs",
             homeDirectory: home
         )))
     }
@@ -357,13 +357,13 @@ import Foundation
     @Test func symlinkedHomeScanOutputCanStillBeCleaned() async throws {
         let fileManager = FileManager.default
         let container = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-HomeLink-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-XcodeBuildMCP-HomeLink-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: container) }
 
         let realHome = container.appendingPathComponent("real-home", isDirectory: true)
         let linkedHome = container.appendingPathComponent("linked-home", isDirectory: true)
         let derivedData = realHome
-            .appendingPathComponent("Library/Developer/XcodeBuildMCP/workspaces/PureMac-59316969cafe/DerivedData", isDirectory: true)
+            .appendingPathComponent("Library/Developer/XcodeBuildMCP/workspaces/Awet-59316969cafe/DerivedData", isDirectory: true)
         try fileManager.createDirectory(at: derivedData, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: container, withIntermediateDirectories: true)
         try fileManager.createSymbolicLink(at: linkedHome, withDestinationURL: realHome)
@@ -371,7 +371,7 @@ import Foundation
             .write(to: derivedData.appendingPathComponent("build-product"))
 
         let scan = await ScanEngine(homeDirectory: linkedHome).scanCategory(.xcodeJunk)
-        let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: PureMac" })
+        let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: Awet" })
         let result = await CleaningEngine(cleanupLog: .test, homeDirectory: linkedHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
@@ -382,7 +382,7 @@ import Foundation
     @Test func cleaningRejectsDerivedDataSymlinkToAnotherManagedWorkspace() async throws {
         let fileManager = FileManager.default
         let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-ManagedLink-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-XcodeBuildMCP-ManagedLink-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: temporaryHome) }
 
         let workspaces = temporaryHome
@@ -423,11 +423,11 @@ import Foundation
     private func assertCleaningSkipsDerivedDataWhenLifecycleLockIsHeld(tool: String) async throws {
         let fileManager = FileManager.default
         let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-Lock-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-XcodeBuildMCP-Lock-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: temporaryHome) }
 
         let workspaceRoot = temporaryHome
-            .appendingPathComponent("Library/Developer/\(tool)/workspaces/PureMac-59316969cafe", isDirectory: true)
+            .appendingPathComponent("Library/Developer/\(tool)/workspaces/Awet-59316969cafe", isDirectory: true)
         let derivedData = workspaceRoot.appendingPathComponent("DerivedData", isDirectory: true)
         let lockDir = workspaceRoot
             .appendingPathComponent("locks/filesystem-lifecycle.lock", isDirectory: true)
@@ -448,7 +448,7 @@ import Foundation
         try ownerData.write(to: lockDir.appendingPathComponent("owner.json"))
 
         let item = CleanableItem(
-            name: "\(tool): PureMac",
+            name: "\(tool): Awet",
             path: derivedData.path,
             size: 4_096,
             category: .xcodeJunk,
@@ -466,7 +466,7 @@ import Foundation
     @Test func symlinkedHomeAllowlistsOrdinaryCachesConsistently() async throws {
         let fileManager = FileManager.default
         let container = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-CacheHome-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-XcodeBuildMCP-CacheHome-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: container) }
 
         let realHome = container.appendingPathComponent("real-home", isDirectory: true)
@@ -496,7 +496,7 @@ import Foundation
     @Test func symlinkedHomeStillRefusesCloudProviderState() async throws {
         let fileManager = FileManager.default
         let container = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-ProviderHome-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-XcodeBuildMCP-ProviderHome-\(UUID().uuidString)", isDirectory: true)
         defer { try? fileManager.removeItem(at: container) }
 
         let realHome = container.appendingPathComponent("real-home", isDirectory: true)

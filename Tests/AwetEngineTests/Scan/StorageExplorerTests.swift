@@ -8,7 +8,7 @@ import Foundation
 
     init() throws {
         temporaryRoot = FileManager.default.temporaryDirectory
-            .appendingPathComponent("PureMacStorageExplorerTests-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AwetStorageExplorerTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: temporaryRoot, withIntermediateDirectories: true)
     }
 
@@ -44,7 +44,7 @@ import Foundation
         try FileManager.default.linkItem(at: source, to: hardLink)
 
         let outside = temporaryRoot.deletingLastPathComponent()
-            .appendingPathComponent("PureMacStorageExplorerOutside-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AwetStorageExplorerOutside-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: outside) }
         try Data(repeating: 0x7F, count: 2_000_000)

@@ -11,7 +11,7 @@ import Foundation
         savedExclusions = UserDefaults.standard.stringArray(forKey: CleanupExclusions.defaultsKey)
         UserDefaults.standard.set([], forKey: CleanupExclusions.defaultsKey)
         fixtureRoot = fileManager.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Caches/PureMacTests-\(UUID().uuidString)")
+            .appendingPathComponent("Library/Caches/AwetTests-\(UUID().uuidString)")
         try fileManager.createDirectory(at: fixtureRoot, withIntermediateDirectories: true)
     }
 
@@ -221,21 +221,3 @@ import Foundation
 
 }
 
-/// Thread-safe collector for progress fractions reported by CleaningEngine.
-private final class FractionRecorder: @unchecked Sendable {
-    private let lock = NSLock()
-    private var values: [Double] = []
-
-    func record(_ fraction: Double) {
-        lock.lock()
-        values.append(fraction)
-        lock.unlock()
-    }
-
-    var fractions: [Double] {
-        lock.lock()
-        defer { lock.unlock() }
-        return values
-    }
-
-}

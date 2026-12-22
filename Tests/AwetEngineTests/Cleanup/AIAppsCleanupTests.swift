@@ -8,7 +8,7 @@ import Foundation
 
     init() throws {
         fixtureHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-AIApps-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-AIApps-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
         try fileManager.createDirectory(at: fixtureHome, withIntermediateDirectories: true)
     }

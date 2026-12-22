@@ -27,7 +27,7 @@ import Foundation
         UserDefaults.standard.set(false, forKey: ScanEngine.treatICloudPlaceholdersAsFilesKey)
 
         home = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-PersonalFiles-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Awet-PersonalFiles-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
         try fileManager.createDirectory(at: home, withIntermediateDirectories: true)
     }
