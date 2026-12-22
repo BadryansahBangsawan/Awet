@@ -11,7 +11,9 @@ final class HelperBench {
     var lowPowerSwitches: [Bool] = []
     /// What macOS would do with the helper's requests.
     private(set) var keepsAwake = false
-    private(set) var bookedWake: Date?
+    /// macOS keeps every wake it was asked for, and can only cancel all of them.
+    private var bookedWakes: [Date] = []
+    var bookedWake: Date? { bookedWakes.filter { $0.timeIntervalSince1970 > mac.uptime }.min() }
     var refusesWakes = false
     var wakesByTimer = true
     var system = "26.6.2"
@@ -41,10 +43,10 @@ final class HelperBench {
                 setLowPowerMode: { [unowned self] in lowPowerSwitches.append($0) },
                 setKeepAwake: { [unowned self] in keepsAwake = $0 },
                 scheduleWake: { [unowned self] in
-                    if !refusesWakes { bookedWake = $0 }
+                    if !refusesWakes { bookedWakes.append($0) }
                     return !refusesWakes
                 },
-                cancelWake: { [unowned self] in bookedWake = nil }, wokenByTimer: { [unowned self] in wakesByTimer }, system: system,
+                cancelWake: { [unowned self] in bookedWakes = [] }, wokenByTimer: { [unowned self] in wakesByTimer }, system: system,
                 findApp: { [unowned self] _ in app },
                 now: { [mac] in Date(timeIntervalSince1970: mac.uptime) }, uptime: { [mac] in mac.uptime }))
     }
@@ -69,8 +71,7 @@ final class HelperBench {
         let end = mac.uptime + hours * 3600
         mac.isFullyAwake = false
         while mac.uptime < end {
-            let wake = bookedWake.map { $0.timeIntervalSince1970 + late } ?? end
-            bookedWake = nil
+            let wake = takeBookedWake().map { $0.timeIntervalSince1970 + late } ?? end
             mac.advance(max(0, min(wake, end) - mac.uptime))
             guard mac.uptime < end else { break }
             for _ in 0..<10 { mac.advance(core.tick()) }
@@ -79,8 +80,9 @@ final class HelperBench {
 
     /// The wake macOS would carry out next. It is used up by asking.
     func takeBookedWake() -> Date? {
-        defer { bookedWake = nil }
-        return bookedWake
+        let next = bookedWake
+        bookedWakes.removeAll { $0 == next }
+        return next
     }
 
     func wakeUp() {
