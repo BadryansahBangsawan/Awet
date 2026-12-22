@@ -16,6 +16,7 @@ enum SnapshotData {
         models.control = control(name)
         models.clipboard = clipboard(name)
         models.note = note(name)
+        models.camera = CameraModel(fixed: camera(name))
         return models
     }
 
@@ -99,6 +100,15 @@ enum SnapshotData {
         return NoteModel(
             file: SavedFile(nil), fixed: name == "notes-empty" ? "" : text, state: name == "notes-unreadable" ? .unreadable : nil,
             isUnsaved: name == "notes-unsaved")
+    }
+
+    private static func camera(_ name: String) -> CameraModel.State {
+        switch name {
+        case "camera-ask": .needsPermission
+        case "camera-denied": .denied
+        case "camera-failed": .failed
+        default: .starting
+        }
     }
 
     private static func fill(_ log: NewsLog) {

@@ -51,9 +51,9 @@ final class NoticeToken {
     private let center: NotificationCenter
     private let observer: NSObjectProtocol
 
-    init(_ center: NotificationCenter, _ name: Notification.Name, _ run: @escaping @Sendable () -> Void) {
+    init(_ center: NotificationCenter, _ name: Notification.Name, object: Any? = nil, _ run: @escaping @Sendable () -> Void) {
         self.center = center
-        observer = center.addObserver(forName: name, object: nil, queue: nil) { _ in run() }
+        observer = center.addObserver(forName: name, object: object, queue: nil) { _ in run() }
     }
     deinit { center.removeObserver(observer) }
 }

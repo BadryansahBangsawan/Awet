@@ -21,6 +21,7 @@ struct PageModels {
     var control = ControlModel()
     var clipboard = ClipboardModel()
     var note = NoteModel()
+    var camera = CameraModel()
 
     func feed(_ page: IslandPage) -> (any PageFeed)? {
         switch page {
@@ -29,6 +30,7 @@ struct PageModels {
         case .downloads: downloads
         case .sound: sound
         case .notes: note
+        case .camera: camera
         default: nil
         }
     }

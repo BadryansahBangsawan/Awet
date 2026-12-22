@@ -60,6 +60,7 @@ struct AllPage: View {
         case .controls: .slidersHorizontal
         case .clipboard: .clipboard
         case .notes: .notebookPen
+        case .camera: .camera
         default: .bot
         }
     }

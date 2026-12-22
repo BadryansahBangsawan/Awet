@@ -12,6 +12,7 @@ extension CompanionController {
         "controls", "controls-awake", "controls-open", "controls-denied",
         "clipboard", "clipboard-empty", "clipboard-denied",
         "notes", "notes-empty", "notes-unsaved", "notes-unreadable",
+        "camera", "camera-ask", "camera-denied", "camera-failed", "all", "all-pages", "mascot-bubble",
     ]
 
     public static func snapshot(name: String) -> NSImage {

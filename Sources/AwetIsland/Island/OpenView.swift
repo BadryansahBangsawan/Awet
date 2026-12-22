@@ -36,6 +36,7 @@ struct OpenView: View {
         case .page(.controls): ControlPage(model: model)
         case .page(.clipboard): ClipboardPage(model: model)
         case .page(.notes): NotesPage(model: model)
+        case .page(.camera): CameraPage(model: model)
         case .page(.notifications): NotificationsPage(model: model)
         case .page, .all: AllPage(model: model)
         }
