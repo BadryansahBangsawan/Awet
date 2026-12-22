@@ -283,12 +283,14 @@ final class Fixture {
         )
     }
 
-    func createContainer(_ relativePath: String, identifier: String, creator: String? = nil) throws {
+    @discardableResult
+    func createContainer(_ relativePath: String, identifier: String, creator: String? = nil) throws -> URL {
         let directory = try createDirectory(relativePath)
         var plist: [String: Any] = ["MCMMetadataIdentifier": identifier]
         if let creator { plist["MCMMetadataCreator"] = creator }
         let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
         try data.write(to: directory.appendingPathComponent(".com.apple.containermanagerd.metadata.plist"))
+        return directory
     }
 
     static func entitlementsXML(groups: [String]) -> String {

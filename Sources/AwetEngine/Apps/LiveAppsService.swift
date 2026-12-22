@@ -337,6 +337,9 @@ public final class LiveAppsService: AppsService {
         if let cached = evidenceCache[app.id], let summaries = summaryCache[app.id] {
             return (cached, summaries)
         }
+        if apps.value == nil {
+            await loadApps()
+        }
         let allApps = apps.value ?? []
         let environment = env
         let result = await Task.detached(priority: .userInitiated) { () -> (AppEvidence, [InstalledAppSummary]) in
@@ -368,12 +371,12 @@ public final class LiveAppsService: AppsService {
                 if Task.isCancelled { break }
                 if url.pathExtension.lowercased() == "app" {
                     enumerator.skipDescendants()
-                    let path = url.standardizedFileURL.path
-                    guard !path.hasPrefix("/System/"), seenPaths.insert(path).inserted else { continue }
-                    guard let meta = BundleMetadataReader.read(at: url) else { continue }
+                    let appURL = url.standardizedFileURL
+                    guard !appURL.path.hasPrefix("/System/"), seenPaths.insert(appURL.path).inserted else { continue }
+                    guard let meta = BundleMetadataReader.read(at: appURL) else { continue }
                     let bundleID = meta.bundleID
                     result.append(AppInfo(
-                        url: url,
+                        url: appURL,
                         bundleID: bundleID,
                         name: meta.displayName,
                         version: meta.version,
