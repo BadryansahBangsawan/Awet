@@ -78,6 +78,7 @@ struct BatteryFace: Equatable {
         case .calibrating: return one(.refreshCw, t("macOS kalibrasi"))
         case .helperMissing: return one(.shieldAlert, t("Belum bisa ditahan"))
         case .conflict(let apps): return one(.triangleAlert, t("Bentrok sama %@", apps.first ?? t("app lain")))
+        case .unreadable: return one(.circleHelp, t("Baterai belum kebaca"))
         case .unsupported: return one(.circleHelp, t("Mac ini belum didukung"))
         }
     }
