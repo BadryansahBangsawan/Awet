@@ -58,6 +58,10 @@ struct RailVessel: View, Animatable {
                 block(top, 13.5, 9 - (1 - update) * 8 - abs(slosh) * 4, .float)
             }
             glass(c, 5.5, 3, 23, 24, 8)
+        case .setup:
+            tile(c, CGRect(x: 4.5, y: 3 + abs(slosh) * 2, width: 12, height: 23), .onTank)
+            tile(c, CGRect(x: 19, y: 3 - abs(slosh) * 3, width: 11, height: 10), .float)
+            tile(c, CGRect(x: 19, y: 16 + slosh * 2, width: 11, height: 10), .water)
         case .mac:
             liquid(c, 7, 12, 20, 8, 3, .water)
             let screen = Path(roundedRect: CGRect(x: 6.9, y: 5.4, width: 20.2, height: 14.7), cornerRadius: 2.7, style: .circular)
@@ -96,6 +100,10 @@ struct RailVessel: View, Animatable {
         path.addQuarter(to: CGPoint(x: x, y: y + h - r), corner: CGPoint(x: x, y: y + h), radius: r)
         path.closeSubpath()
         c.fill(path, with: .color(color))
+    }
+
+    private func tile(_ c: GraphicsContext, _ rect: CGRect, _ color: Color) {
+        c.fill(Path(roundedRect: rect, cornerRadius: 3.5, style: .circular), with: .color(color))
     }
 
     private func block(_ c: GraphicsContext, _ x: CGFloat, _ y: CGFloat, _ color: Color) {

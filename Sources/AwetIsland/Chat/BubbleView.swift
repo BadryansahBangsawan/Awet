@@ -21,7 +21,9 @@ struct BubbleView: View {
 
     @ViewBuilder
     private var content: some View {
-        if let bubble = chat.bubble {
+        if let bubble = chat.bubble, !bubble.setups.isEmpty {
+            SetupChoices(bubble: bubble)
+        } else if let bubble = chat.bubble {
             VStack(alignment: .leading, spacing: 12) {
                 if bubble.text.count > Self.longText {
                     ScrollView { words(bubble).frame(width: Self.textWidth, alignment: .leading) }
@@ -30,6 +32,7 @@ struct BubbleView: View {
                 } else {
                     words(bubble).frame(maxWidth: Self.textWidth, alignment: .leading)
                 }
+                if !bubble.logos.isEmpty { SetupLogos(apps: bubble.logos, size: 24, spacing: 8) }
                 if !bubble.actions.isEmpty { buttons(bubble.actions).opacity(chat.isTalking ? 0 : 1).disabled(chat.isTalking) }
             }
         } else {

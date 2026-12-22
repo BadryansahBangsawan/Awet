@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         SingleInstance.listen { [weak self] in self?.open(nil) }
         startNotices()
         Composition.start(services)
+        Composition.registerShortcuts(services) { [weak self] in self?.open(CompanionTarget($0)) }
         followPreferences()
         if LaunchRules.showsWindow(atLogin: atLogin) { open(nil) }
     }
@@ -71,6 +72,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ) {
             NSApp.setActivationPolicy(.accessory)
         }
+    }
+
+    private func open(_ target: CompanionTarget) {
+        open(target.room, request: target.request)
     }
 
     /// The request is the app's path, which is also `AppInfo.id`.
@@ -113,8 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func startCompanion() {
         let companion = CompanionController(services: services)
         companion.openMainWindow = { [weak self] name in
-            let target = CompanionTarget(name)
-            self?.open(target.room, request: target.request)
+            self?.open(CompanionTarget(name))
         }
         self.companion = companion
         companion.start()
@@ -177,12 +181,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 }
 
-/// What the island and the mascot ask for: a room's raw value, or "mascot" for the picker in Settings.
+/// What the island, the mascot and a shortcut ask for: a room's raw value, "mascot" for the picker in Settings,
+/// or "setup:" and what the Setup room should do.
 struct CompanionTarget: Equatable {
     var room: Room?
     var request: String?
 
     init(_ name: String) {
+        if name.hasPrefix("setup:") {
+            (room, request) = (.setup, String(name.dropFirst(6)))
+            return
+        }
         room = name == "mascot" ? .settings : Room(rawValue: name)
         request = name == "mascot" ? "mascot" : nil
     }

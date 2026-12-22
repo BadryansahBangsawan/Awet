@@ -2,6 +2,7 @@ import AppKit
 import AwetBattery
 import AwetCore
 import AwetScreens
+import AwetSetups
 import AwetUI
 import SwiftUI
 
@@ -14,22 +15,36 @@ enum Composition {
             services.preferences.onboardingDone = true
             return services
         }
+        let battery = LiveBatteryService()
+        let preferences = Preferences()
         return AppServices(
-            battery: LiveBatteryService(),
+            battery: battery,
             // Not wired yet: replace each stand-in with the real service when its module is merged.
             cleanup: EmptyCleanup(), duplicates: EmptyDuplicates(), spaceMap: EmptySpaceMap(), apps: EmptyApps(),
             system: EmptySystem(), agents: EmptyAgents(),
-            updater: LiveUpdater(), preferences: Preferences())
+            updater: LiveUpdater(),
+            setups: LiveSetupService(mode: SetupMacMode(battery: battery, preferences: preferences)), preferences: preferences)
     }
 
     /// Starts what reads in the background.
     static func start(_ services: AppServices) {
         (services.battery as? LiveBatteryService)?.start()
+        (services.setups as? LiveSetupService)?.start()
     }
 
     /// The helper keeps the limit by itself, so stopping never touches charging.
     static func stop(_ services: AppServices) {
         (services.battery as? LiveBatteryService)?.stop()
+        (services.setups as? LiveSetupService)?.stop()
+    }
+
+    private static var shortcuts: SetupShortcuts?
+
+    /// A shortcut per setup, also while Awet is in the background.
+    static func registerShortcuts(_ services: AppServices, showWindow: @escaping (String) -> Void) {
+        let keys = SetupHotKeys()
+        SetupHotKeys.shared = keys
+        shortcuts = SetupShortcuts(setups: services.setups, keys: keys, showWindow: showWindow)
     }
 
     /// What Setelan asks of the app itself. A demo never touches the real login item.
