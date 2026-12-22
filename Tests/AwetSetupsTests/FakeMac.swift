@@ -1,6 +1,7 @@
 import AwetCore
 import CoreGraphics
 import Foundation
+import Testing
 @testable import AwetSetups
 
 /// A Mac made of lists. Nothing here opens, quits or moves anything real.
@@ -93,6 +94,9 @@ final class FakeMac: AppControl, FileLooking, PageReading, WindowControl, Survey
     var paths: Set<String> = []
     var disksByName: Set<String> = []
     func exists(_ path: String) -> Bool { locked { path == "/Users/tes" || paths.contains(path) } }
+    /// Paths that exist but are a program or an app, not a folder.
+    var programs: Set<String> = []
+    func isFolder(_ path: String) -> Bool { exists(path) && !locked { programs.contains(path) } }
     func diskNames() -> Set<String> { locked { disksByName } }
 
     // Pages
@@ -170,7 +174,11 @@ final class FakeMac: AppControl, FileLooking, PageReading, WindowControl, Survey
     }
     /// Waiting costs a moment of real time and none of the fake one. Not less than this: 20 seconds are 200 looks, and
     /// real work that is slow on a busy Mac must be done before they are over.
-    func sleep(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(10)) }
+    func sleep(_ seconds: Double) async {
+        repeat { try? await Task.sleep(for: .milliseconds(10)) } while seconds == 10 && locked { holdsSettling } && !Task.isCancelled
+    }
+    /// Keeps the ten seconds after waking from passing.
+    var holdsSettling = false
     func wait(until date: Date) async {
         await withCheckedContinuation { done in
             let passed = locked {
@@ -242,6 +250,16 @@ struct Bench {
             outside: Outside(
                 apps: mac, files: mac, pages: mac, windows: mac, survey: mac, processes: mac, clock: mac, home: "/Users/tes", ownBundleID: "com.awet.app"),
             events: mac, desk: desk, mode: mode, folder: folder)
+    }
+    func sleepNow() async {
+        mac.send(.willSleep)
+        #expect(await eventually { !service.isAwake })
+    }
+    /// Until the Mac has settled and everything was looked at again.
+    func wake() async {
+        mac.send(.didWake)
+        #expect(await eventually { service.isAwake })
+        await service.settling?.value
     }
     func app(_ id: String) -> SetupItem { SetupItem(.app(mac.installed[id] ?? AppReference(bundleID: id, name: id))) }
     @discardableResult func save(_ name: String = "Ngoding", _ items: [SetupItem] = [], change: (inout WorkSetup) -> Void = { _ in }) -> WorkSetup {

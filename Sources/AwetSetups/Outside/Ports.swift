@@ -36,6 +36,8 @@ protocol AppControl: Sendable {
 
 protocol FileLooking: Sendable {
     func exists(_ path: String) -> Bool
+    /// A real folder: not a file, not an app or another bundle, also not through a link.
+    func isFolder(_ path: String) -> Bool
     /// The connected disks under /Volumes, by name.
     func diskNames() -> Set<String>
 }

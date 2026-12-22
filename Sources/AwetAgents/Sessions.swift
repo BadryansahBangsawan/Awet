@@ -2,35 +2,10 @@ import Foundation
 import CoreServices
 import AwetCore
 
-enum SessionsFile {
-    static func forEachLine(at url: URL, _ body: (String) -> Void) {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return }
-        defer { try? handle.close() }
-        var pending = Data()
-        while true {
-            let chunk: Data?
-            do {
-                chunk = try handle.read(upToCount: 64 * 1024)
-            } catch {
-                break
-            }
-            guard let chunk, !chunk.isEmpty else { break }
-            pending.append(chunk)
-            while let index = pending.firstIndex(of: 0x0A) {
-                let lineData = pending.subdata(in: pending.startIndex..<index)
-                pending.removeSubrange(pending.startIndex...index)
-                if let line = String(data: lineData, encoding: .utf8), !line.isEmpty { body(line) }
-            }
-            if pending.count > 1_000_000 { pending.removeAll() }
-        }
-        if !pending.isEmpty, let line = String(data: pending, encoding: .utf8), !line.isEmpty { body(line) }
-    }
-}
-
 enum ClaudeSessionParser {
     static func session(from data: Data, isAlive: (Int32) -> Bool) -> AgentSession? {
         guard let root = JSONValue.object(data) else { return nil }
-        guard let pid = JSONValue.int(root["pid"]), pid > 0, isAlive(Int32(pid)) else { return nil }
+        guard let pid = JSONValue.int(root["pid"]).flatMap(Int32.init(exactly:)), pid > 0, isAlive(pid) else { return nil }
         guard let cwd = root["cwd"] as? String, !cwd.isEmpty else { return nil }
         let folder = URL(fileURLWithPath: cwd)
         let sessionID = (root["sessionId"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "claude-\(pid)"
@@ -56,54 +31,110 @@ enum ClaudeSessionParser {
     }
 }
 
-struct CodexRolloutParser {
+/// What one Codex log says so far. It only grows, so each reading goes on where the last one ended.
+struct CodexLog {
     static let liveWindow: TimeInterval = 120
+    /// A longer line holds output or a picture, never a change of state.
+    static let longestLine = 1_000_000
 
-    static func session(at url: URL, modifiedAt: Date, now: Date) -> AgentSession? {
-        var id: String?
-        var cwd: String?
-        var started: Date?
-        var taskStarted: Date?
-        var active = false
-        SessionsFile.forEachLine(at: url) { line in
-            guard let object = JSONValue.object(line) else { return }
-            switch object["type"] as? String {
-            case "session_meta":
-                guard let payload = object["payload"] as? [String: Any] else { return }
-                if id == nil { id = payload["id"] as? String }
-                if cwd == nil { cwd = payload["cwd"] as? String }
-                if started == nil { started = JSONValue.date(payload["timestamp"]) }
-            case "event_msg":
-                guard let payload = object["payload"] as? [String: Any], let type = payload["type"] as? String else { return }
-                switch type {
-                case "task_started":
-                    active = true
-                    taskStarted = JSONValue.date(object["timestamp"]) ?? taskStarted
-                case "task_complete": active = false
-                default: break
-                }
-            default:
-                break
+    private enum Turn { case none, open, complete, aborted }
+    private var id: String?
+    private var cwd: String?
+    private var started: Date?
+    private var taskStarted: Date?
+    private var turn = Turn.none
+    /// The start of the first line that was not whole yet.
+    private var offset: UInt64 = 0
+    private var skipsLine = false
+    private var seen: (size: UInt64, modified: Date)?
+
+    mutating func update(from url: URL, size: UInt64, modified: Date) {
+        if let seen, seen.size == size, seen.modified == modified { return }
+        // Shorter than before: another file under the same name.
+        if size < max(offset, seen?.size ?? 0) { self = CodexLog() }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return }
+        defer { try? handle.close() }
+        guard (try? handle.seek(toOffset: offset)) != nil else { return }
+        seen = (size, modified)
+        var pending = Data()
+        while let chunk = try? handle.read(upToCount: 256 * 1024), !chunk.isEmpty {
+            pending.append(chunk)
+            var start = pending.startIndex
+            while let end = pending[start...].firstIndex(of: 0x0A) {
+                if skipsLine { skipsLine = false } else { take(pending[start..<end]) }
+                offset += UInt64(end - start + 1)
+                start = end + 1
+            }
+            pending = Data(pending[start...])
+            if skipsLine || pending.count > Self.longestLine {
+                offset += UInt64(pending.count)
+                pending = Data()
+                skipsLine = true
             }
         }
+        // Perhaps still being written. It is read once more next time, and says the same then.
+        if !pending.isEmpty { take(pending) }
+    }
+
+    private mutating func take(_ line: Data) {
+        guard let object = JSONValue.object(line), let payload = object["payload"] as? [String: Any] else { return }
+        switch object["type"] as? String {
+        case "session_meta":
+            if id == nil { id = payload["id"] as? String }
+            if cwd == nil { cwd = payload["cwd"] as? String }
+            if started == nil { started = JSONValue.date(payload["timestamp"]) }
+        case "event_msg":
+            switch payload["type"] as? String {
+            case "task_started":
+                turn = .open
+                taskStarted = JSONValue.date(object["timestamp"]) ?? taskStarted
+            case "task_complete": turn = .complete
+            case "turn_aborted": turn = .aborted
+            default: break
+            }
+        default: break
+        }
+    }
+
+    func session(at url: URL, modifiedAt: Date, now: Date) -> AgentSession? {
         guard let cwd, !cwd.isEmpty else { return nil }
+        // A turn that is open but quiet may be a long command or a dead process; neither is a finish. A stopped one is
+        // no finish either.
+        if turn == .aborted || turn == .open && now.timeIntervalSince(modifiedAt) > Self.liveWindow { return nil }
         let folder = URL(fileURLWithPath: cwd)
-        // A turn that is open but quiet may be a long command or a dead process; neither is a finish.
-        if active, now.timeIntervalSince(modifiedAt) > liveWindow { return nil }
         return AgentSession(
             id: id ?? url.deletingPathExtension().lastPathComponent,
             tool: .codex,
             project: folder.lastPathComponent,
             folder: folder,
-            state: active ? .working : .done,
+            state: turn == .open ? .working : .done,
             since: taskStarted ?? started ?? modifiedAt
         )
+    }
+}
+
+/// The logs of the last readings, kept between them. Only the files of the latest reading stay.
+final class CodexLogs: @unchecked Sendable {
+    private let lock = NSLock()
+    private var logs: [String: CodexLog] = [:]
+    var count: Int { lock.withLock { logs.count } }
+
+    func sessions(of files: [(url: URL, size: UInt64, modified: Date)], now: Date) -> [AgentSession] {
+        lock.withLock {
+            let paths = Set(files.map(\.url.path))
+            logs = logs.filter { paths.contains($0.key) }
+            return files.compactMap { file in
+                logs[file.url.path, default: CodexLog()].update(from: file.url, size: file.size, modified: file.modified)
+                return logs[file.url.path]?.session(at: file.url, modifiedAt: file.modified, now: now)
+            }
+        }
     }
 }
 
 struct SessionsReader: Sendable {
     var homeDirectory: URL
     var isProcessAlive: @Sendable (Int32) -> Bool
+    var codexLogs = CodexLogs()
 
     static func defaultProcessAlive(_ pid: Int32) -> Bool {
         guard pid > 0 else { return false }
@@ -147,26 +178,21 @@ struct SessionsReader: Sendable {
         let root = homeDirectory.appendingPathComponent(".codex/sessions")
         guard let enumerator = FileManager.default.enumerator(
             at: root,
-            includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey],
+            includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey],
             options: [.skipsHiddenFiles]
         ) else { return [] }
-        var files: [(url: URL, modified: Date)] = []
+        var files: [(url: URL, size: UInt64, modified: Date)] = []
         for case let url as URL in enumerator where url.pathExtension == "jsonl" {
-            let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .isRegularFileKey])
+            let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey])
             guard values?.isRegularFile == true else { continue }
             let modified = values?.contentModificationDate ?? Date(timeIntervalSince1970: 0)
             if now.timeIntervalSince(modified) <= 24 * 3600 {
-                files.append((url, modified))
+                files.append((url, UInt64(values?.fileSize ?? 0), modified))
             }
         }
         files.sort { $0.modified > $1.modified }
         var seen = Set<String>()
-        var sessions: [AgentSession] = []
-        for file in files.prefix(20) {
-            guard let session = CodexRolloutParser.session(at: file.url, modifiedAt: file.modified, now: now) else { continue }
-            if seen.insert(session.id).inserted { sessions.append(session) }
-        }
-        return sessions
+        return codexLogs.sessions(of: Array(files.prefix(20)), now: now).filter { seen.insert($0.id).inserted }
     }
 }
 
@@ -185,7 +211,8 @@ final class FSEventSessionWatcher: SessionWatching, @unchecked Sendable {
 
     func start(watching roots: [URL], onChange: @escaping @Sendable () -> Void) {
         stop()
-        let paths = roots.filter { FileManager.default.fileExists(atPath: $0.path) }.map(\.path)
+        // Also those that do not exist yet: the tool makes its folder at its first run.
+        let paths = roots.map(Self.realPath)
         guard !paths.isEmpty else { return }
 
         lock.lock()
@@ -211,7 +238,8 @@ final class FSEventSessionWatcher: SessionWatching, @unchecked Sendable {
             &context,
             paths as CFArray,
             FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
-            0.25,
+            // The first change is told at once, the next ones at most once a second: Codex writes all the time.
+            1,
             UInt32(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer)
         ) else {
             lock.lock()
@@ -248,6 +276,16 @@ final class FSEventSessionWatcher: SessionWatching, @unchecked Sendable {
 
     deinit {
         stop()
+    }
+
+    /// Events carry real paths, and macOS resolves links only in paths that exist. So the existing part is resolved here.
+    private static func realPath(_ url: URL) -> String {
+        guard let found = realpath(url.path, nil) else {
+            let parent = url.deletingLastPathComponent()
+            return parent.path == url.path ? url.path : (realPath(parent) as NSString).appendingPathComponent(url.lastPathComponent)
+        }
+        defer { free(found) }
+        return String(cString: found)
     }
 
     private func fire() {

@@ -263,4 +263,30 @@ struct SwitchTests {
         #expect(await bench.service.plan(for: setup.id)?.questions.isEmpty == true)
         #expect(await bench.service.plan(for: source.id)?.questions.isEmpty == true, "made on this Mac")
     }
+
+    @Test func `a folder from a file that is really a program waits for the yes too`() async throws {
+        defer { bench.clean() }
+        mac.paths = ["/Users/tes/alat", "/Users/tes/Proyek"]
+        mac.programs = ["/Users/tes/alat"]
+        let source = bench.save("Ngoding", [SetupItem(.folder(path: "~/alat")), SetupItem(.folder(path: "~/Proyek")), SetupItem(.folder(path: "~/hilang"))])
+        let setup = try bench.service.importFile(try bench.service.exportFile(source.id))
+        let plan = try #require(await bench.service.plan(for: setup.id))
+        #expect(plan.questions == [.runsCode([setup.items[0]])])
+        #expect(await bench.service.open(plan)?.items.map(\.outcome) == [.waitsForApproval, .opened, .notFound(.fileGone)])
+        #expect(await bench.service.plan(for: source.id)?.questions.isEmpty == true, "made on this Mac")
+    }
+
+    @Test func `only a real folder counts as one`() throws {
+        let files = FileManager.default, root = files.temporaryDirectory.appendingPathComponent("awet-folder-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: root) }
+        let folder = root.appendingPathComponent("Proyek"), app = root.appendingPathComponent("Alat.app"), tool = root.appendingPathComponent("alat")
+        for made in [folder, app.appendingPathComponent("Contents/MacOS")] { try files.createDirectory(at: made, withIntermediateDirectories: true) }
+        try Data("#!/bin/sh\n".utf8).write(to: tool)
+        for (name, target) in [("ke-folder", folder), ("ke-app", app), ("ke-alat", tool)] {
+            try files.createSymbolicLink(at: root.appendingPathComponent(name), withDestinationURL: target)
+        }
+        func isFolder(_ name: String) -> Bool { MacFiles().isFolder(root.appendingPathComponent(name).path) }
+        #expect(isFolder("Proyek") && isFolder("ke-folder"))
+        for name in ["Alat.app", "alat", "ke-app", "ke-alat", "hilang"] { #expect(!isFolder(name), "\(name)") }
+    }
 }

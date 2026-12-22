@@ -74,6 +74,36 @@ struct ModeTests {
         after.stop()
     }
 
+    @Test func `a restart keeps the limit and pages as they are now, and finish still gives back the old ones`() async {
+        defer { bench.clean() }
+        let coding = bench.save("Ngoding") { $0.mode = MacMode(chargeLimit: 60, keepAwake: true, islandPages: [.agent]) }
+        _ = await bench.open(coding)
+        (bench.mode.values.keepAwake, bench.mode.values.chargeLimit, bench.mode.values.islandPages) = (false, 75, [.timer])
+        let after = bench.again()
+        after.start()
+        #expect(await eventually { bench.mode.values.keepAwake == true })
+        #expect(bench.mode.values.chargeLimit == 75 && bench.mode.values.islandPages == [.timer])
+        await settle()
+        #expect(await after.finish())
+        #expect(bench.mode.values == before)
+        after.stop()
+    }
+
+    @Test func `a restart does not switch on what was added after opening`() async {
+        defer { bench.clean() }
+        var coding = bench.save("Ngoding") { $0.mode = MacMode(chargeLimit: 60) }
+        _ = await bench.open(coding)
+        coding.mode.keepAwake = true
+        bench.service.save(coding)
+        let after = bench.again()
+        after.start()
+        await settle()
+        #expect(bench.mode.values.keepAwake == false)
+        #expect(await after.finish())
+        #expect(bench.mode.values == before)
+        after.stop()
+    }
+
     // MARK: A process that is really killed
 
     /// Charge limit in a file, so it outlives the process that set it. Dies in the middle when told to.

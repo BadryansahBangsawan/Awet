@@ -17,6 +17,8 @@ public final class LiveSetupService: SetupService {
     public private(set) var deleted: WorkSetup?
     public private(set) var lastError: String?
     var waitingOffers: [SetupOffer] = []
+    /// The offer to close the rest that got a yes and was not carried out yet.
+    @ObservationIgnored var accepted: SetupOffer?
     public var offers: [SetupOffer] { run == nil ? waitingOffers : [] }
 
     @ObservationIgnored let outside: Outside
@@ -211,9 +213,11 @@ public final class LiveSetupService: SetupService {
 
     func open(_ plan: SwitchPlan, answers: SwitchAnswers, automatic: Bool) async -> SetupReport? {
         guard run == nil, !isChangingMode, setups.contains(where: { $0.id == plan.setup.id }) else { return nil }
+        if let offer = plan.closeOffer { return await closeRest(plan, offer: offer, answers: answers) }
         run = SetupRun(setup: plan.setup, items: plan.opens.map { SetupRun.Item(item: $0.item) }, closing: plan.closes)
         defer { run = nil }
         waitingOffers.removeAll { $0.setupID == plan.setup.id }
+        dropCloseOffers()
         var approved = plan.setup.origin != .file(approved: false)
         if !approved, answers.runsCode, let i = setups.firstIndex(where: { $0.id == plan.setup.id }) {
             // Only what the plan showed was approved. A later edit on this Mac is the user's own.
@@ -253,6 +257,25 @@ public final class LiveSetupService: SetupService {
             modeProblems: modeProblems, automatic: automatic)
         lastReport = report
         return report
+    }
+
+    /// The setup is open already: its apps, commands and Mac mode are left as they are now.
+    private func closeRest(_ plan: SwitchPlan, offer: SetupOffer.ID, answers: SwitchAnswers) async -> SetupReport? {
+        guard accepted?.id == offer, activeID == plan.setup.id else { return nil }
+        dropCloseOffers()
+        run = SetupRun(setup: plan.setup, items: [], closing: plan.closes)
+        defer { run = nil }
+        // The setup or the kept apps may have changed while the question was on the screen.
+        guard let now = await self.plan(for: plan.setup.id, only: nil) else { return nil }
+        let still = now.leaving, kept = keptApps
+        let work = Task { [switcher] () -> Done in
+            (await switcher.close(plan.onlyClosing(still, for: offer), answers: answers, kept: kept), [], .nothingToPlace)
+        }
+        opening = work
+        let done = await work.value
+        opening = nil
+        return SetupReport(
+            setupID: plan.setup.id, name: plan.setup.name, date: outside.clock.now, items: [], closes: await switcher.lookAgain(at: done.closes))
     }
 
     private func note(_ step: Switcher.Step) {
@@ -308,11 +331,13 @@ public final class LiveSetupService: SetupService {
         }
         (memory.activeID, memory.pages) = (nil, [:])
         activeID = nil
+        dropCloseOffers()
         lastError = nil
         return remember()
     }
 
-    /// After a restart: keep awake ended with the old process, and a crash may have come between two parts.
+    /// After a restart only keep awake is gone, because it ends with the process. The limit and the pages are stored where
+    /// they belong, and may have been changed by hand since. What was added to the setup later waits for its next opening.
     private func resumeMode() async {
         guard run == nil, !isChangingMode, let id = memory.activeID else { return }
         guard let setup = setups.first(where: { $0.id == id }) else {
@@ -321,7 +346,9 @@ public final class LiveSetupService: SetupService {
         }
         isChangingMode = true
         defer { isChangingMode = false }
-        if !setup.mode.parts.isEmpty, memory.before != nil { _ = await mode.apply(setup.mode) }
+        if let keep = setup.mode.keepAwake, memory.before?.parts.contains(.keepAwake) == true {
+            _ = await mode.apply(MacMode(keepAwake: keep))
+        }
     }
 
     // MARK: Permissions and files

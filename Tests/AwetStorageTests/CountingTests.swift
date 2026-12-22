@@ -135,3 +135,19 @@ import Testing
     await service.read()
     #expect(service.swapShare == nil)
 }
+
+/// A disk and its copy have the same volume UUID.
+@Test func aDiskAndItsCopyAreTwoDisksAndKeepTheirNames() {
+    func disk(_ bsd: String, _ entry: UInt64) -> DiskSnapshot {
+        DiskSnapshot(id: "UUID", bsdName: bsd, name: "Kerja", isInternal: false, counter: DiskCounter(entry: entry, written: 5))
+    }
+    var list = DiskList()
+    #expect(list.arrange([disk("disk6", 1)]).map(\.id) == ["UUID"], "alone it keeps its history")
+    let both = list.arrange([disk("disk4", 2), disk("disk6", 1)])
+    #expect(both.count == 2 && Set(both.map(\.id)).count == 2)
+    #expect(both.first { $0.bsdName == "disk6" }?.id == "UUID")
+    #expect(both.map(\.id) == list.arrange([disk("disk4", 2), disk("disk6", 1)]).map(\.id))
+    // The first is unplugged: the copy does not take over its name and its counts.
+    let copy = both.first { $0.bsdName == "disk4" }?.id
+    #expect(list.arrange([disk("disk4", 2)]).map(\.id) == [copy])
+}

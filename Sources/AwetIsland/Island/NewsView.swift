@@ -130,13 +130,6 @@ struct NewsView: View {
     }
 }
 
-extension SetupOffer {
-    /// The setup is open already; a yes closes the other apps.
-    var closesOthers: Bool {
-        if case .closeOthers = reason { true } else { false }
-    }
-}
-
 extension StorageNotice.Kind {
     var isTrouble: Bool {
         switch self {

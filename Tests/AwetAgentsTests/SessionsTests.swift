@@ -118,6 +118,100 @@ struct SessionsTests {
         #expect(session?.since == ISO8601DateFormatter().date(from: "2026-12-22T10:10:00Z"))
     }
 
+    @Test func aProcessNumberThatCannotExistIsNoSession() throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try TempHome.write(home.appendingPathComponent(".claude/sessions/1.json"),
+                           #"{"pid":3000000000,"sessionId":"s","cwd":"/home/person/project","status":"busy"}"#)
+        #expect(SessionsReader(homeDirectory: home, isProcessAlive: { _ in true }).read(now: now).isEmpty)
+    }
+
+    /// Esc in Codex. Neither working nor finished: nothing to count and nothing to announce.
+    @Test func anInterruptedCodexTurnIsNotWorkingAndNotDone() throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = home.appendingPathComponent(".codex/sessions/2026/12/22/rollout-stop.jsonl")
+        let stop = #"{"timestamp":"2026-12-22T09:05:00.000Z","type":"event_msg","payload":{"type":"turn_aborted","reason":"interrupted"}}"#
+        let reader = SessionsReader(homeDirectory: home, isProcessAlive: { _ in false })
+        try TempHome.write(file, Fixtures.codexRollout(id: "stop", completed: false, extraLines: [stop]))
+        try TempHome.touch(file, modified: now.addingTimeInterval(-10))
+        #expect(reader.read(now: now).isEmpty)
+        let again = #"{"timestamp":"2026-12-22T09:06:00.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"t2"}}"#
+        try TempHome.write(file, Fixtures.codexRollout(id: "stop", completed: false, extraLines: [stop, again]))
+        try TempHome.touch(file, modified: now.addingTimeInterval(-5))
+        #expect(reader.read(now: now).map(\.state) == [.working])
+    }
+
+    // MARK: Codex logs grow to many megabytes and change several times a second
+
+    /// The beginning is changed behind the reader's back: it may only look at what came after.
+    @Test func onlyWhatWasAddedToACodexLogIsRead() throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = home.appendingPathComponent(".codex/sessions/2026/12/22/rollout.jsonl")
+        let reader = SessionsReader(homeDirectory: home, isProcessAlive: { _ in false })
+        try TempHome.write(file, Fixtures.codexRollout(id: "aaaa", completed: false))
+        try TempHome.touch(file, modified: now.addingTimeInterval(-10))
+        #expect(reader.read(now: now).map(\.state) == [.working])
+        try TempHome.write(file, Fixtures.codexRollout(id: "bbbb", completed: true))
+        try TempHome.touch(file, modified: now.addingTimeInterval(-5))
+        let session = try #require(reader.read(now: now).first)
+        #expect(session.id == "aaaa" && session.state == .done)
+    }
+
+    @Test func aCodexLogThatGotShorterIsReadFromTheStart() throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = home.appendingPathComponent(".codex/sessions/2026/12/22/rollout.jsonl")
+        let reader = SessionsReader(homeDirectory: home, isProcessAlive: { _ in false })
+        try TempHome.write(file, Fixtures.codexRollout(id: "first", completed: true))
+        try TempHome.touch(file, modified: now.addingTimeInterval(-10))
+        _ = reader.read(now: now)
+        try TempHome.write(file, Fixtures.codexRollout(id: "two", completed: false))
+        try TempHome.touch(file, modified: now.addingTimeInterval(-5))
+        let session = try #require(reader.read(now: now).first)
+        #expect(session.id == "two" && session.state == .working)
+    }
+
+    @Test func onlyTheLatestCodexLogsAreRemembered() throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let reader = SessionsReader(homeDirectory: home, isProcessAlive: { _ in false })
+        for day in 0..<3 {
+            for number in 0..<25 {
+                let file = home.appendingPathComponent(".codex/sessions/\(day)/\(number).jsonl")
+                try TempHome.write(file, Fixtures.codexRollout(id: "\(day)-\(number)", completed: true))
+                try TempHome.touch(file, modified: now.addingTimeInterval(Double(day * 25 + number) - 100))
+            }
+            #expect(reader.read(now: now).count == 20)
+            #expect(reader.codexLogs.count == 20)
+        }
+    }
+
+    @Test func aLineThatIsStillBeingWrittenCountsOnceItIsWhole() throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = home.appendingPathComponent(".codex/sessions/2026/12/22/rollout.jsonl")
+        let reader = SessionsReader(homeDirectory: home, isProcessAlive: { _ in false })
+        let whole = Fixtures.codexRollout(id: "half", completed: true)
+        try TempHome.write(file, String(whole.dropLast(40)))
+        try TempHome.touch(file, modified: now.addingTimeInterval(-10))
+        #expect(reader.read(now: now).map(\.state) == [.working])
+        try TempHome.write(file, whole)
+        try TempHome.touch(file, modified: now.addingTimeInterval(-5))
+        #expect(reader.read(now: now).map(\.state) == [.done])
+    }
+
+    @Test func aHugeLineIsSkippedAndTheRestStillCounts() throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = home.appendingPathComponent(".codex/sessions/2026/12/22/rollout.jsonl")
+        let huge = #"{"type":"response_item","payload":""# + String(repeating: "x", count: 3_000_000) + #""}"#
+        try TempHome.write(file, Fixtures.codexRollout(id: "huge", completed: true, extraLines: [huge]))
+        try TempHome.touch(file, modified: now.addingTimeInterval(-5))
+        #expect(SessionsReader(homeDirectory: home, isProcessAlive: { _ in false }).read(now: now).map(\.state) == [.done])
+    }
+
     @Test func missingFoldersGiveNoSessions() throws {
         let home = try TempHome.make()
         defer { try? FileManager.default.removeItem(at: home) }
@@ -144,5 +238,16 @@ struct SessionsTests {
         try TempHome.write(folder.appendingPathComponent("b.json"), "{}")
         try? await Task.sleep(nanoseconds: 400_000_000)
         #expect(counter.value == afterStop)
+    }
+
+    /// The tool is there, but was never started before Awet.
+    @Test func aFolderMadeAfterTheStartIsWatchedToo() async throws {
+        let root = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let counter = Counter(), watcher = FSEventSessionWatcher()
+        watcher.start(watching: [root.appendingPathComponent(".claude/sessions")]) { counter.increment() }
+        defer { watcher.stop() }
+        try TempHome.write(root.appendingPathComponent(".claude/sessions/a.json"), "{}")
+        #expect(await waitFor(timeout: 5) { counter.value >= 1 })
     }
 }

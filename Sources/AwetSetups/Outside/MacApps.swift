@@ -108,6 +108,11 @@ struct MacApps: AppControl {
 
 struct MacFiles: FileLooking {
     func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
+    func isFolder(_ path: String) -> Bool {
+        let real = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        guard let values = try? real.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]) else { return false }
+        return values.isDirectory == true && values.isPackage != true
+    }
     func diskNames() -> Set<String> {
         let mounted = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil) ?? []
         return Set(mounted.filter { $0.path.hasPrefix("/Volumes/") }.map(\.lastPathComponent))

@@ -45,14 +45,18 @@ extension LiveSetupService {
         case .willSleep:
             isAwake = false
             settling?.cancel()
+            watch?.sleeps(at: outside.clock.now)
         case .didWake:
-            restartTimer()
+            watch?.wakes(at: outside.clock.now)
+            settling?.cancel()
             settling = Task { [weak self] in
                 // Displays, disks and Wi-Fi need a moment. Then only what was not there before the sleep is new.
                 await self?.outside.clock.sleep(10)
                 guard let self, !Task.isCancelled else { return }
                 self.isAwake = true
                 for kind in [MacEvent.displays, .disks, .wifi] { await self.look(at: kind) }
+                // Times that came during the sleep, now that there is something to open them on.
+                self.restartTimer()
             }
         case .clockChanged: restartTimer()
         case .displays, .disks, .wifi: Task { [weak self] in await self?.look(at: event) }
@@ -92,9 +96,10 @@ extension LiveSetupService {
         })
     }
 
-    /// Returns when to look again.
+    /// Returns when to look again. While asleep or just awake nothing starts; waking looks again.
     private func checkSchedules() -> Date {
         let now = outside.clock.now, calendar = outside.clock.calendar
+        guard isAwake else { return now.addingTimeInterval(86400) }
         var next = now.addingTimeInterval(86400), calls: [Call] = []
         for setup in setups {
             for trigger in setup.triggers where trigger.enabled {
@@ -158,12 +163,17 @@ extension LiveSetupService {
     }
 
     private func openByItself(_ call: Call) async {
-        guard var plan = await plan(for: call.setup.id, only: nil) else { return }
+        // A dock brings a display and a disk moments apart, and both may start the same setup.
+        func isOpenAlready() -> Bool { activeID == call.setup.id || run?.setup.id == call.setup.id }
+        guard var plan = await plan(for: call.setup.id, only: nil), !isOpenAlready() else { return }
         let others = plan.closes
         // Closing waits for a yes, unless the user allowed it for this setup. Running work always waits.
         if !call.setup.automaticMayClose { plan.closes = [] }
         plan.questions.removeAll { if case .runningWork = $0 { !call.setup.automaticMayClose } else { false } }
-        guard await open(plan, answers: SwitchAnswers(), automatic: true) != nil else { return offer(call) }
+        guard await open(plan, answers: SwitchAnswers(), automatic: true) != nil else {
+            if !isOpenAlready() { offer(call) }
+            return
+        }
         guard !call.setup.automaticMayClose, !others.isEmpty else { return }
         waitingOffers.append(SetupOffer(
             setupID: call.setup.id, name: call.setup.name, reason: .closeOthers(others),
@@ -171,17 +181,36 @@ extension LiveSetupService {
     }
 
     public func accept(_ offer: SetupOffer.ID) async -> SwitchPlan? {
-        guard let taken = offers.first(where: { $0.id == offer }) else { return nil }
+        guard let taken = offers.first(where: { $0.id == offer }) ?? (accepted?.id == offer ? accepted : nil) else { return nil }
         dismiss(offer)
-        var plan = await plan(for: taken.setupID, only: nil)
-        if case .closeOthers = taken.reason {
-            plan?.opens = []
-            plan?.questions.removeAll { if case .runsCode = $0 { true } else { false } }
-        }
-        return plan
+        guard case .closeOthers(let named) = taken.reason else { return await plan(for: taken.setupID, only: nil) }
+        guard activeID == taken.setupID, taken.expires > outside.clock.now else { return nil }
+        accepted = taken
+        return await plan(for: taken.setupID, only: nil)?.onlyClosing(named, for: taken.id)
     }
 
-    public func dismiss(_ offer: SetupOffer.ID) { waitingOffers.removeAll { $0.id == offer } }
+    public func dismiss(_ offer: SetupOffer.ID) {
+        waitingOffers.removeAll { $0.id == offer }
+        if accepted?.id == offer { accepted = nil }
+    }
+
+    /// Another setup, or none: what did not belong to the last one is no longer a question.
+    func dropCloseOffers() {
+        waitingOffers.removeAll(where: \.closesOthers)
+        accepted = nil
+    }
+}
+
+extension SwitchPlan {
+    /// Leaves out everything but quitting these apps, as far as they are still in the plan.
+    func onlyClosing(_ apps: [AppReference], for offer: SetupOffer.ID) -> SwitchPlan {
+        func isNamed(_ app: AppReference) -> Bool { apps.contains { $0.isSameApp(as: app) } }
+        return SwitchPlan(
+            setup: setup, opens: [], closes: closes.filter(isNamed),
+            questions: questions.filter { if case .runningWork(let app, _) = $0 { isNamed(app) } else { false } }, closeOffer: offer)
+    }
+    /// Every app this plan may quit, also those that need a yes.
+    var leaving: [AppReference] { closes + questions.compactMap { if case .runningWork(let app, _) = $0 { app } else { nil } } }
 }
 
 private extension WiFiReading {

@@ -8,11 +8,17 @@ package struct VolumeSnapshot: Sendable, Equatable {
     package var name: String
     package var mountPath: String?
     package var isAPFS: Bool
-    package init(bsdName: String, name: String, mountPath: String?, isAPFS: Bool = true) {
+    /// Stays the same when macOS gives the disk another BSD name.
+    package var uuid: String?
+    package init(bsdName: String, name: String, mountPath: String?, isAPFS: Bool = true, uuid: String? = nil) {
         self.bsdName = bsdName
         self.name = name
         self.mountPath = mountPath
         self.isAPFS = isAPFS
+        self.uuid = uuid
+    }
+    func isSameVolume(as other: VolumeSnapshot) -> Bool {
+        uuid == other.uuid && name == other.name && (uuid != nil || bsdName == other.bsdName)
     }
 }
 

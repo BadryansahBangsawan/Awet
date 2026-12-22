@@ -242,14 +242,23 @@ public struct SwitchPlan: Sendable, Equatable {
     /// Apps that get a normal quit. Those with running work are only in `questions`.
     public var closes: [AppReference]
     public var questions: [Question]
-    public init(setup: WorkSetup, opens: [Opening], closes: [AppReference] = [], questions: [Question] = []) {
+    /// The yes to "Tutup yang lain?": the setup is open already, so this only closes apps. nil for a real switch.
+    public var closeOffer: SetupOffer.ID?
+    public init(
+        setup: WorkSetup, opens: [Opening], closes: [AppReference] = [], questions: [Question] = [], closeOffer: SetupOffer.ID? = nil
+    ) {
         self.setup = setup
         self.opens = opens
         self.closes = closes
         self.questions = questions
+        self.closeOffer = closeOffer
     }
     /// False: go straight to `open`.
-    public var needsConfirmation: Bool { !questions.isEmpty || (setup.asksBefore && !closes.isEmpty) }
+    public var needsConfirmation: Bool {
+        !questions.isEmpty || (!closes.isEmpty && (setup.asksBefore || closeOffer != nil && closes.count > SetupOffer.mostNamed))
+    }
+    /// What the Setup room is asked to do to put this plan on the screen.
+    public var request: String { closeOffer.map(SetupOffer.closeRequest) ?? "setup:open.\(setup.id.uuidString)" }
 }
 
 /// The user's choices on the plan. The default answers no to every question.
@@ -407,6 +416,16 @@ public struct SetupOffer: Sendable, Equatable, Identifiable {
         self.reason = reason
         self.expires = expires
     }
+
+    /// The setup is open already; a yes closes the other apps.
+    public var closesOthers: Bool {
+        if case .closeOthers = reason { true } else { false }
+    }
+    /// What the Setup room is asked to do about this offer. Closing the rest must never open the setup again.
+    public var request: String { closesOthers ? Self.closeRequest(id) : "setup:open.\(setupID.uuidString)" }
+    static func closeRequest(_ id: UUID) -> String { "setup:close.\(id.uuidString)" }
+    /// The words name up to this many apps. With more, the window shows them before anything closes.
+    static let mostNamed = 3
 }
 
 // MARK: - Permissions, recording, files
@@ -498,7 +517,8 @@ public protocol SetupService: AnyObject, Observable {
     /// "Selesai". Apps stay open. False when the Mac mode could not go back; it can be tried again.
     @discardableResult func finish() async -> Bool
 
-    /// Removes the offer and returns its plan, to confirm or open like any other.
+    /// Removes the offer and returns its plan, to confirm or open like any other. An offer to close the rest names its
+    /// apps: only those are in the plan. It can be accepted once more by its id, so the window can take over the question.
     func accept(_ offer: SetupOffer.ID) async -> SwitchPlan?
     func dismiss(_ offer: SetupOffer.ID)
 
@@ -564,7 +584,8 @@ extension SetupOffer {
         case .disk(let disk): t("Disk %@ kecolok. Buka %@?", disk, name)
         case .wifi(let network): t("Kamu di Wi-Fi %@. Buka %@?", network, name)
         case .closeOthers(let apps):
-            apps.count == 1 ? t("%@ udah kebuka. Tutup %@?", name, apps[0].name) : t("%@ udah kebuka. Tutup %d app lain?", name, apps.count)
+            apps.count <= Self.mostNamed
+                ? t("%@ udah kebuka. Tutup %@?", name, apps.map(\.name).joined(separator: ", ")) : t("%@ udah kebuka. Tutup %d app lain?", name, apps.count)
         }
     }
     private static func hour(_ minute: Int) -> String { minute % 60 == 0 ? "\(minute / 60 % 24)" : Fmt.clock(minute: minute) }

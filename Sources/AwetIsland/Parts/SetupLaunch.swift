@@ -11,7 +11,7 @@ enum SetupLaunch {
     }
 
     static func open(_ plan: SwitchPlan, _ setups: any SetupService, showWindow: (String) -> Void) async {
-        if plan.needsConfirmation { return showWindow("setup:open.\(plan.setup.id.uuidString)") }
+        if plan.needsConfirmation { return showWindow(plan.request) }
         if await setups.open(plan)?.isClean == false { showWindow("setup:report") }
     }
 }

@@ -82,10 +82,15 @@ final class SetupFlow {
     // MARK: switching
 
     /// Plans, then asks when something has to be asked, else opens at once.
-    func start(_ id: UUID) async {
+    func start(_ id: UUID) async { await ask { await $0.plan(for: id) } }
+
+    /// The yes to an offer, with the same questions as any other switch.
+    func accept(_ offer: SetupOffer.ID) async { await ask { await $0.accept(offer) } }
+
+    private func ask(_ makePlan: (any SetupService) async -> SwitchPlan?) async {
         guard !isPlanning, setups.run == nil else { return }
         isPlanning = true
-        let planned = await setups.plan(for: id)
+        let planned = await makePlan(setups)
         isPlanning = false
         guard let planned else { return }
         card = nil
@@ -122,6 +127,8 @@ final class SetupFlow {
     private func run(_ planned: SwitchPlan, _ answers: SwitchAnswers) async {
         notice = nil
         guard let report = await setups.open(planned, answers: answers) else {
+            // The moment to close the rest has passed. Nothing happened, so there is nothing to say.
+            if planned.closeOffer != nil { return }
             notice = setups.lastError ?? t("Masih ada setup yang lagi dibuka.")
             return
         }

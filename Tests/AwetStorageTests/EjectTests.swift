@@ -117,3 +117,31 @@ private let editor = AppOwner(id: "/Applications/Editor.app", name: "Editor", bu
     await rig.sleep.didWake?()
     #expect(rig.operations.log == ["unmount disk5s1", "mount disk5s1"])
 }
+
+/// `disk5s1` belongs to another disk after waking.
+@MainActor @Test func wakingMountsTheSameVolumeWhateverItsBSDNameIsNow() async {
+    func disk(_ id: String, _ whole: String, _ volume: String, uuid: String, mounted: Bool) -> DiskSnapshot {
+        DiskSnapshot(
+            id: id, bsdName: whole, name: id, isInternal: false,
+            volumes: [VolumeSnapshot(bsdName: volume, name: id, mountPath: mounted ? "/Volumes/\(id)" : nil, uuid: uuid)])
+    }
+    let rig = Rig(), service = rig.service()
+    service.setEjectBeforeSleep(true)
+    service.retryDelay = .zero
+    // "Lain" was unmounted by the user.
+    rig.disks.list = [disk("Kerja", "disk4", "disk5s1", uuid: "K", mounted: true), disk("Lain", "disk6", "disk7s1", uuid: "L", mounted: false)]
+    await service.read()
+    await rig.sleep.willSleep?()
+    #expect(rig.operations.log == ["unmount disk5s1"])
+    rig.disks.list = [disk("Lain", "disk4", "disk5s1", uuid: "L", mounted: false), disk("Kerja", "disk6", "disk7s1", uuid: "K", mounted: false)]
+    await rig.sleep.didWake?()
+    #expect(rig.operations.log == ["unmount disk5s1", "mount disk7s1"])
+
+    // Unplugged during the sleep: its old name must not mount another volume.
+    rig.operations.log = []
+    rig.disks.list = [disk("Kerja", "disk6", "disk7s1", uuid: "K", mounted: true)]
+    await rig.sleep.willSleep?()
+    rig.disks.list = [disk("Lain", "disk6", "disk7s1", uuid: "L", mounted: false)]
+    await rig.sleep.didWake?()
+    #expect(rig.operations.log == ["unmount disk7s1"] && rig.notices.isEmpty)
+}

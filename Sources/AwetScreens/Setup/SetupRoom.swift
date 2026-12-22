@@ -6,6 +6,8 @@ import SwiftUI
 struct SetupRoomView: View {
     /// What search, the island, the mascot and a shortcut ask the room to open: "open." and the setup's id.
     static let openRequest = "open."
+    /// The yes to "Tutup yang lain?": "close." and the offer's id.
+    static let closeRequest = "close."
     /// A setup file opened from Finder: "import." and its path.
     static let importRequest = "import."
 
@@ -36,6 +38,12 @@ struct SetupRoomView: View {
         if request.hasPrefix(Self.importRequest) {
             navigator.request = nil
             flow.importFile(URL(fileURLWithPath: String(request.dropFirst(Self.importRequest.count))))
+            return
+        }
+        if request.hasPrefix(Self.closeRequest) {
+            navigator.request = nil
+            flow.route = .list
+            if let id = UUID(uuidString: String(request.dropFirst(Self.closeRequest.count))) { Task { await flow.accept(id) } }
             return
         }
         guard request.hasPrefix(Self.openRequest) else { return }

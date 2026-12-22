@@ -71,7 +71,7 @@ struct Switcher: Sendable {
 
     func open(_ item: SetupItem, approved: Bool, pages: [UUID: Int32], tell: @MainActor @Sendable (Step) -> Void) async -> ItemOutcome {
         guard !Task.isCancelled else { return .cancelled }
-        guard approved || !item.content.runsCode else { return .waitsForApproval }
+        guard approved || !Resolver(outside: outside).runsCode(item.content) else { return .waitsForApproval }
         let target: Resolver.Target, app: AppReference?
         switch await Resolver(outside: outside).find(item.content) {
         case .missing(let reason): return .notFound(reason)

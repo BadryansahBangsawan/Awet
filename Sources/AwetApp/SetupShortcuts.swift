@@ -21,7 +21,7 @@ final class SetupShortcuts {
 
     func open(_ id: UUID) async {
         guard let plan = await setups.plan(for: id) else { return }
-        if plan.needsConfirmation { return showWindow("setup:open.\(id.uuidString)") }
+        if plan.needsConfirmation { return showWindow(plan.request) }
         if await setups.open(plan)?.isClean == false { showWindow("setup:report") }
     }
 

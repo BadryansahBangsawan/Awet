@@ -57,11 +57,10 @@ struct TriggerTests {
         defer { done() }
         scheduled("Ngoding", .atOnce, [bench.app("test.editor")])
         await start()
-        mac.send(.willSleep)
-        await settle()
+        await bench.sleepNow()
         mac.now = date(woke)
-        mac.send(.didWake)
-        await settle()
+        await bench.wake()
+        if offered { #expect(await eventually { !service.offers.isEmpty }) } else { await settle() }
         #expect(service.offers.map(\.reason) == (offered ? [.schedule(minute: 540, late: true)] : []))
         #expect(!mac.isOpen("test.editor"))
     }
@@ -240,6 +239,30 @@ struct TriggerTests {
         #expect(await eventually { service.offers.isEmpty })
     }
 
+    @Test func `a dock with a display and a disk opens its setup once and never offers it again`() async {
+        defer { done() }
+        mac.install("test.chat", running: true)
+        bench.save("Meja", [bench.app("test.editor")]) {
+            $0.triggers = [
+                SetupTrigger(kind: .display(DisplayReference(id: "meja", name: "Meja")), start: .atOnce),
+                SetupTrigger(kind: .disk(DiskReference(id: "D1", name: "Arsip")), start: .atOnce),
+            ]
+            $0.closesOthers = true
+        }
+        mac.planDelay = 0.2
+        await start()
+        mac.screens.append(desk)
+        mac.send(.displays)
+        try? await Task.sleep(for: .milliseconds(80))
+        mac.drives = [DiskReference(id: "D1", name: "Arsip")]
+        mac.send(.disks)
+        #expect(await eventually { service.lastReport != nil })
+        try? await Task.sleep(for: .milliseconds(900))
+        #expect(mac.log.filter { $0 == "launch test.editor" }.count == 1)
+        #expect(!mac.log.contains("forward test.editor"), "not opened a second time")
+        #expect(service.offers.map(\.reason) == [.closeOthers([mac.installed["test.chat"]!])])
+    }
+
     @Test func `what is connected when Awet starts, or when the trigger is made, is not new`() async {
         defer { done() }
         plugIn()
@@ -279,20 +302,18 @@ struct TriggerTests {
         plugIn()
         _ = connected()
         await start()
-        mac.send(.willSleep)
-        await settle()
+        await bench.sleepNow()
         unplug()
         await settle()
         mac.now = mac.now.addingTimeInterval(1800)
         plugIn()
-        mac.send(.didWake)
+        await bench.wake()
         await settle()
         #expect(service.offers.isEmpty)
 
         unplug()
         await settle()
-        mac.send(.willSleep)
-        await settle()
+        await bench.sleepNow()
         mac.now = mac.now.addingTimeInterval(7200)
         plugIn()
         mac.send(.didWake)

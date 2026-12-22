@@ -28,7 +28,7 @@ struct Planner: Sendable {
         }
         var plan = SwitchPlan(setup: setup, opens: opens)
         if setup.origin == .file(approved: false) {
-            let code = opens.map(\.item).filter(\.content.runsCode)
+            let code = opens.map(\.item).filter { resolver.runsCode($0.content) }
             if !code.isEmpty { plan.questions.append(.runsCode(code)) }
         }
         guard only == nil, setup.closesOthers else { return plan }

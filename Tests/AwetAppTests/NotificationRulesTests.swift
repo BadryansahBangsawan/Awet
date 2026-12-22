@@ -160,6 +160,15 @@ struct SetupNoticeTests {
         #expect(later.evaluate(facts(offers: [offer])).isEmpty)
     }
 
+    @Test func aClickOnClosingTheRestDoesNotOpenTheSetupAgain() throws {
+        let closing = SetupOffer(
+            setupID: offer.setupID, name: "Ngoding", reason: .closeOthers([AppReference(bundleID: "test.chat", name: "Chat")]), expires: offer.expires)
+        var rules = NotificationRules()
+        let notice = try #require(rules.evaluate(facts(offers: [closing])).first)
+        #expect(notice.kind.target(notice.subject) == "setup:close.\(closing.id.uuidString)")
+        #expect(notice.kind.place.room == .setup)
+    }
+
     @Test func aSetupThatOpenedByItselfWithProblemsIsSaidOnce() {
         func report(automatic: Bool, clean: Bool) -> SetupReport {
             SetupReport(setupID: offer.setupID, name: "Ngoding", date: now, items: [], modeProblems: clean ? [] : [.keepAwake], automatic: automatic)

@@ -60,6 +60,16 @@ struct SetupFlowTests {
         #expect(setups.activeID != setups.setups[1].id)
     }
 
+    @Test func aYesToClosingTheRestAsksAboutThatAndOpensNothingAgain() async {
+        let setups = demo(.active)
+        let chat = AppReference(bundleID: "test.chat", name: "Chat"), setup = setups.setups[0]
+        let offer = SetupOffer(setupID: setup.id, name: setup.name, reason: .closeOthers([chat]), expires: .distantFuture)
+        setups.offers = [offer]
+        let flow = SetupFlow(setups: setups)
+        await flow.accept(offer.id)
+        #expect(flow.plan?.opens.isEmpty == true && flow.plan?.closes == [chat])
+    }
+
     @Test func confirmingOpensTheSetup() async {
         let setups = demo(.beforeSwitch)
         let flow = SetupFlow(setups: setups)
