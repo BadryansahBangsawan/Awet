@@ -151,11 +151,12 @@ put_zip() {
 }
 put_zip "$WORK/bad.zip"
 code=0
-"$APP/Contents/MacOS/Awet" install >"$WORK/bad.log" 2>&1 || code=$?
+"$APP/Contents/MacOS/Awet" install -AppleLanguages '(id)' >"$WORK/bad.log" 2>&1 || code=$?
 grep '^harness' "$WORK/bad.log"
 [ "$code" = 1 ] || fail "the tampered update ended with $code"
 [ "$(installed_version)" = 1.0.0 ] || fail "the tampered update was installed"
-ok "Sparkle refuses the tampered download"
+grep -q "Update nggak lolos cek tanda tangan" "$WORK/bad.log" || fail "Sparkle did not speak Indonesian"
+ok "Sparkle refuses the tampered download, and says so in Indonesian"
 
 put_zip "$WORK/good.zip"
 "$APP/Contents/MacOS/Awet" install >"$WORK/good.log" 2>&1 || true

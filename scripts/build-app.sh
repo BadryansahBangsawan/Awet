@@ -36,15 +36,10 @@ if [ -n "$FEED_URL" ]; then
 fi
 
 # 1. Compile each architecture on its own (SwiftPM needs Xcode to do both at once).
-EXTRA=()
-if [ "$CONFIG" = release ]; then
-  # Keeps the builder's home and project folders out of the shipped binary (#filePath, debug info).
-  EXTRA=(-Xswiftc -file-prefix-map -Xswiftc "$ROOT=/awet")
-fi
 BINARIES=()
 for arch in $ARCHS; do
   scratch="$SCRATCH/app-$arch"
-  flags=(-c "$CONFIG" --triple "$arch-apple-macosx14.0" --scratch-path "$scratch" ${EXTRA[@]+"${EXTRA[@]}"})
+  flags=(-c "$CONFIG" --triple "$arch-apple-macosx14.0" --scratch-path "$scratch")
   swift build "${flags[@]}" 2>&1 | grep -vE '^\[[0-9]+/' || die "swift build failed for $arch"
   BINARIES+=("$(swift build "${flags[@]}" --show-bin-path)")
 done
@@ -120,6 +115,11 @@ FOREIGN="$(otool -L "$HELPER" | awk '/^\t/ {print $1}' | grep -vE '^(/usr/lib/|/
 if [ "$CONFIG" = release ]; then
   dsymutil "$EXECUTABLE" -o "$ROOT/build/Awet.dSYM" 2>/dev/null || echo "build-app: WARNING: no dSYM" >&2
   strip -rSTx "$EXECUTABLE" "$HELPER"
+  # #filePath puts this folder, with the builder's name in it, into the binary, and no compiler flag
+  # remaps it. Overwrite it with a neutral path of the same length, so nothing else moves.
+  FROM="$ROOT" perl -pi -e 'BEGIN { $to = "/awet" . "/" x (length($ENV{FROM}) - 5) } s/\Q$ENV{FROM}\E/$to/g' \
+    "$EXECUTABLE" "$HELPER"
+  ! grep -aqF -e "$ROOT" -e "$HOME/" "$EXECUTABLE" "$HELPER" || die "the binary still contains paths of this Mac"
 fi
 
 # 4. Sign from the inside out. The hardened runtime blocks injected libraries and debuggers, which matters
