@@ -16,7 +16,8 @@ python3 scripts/strings.py       # every text has an English one; must say 0 pro
 cd server && bun install && bun test
 ```
 
-`scripts/env.sh` keeps build output in `~/Library/Caches/awet-build/<worktree>`; the repository lies on an external disk.
+`scripts/env.sh` keeps build output in `~/Library/Caches/awet-build/<worktree>`; the repository lies on an external disk. After removing an enum
+case or changing a stored type, a test run can crash (exit 139) on old objects: delete that folder and build again.
 
 ## Where things are
 
