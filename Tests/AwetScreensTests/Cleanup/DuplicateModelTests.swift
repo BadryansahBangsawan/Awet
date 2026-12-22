@@ -38,4 +38,22 @@ struct DuplicateModelTests {
         #expect(left.count == 1)
         #expect(left.first?.files == [sets[0].files[0], sets[0].files[1]])
     }
+
+    @Test func similarPhotosStartUnticked() {
+        let model = DuplicateModel()
+        model.kind = .photos
+        let sets = model.sets(service.photos.value ?? [])
+        #expect(sets.count == 3 && model.selected(sets).isEmpty && model.bytes(sets) == 0)
+        model.toggle(sets[0].files[1], in: sets[0])
+        #expect(model.selected(sets) == [sets[0].files[1]])
+    }
+
+    @Test func choosingAnotherStarTicksNoPhoto() {
+        let model = DuplicateModel()
+        model.kind = .photos
+        let first = model.sets(service.photos.value ?? [])[0]
+        model.keep(first.files[2], in: first)
+        let changed = model.sets(service.photos.value ?? [])
+        #expect(changed[0].keep == first.files[2] && model.selected(changed).isEmpty)
+    }
 }

@@ -28,17 +28,18 @@ final class DuplicateModel {
         }
     }
 
-    func isOn(_ url: URL, in set: DuplicateSet) -> Bool { url != set.keep && (choices[url] ?? true) }
+    /// Extra copies of the very same file start ticked. Similar photos are different pictures: none do.
+    func isOn(_ url: URL, in set: DuplicateSet) -> Bool { url != set.keep && (choices[url] ?? (kind == .files)) }
 
     func toggle(_ url: URL, in set: DuplicateSet) {
         guard url != set.keep else { return }
         choices[url] = !isOn(url, in: set)
     }
 
-    /// Another copy becomes the one that stays; the old one is ticked in its place.
+    /// Another copy becomes the one that stays. The old one is then treated like any other.
     func keep(_ url: URL, in set: DuplicateSet) {
         guard url != set.keep else { return }
-        choices[set.keep] = true
+        choices[set.keep] = nil
         choices[url] = nil
         keeps[set.id] = url
     }
