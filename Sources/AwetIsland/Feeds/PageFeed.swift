@@ -20,6 +20,7 @@ struct PageModels {
     var sound = SoundModel()
     var control = ControlModel()
     var clipboard = ClipboardModel()
+    var note = NoteModel()
 
     func feed(_ page: IslandPage) -> (any PageFeed)? {
         switch page {
@@ -27,6 +28,7 @@ struct PageModels {
         case .calendar: agenda
         case .downloads: downloads
         case .sound: sound
+        case .notes: note
         default: nil
         }
     }

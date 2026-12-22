@@ -104,7 +104,8 @@ final class IslandWindow {
         leaving = Task { [weak self] in
             // Long enough to forgive a pointer that slips over the edge, and never in the middle of a drag.
             repeat { try? await Task.sleep(for: .seconds(0.45)) } while !Task.isCancelled && NSEvent.pressedMouseButtons != 0
-            if !Task.isCancelled { self?.model.close() }
+            // Hands on the keyboard: the pointer may be anywhere. A click elsewhere or Escape still closes.
+            if !Task.isCancelled, self?.isWriting != true { self?.model.close() }
         }
     }
 
@@ -142,8 +143,12 @@ final class IslandWindow {
         monitors = [keys, swipes, clicks].compactMap { $0 }
     }
 
+    private var isWriting: Bool { panel.isKeyWindow && panel.firstResponder is NSText }
+
     private func pressed(_ event: NSEvent) -> Bool {
         guard event.window === panel else { return false }
+        // While the user writes, every key but Escape belongs to the words.
+        if isWriting, event.keyCode != 53 { return false }
         switch event.keyCode {
         case 53: model.close()
         case 123: model.step(.previous)

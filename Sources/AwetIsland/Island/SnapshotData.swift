@@ -15,6 +15,7 @@ enum SnapshotData {
         models.sound = SoundModel(fixed: sound(name))
         models.control = control(name)
         models.clipboard = clipboard(name)
+        models.note = note(name)
         return models
     }
 
@@ -91,6 +92,13 @@ enum SnapshotData {
             clip(.text("Semen 12\nPaku 3\nCat 5"), 48), clip(.text("0812"), 60),
         ]
         return ClipboardModel(fixed: name == "clipboard" ? clips : [], isDenied: name == "clipboard-denied")
+    }
+
+    private static func note(_ name: String) -> NoteModel {
+        let text = "Beli cat tembok putih 5 kg\nTelepon tukang listrik sebelum jam 4\n\nIde: rak kedua dekat kasir buat barang kecil, biar pembeli lihat sambil antre bayar dan nggak perlu nanya."
+        return NoteModel(
+            file: SavedFile(nil), fixed: name == "notes-empty" ? "" : text, state: name == "notes-unreadable" ? .unreadable : nil,
+            isUnsaved: name == "notes-unsaved")
     }
 
     private static func fill(_ log: NewsLog) {

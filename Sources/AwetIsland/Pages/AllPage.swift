@@ -59,6 +59,7 @@ struct AllPage: View {
         case .sound: .volume2
         case .controls: .slidersHorizontal
         case .clipboard: .clipboard
+        case .notes: .notebookPen
         default: .bot
         }
     }
