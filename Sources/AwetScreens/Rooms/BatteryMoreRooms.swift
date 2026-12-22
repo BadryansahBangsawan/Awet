@@ -19,9 +19,18 @@ enum BatteryMoreRooms {
         window(registry, "riwayat-7", page: "history", request: "history.7") { DemoBattery() }
         window(registry, "riwayat-30", page: "history", request: "history.30") { DemoBattery() }
         window(registry, "riwayat-semua", page: "history", request: "history.0") { DemoBattery() }
-        window(registry, "hemat", page: "saver") { DemoBattery() }
+        window(registry, "hemat", page: "saver") { onBattery() }
+        window(registry, "hemat-cas", page: "saver") { DemoBattery() }
+        saver(registry, "hemat-kosong") { DemoSaver(apps: []) }
+        saver(registry, "hemat-banyak") {
+            DemoSaver(apps: [
+                SaverApp(bundleID: "test.long", name: "Aplikasi dengan nama yang panjang sekali sampai dua baris", isOn: true),
+            ] + DemoSaver.design + [SaverApp(bundleID: "com.apple.Safari", name: "Safari", isRunning: true, cpu: 0.4)])
+        }
+        saver(registry, "hemat-pilih", request: "saver.add") { DemoSaver() }
+        saver(registry, "hemat-app", request: "saver.app.com.spotify.client") { DemoSaver() }
         window(registry, "hemat-mati", page: "saver") {
-            let battery = DemoBattery()
+            let battery = onBattery()
             battery.lowPowerModeBelow = nil
             return battery
         }
@@ -53,6 +62,20 @@ enum BatteryMoreRooms {
             let battery = design()
             battery.rules.append(ChargeRule(place: .pin, days: [2], startMinute: 480, endMinute: 600, limit: 90, resume: 80))
             return battery
+        }
+    }
+
+    private static func onBattery() -> DemoBattery { DemoBattery(watts: -19, phase: .batteryOnly) }
+
+    private static func saver(
+        _ registry: RoomRegistry, _ name: String, request: String? = nil, _ saver: @escaping @MainActor () -> DemoSaver
+    ) {
+        registry.snapshot(name) { [unowned registry] in
+            let navigator = Navigator()
+            navigator.open(.battery, page: "saver", request: request)
+            return ShellView(
+                services: Demo.services(battery: onBattery(), saver: saver()), registry: registry, navigator: navigator,
+                isSnapshot: true, reduceMotion: true)
         }
     }
 
