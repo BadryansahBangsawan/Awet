@@ -69,6 +69,16 @@ enum SetupSnapshots {
             Task { await flow.start(setups.setups[0].id) }
             return flow
         })
+        add(registry, "setup-tutup-lain", .active, prepare: { demo in
+            let others = [("com.hnc.Discord", "Discord"), ("com.spotify.client", "Spotify"), ("com.figma.Desktop", "Figma"), ("com.apple.Notes", "Catatan")]
+            demo.offers = [SetupOffer(
+                setupID: demo.setups[0].id, name: demo.setups[0].name,
+                reason: .closeOthers(others.map { AppReference(bundleID: $0.0, name: $0.1) }), expires: .distantFuture)]
+        }, flow: { setups in
+            let flow = SetupFlow(setups: setups)
+            if let offer = setups.offers.first { Task { await flow.accept(offer.id) } }
+            return flow
+        })
         add(registry, "setup-buka", .opening)
         add(registry, "setup-kurang", .missingItem, flow: { SetupFlow(setups: $0, route: .report) })
         add(registry, "setup-beresin", .missingItem, flow: { setups in
