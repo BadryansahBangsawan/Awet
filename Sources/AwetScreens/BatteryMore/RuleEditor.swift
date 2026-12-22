@@ -33,7 +33,7 @@ struct RuleEditor: View {
             ChoiceBar(Weekdays.items(), selected: rule.days) { day in
                 if rule.days.contains(day) { rule.days.remove(day) } else { rule.days.insert(day) }
             }
-            note
+            if asksDelete { deleteQuestion } else { note }
             if asksDelete { deleteRow } else { buttonRow }
         }
         .frame(width: Self.width - 36)
@@ -128,12 +128,14 @@ struct RuleEditor: View {
         }
     }
 
+    private var deleteQuestion: some View {
+        Text(t("Hapus aturan %@?", rule.place.title)).font(.body13).foregroundStyle(Color.ink).frame(maxWidth: .infinity)
+    }
+
     private var deleteRow: some View {
         HStack(spacing: 8) {
-            Text(t("Hapus aturan %@?", rule.place.title)).font(.body13).foregroundStyle(Color.ink).lineLimit(1)
-            Spacer(minLength: 0)
-            PillButton(t("Jangan"), look: .inset, height: 44) { asksDelete = false }
-            PillButton(t("Hapus aturan"), icon: .trash2, height: 44, isBusy: isBusy, action: remove)
+            PillButton(t("Batal"), look: .inset, width: .infinity, height: 44) { asksDelete = false }
+            PillButton(t("Hapus"), icon: .trash2, width: .infinity, height: 44, isBusy: isBusy, action: remove)
         }
     }
 

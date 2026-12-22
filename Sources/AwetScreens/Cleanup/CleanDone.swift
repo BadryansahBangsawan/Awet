@@ -48,10 +48,11 @@ struct CleanDone: View {
                     Task { await model.putBack(kind, services.cleanup) }
                 }
                 .padding(.leading, -5)
-            } else {
-                Icon(.check, size: 20, color: .waterText)
+            } else if !outcome.restored {
+                Icon(.check, size: 20, color: .waterText).accessibilityHidden(true)
             }
         }
+        .accessibilityElement(children: .contain)
         .tip("\(kind.title) \(Fmt.bytes(outcome.bytes))", hint)
     }
 

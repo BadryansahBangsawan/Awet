@@ -70,8 +70,8 @@ struct CleanQuestion: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .tip(word, detail)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .tip("\(Fmt.bytes(bytes)), \(word)", detail)
     }
 }
 

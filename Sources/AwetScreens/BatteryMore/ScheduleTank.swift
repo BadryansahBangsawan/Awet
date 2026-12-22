@@ -135,6 +135,8 @@ private struct ScheduleSegment: View {
         let x: CGFloat = size.width * CGFloat(segment.start + segment.end) / CGFloat(2 * ScheduleMath.day)
         let y: CGFloat = size.height - CGFloat(segment.limit) * unit
         let narrow: Bool = width < 50
+        // Never wider than its own stretch, so the floats of short neighbours stay apart.
+        let pill: CGFloat = narrow ? max(10, min(26, width - 2)) : 44
         let name: String = segment.place?.title ?? t("Di luar aturan")
         let hours: String = "\(Fmt.clock(minute: segment.start))–\(Fmt.clock(minute: segment.end % ScheduleMath.day))"
         let days: String = rule.map { t("Berlaku %@", Weekdays.summary($0.days)) } ?? t("Batas biasa, dipakai kalau nggak ada aturan")
@@ -149,10 +151,10 @@ private struct ScheduleSegment: View {
                 .tip(t("Ubah aturan %@", place.title), "\(hours), \(days)")
                 .position(x: x, y: size.height - CGFloat(segment.limit > 80 ? 60 : segment.limit) * unit + 35)
             }
-            Text(narrow ? "\(segment.limit)" : "\(segment.limit)%")
+            Text(pill < 22 ? "" : narrow ? "\(segment.limit)" : "\(segment.limit)%")
                 .font(.awet(12, .bold))
                 .foregroundStyle(Color.onWater)
-                .frame(width: narrow ? 26 : 44, height: 20)
+                .frame(width: pill, height: 20)
                 .background(Color.float, in: Capsule(style: .circular))
                 .overlay { FocusRing(visible: focused, radius: 10, color: .onTank) }
                 .scaleEffect(start != nil ? 1.14 : hovering ? 1.07 : 1)

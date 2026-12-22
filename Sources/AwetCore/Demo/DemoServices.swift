@@ -52,8 +52,7 @@ public final class DemoBattery: BatteryService {
 
     public func apply(_ settings: ChargeSettings) async {
         self.settings = settings.normalized
-        status?.effectiveLimit = self.settings.limit
-        status?.effectiveResume = self.settings.resume
+        followRules()
     }
     public func setMode(_ mode: PowerMode) async {
         status?.mode = mode

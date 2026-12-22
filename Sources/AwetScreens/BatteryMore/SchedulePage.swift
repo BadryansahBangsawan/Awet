@@ -83,7 +83,7 @@ private struct ScheduleContent: View {
     }
 }
 
-/// The rules as objects on a shelf, three across; more of them scroll sideways.
+/// The rules as objects on a shelf, three across; more of them scroll sideways, and the next one peeks in.
 private struct RuleShelf: View {
     let rules: [ChargeRule]
     let width: CGFloat
@@ -107,7 +107,7 @@ private struct RuleShelf: View {
             row(tile).frame(width: width, height: 120, alignment: .leading)
         } else {
             // Room above and below, so the limit mark of a tall object is not cut off.
-            ScrollView(.horizontal) { row(tile).padding(.vertical, 8) }
+            ScrollView(.horizontal) { row((tile * 0.86).rounded(.down)).padding(.vertical, 8) }
                 .frame(height: 136)
                 .padding(.vertical, -8)
         }

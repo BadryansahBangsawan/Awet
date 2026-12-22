@@ -38,7 +38,7 @@ struct IslandPagesPage: View {
 
     var body: some View {
         let pages = Self.shown(IslandPage.available)
-        let columns = Array(repeating: GridItem(.fixed(104), spacing: 12), count: min(6, max(1, pages.count)))
+        let columns = Array(repeating: GridItem(.fixed(104), spacing: 12), count: min(7, max(1, pages.count)))
         LazyVGrid(columns: columns, spacing: 12) {
             ForEach(pages) { page in tile(page) }
         }
