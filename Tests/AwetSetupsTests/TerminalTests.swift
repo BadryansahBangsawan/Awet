@@ -243,7 +243,8 @@ final class PseudoTerminal: @unchecked Sendable {
         master.readabilityHandler = nil
         // Like closing a window: the whole session gets the hang-up.
         for entry in children(of: process.processIdentifier) { kill(entry, SIGKILL) }
-        process.waitUntilExit()
+        // Not `waitUntilExit`: on another thread than the one that started it, it can wait for good.
+        while process.isRunning { usleep(5000) }
     }
     private func children(of root: Int32) -> [Int32] {
         var pids = [Int32](repeating: 0, count: 256)
