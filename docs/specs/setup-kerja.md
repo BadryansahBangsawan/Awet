@@ -23,6 +23,11 @@
 - Wi-Fi needs the Location permission (macOS hides the name without it), asked only when the user adds a Wi-Fi trigger.
 - Mac mode: the values from before are kept and come back on "Selesai", also after a crash or restart. The battery's hard safety rules win.
 
+## Where it lives
+- Its own room in the rail, between Aplikasi and Mac, because it is used every day; the quick doors are the mascot and the island. The approved
+  frames of the other rooms still show five rooms; the app shows six.
+- Screens: `riset-app-baterai/design`, `app-baterai.fig` page "Layar", previews 57 to 65 (dark: 57b to 65b); `awet-island.fig`, previews 66 to 68.
+
 ## Milestone 1: engine (`SetupService` in the core, own module)
 - [ ] Create, edit, duplicate, reorder, delete with undo; stored in one versioned file, written atomically, readable after damage
 - [ ] "Rekam yang lagi kebuka": running apps, Finder folders, and window places when permitted; browser tabs only from browsers that allow it

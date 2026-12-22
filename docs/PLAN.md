@@ -7,9 +7,9 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 - [x] A Battery: reader, SMC, five locks, watt cap, rules, history, helper, installer, simulator tests (nothing written to real hardware yet; see step 4)
 - [ ] B Cleanup: `CleanupService`, `DuplicateService`, `SpaceMapService` on the Sift engine, extra junk places
 - [ ] C Apps: `AppsService`, three-layer uninstall with proof, leftovers, updates
-- [ ] D Old tests converted to Swift Testing
-- [ ] E Monitor: `SystemService`
-- [ ] F Agents: `AgentService`, quota, sessions, prompts
+- [x] D Old tests converted to Swift Testing
+- [x] E Monitor: `SystemService`
+- [x] F Agents: `AgentService`, quota, sessions, prompts
 - [x] G Packaging: app bundle, certificate script, Sparkle, update server, release script (proven on a local server; real certificate, keys and deploy are in step 4)
 
 ## 2. Look (parallel with 1)
@@ -37,7 +37,7 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 - [ ] English strings
 - [ ] Every screen clicked through, light and dark, Reduce Motion, VoiceOver labels
 - [ ] Performance pass over the whole app, last of all: memory first (80 MB target, measured with `footprint` over 24 hours), then energy, start time and own disk writes
-- [ ] Island pages of order 2 and 3
+- [x] Island pages of order 2 and 3
 - [ ] Hard cutoff tested on the owner's Mac (BatFi off, needs the owner), then the 72-hour log
 - [ ] Legacy folder removed, README, CHANGELOG, LICENSE notices rewritten for Awet
 - [ ] Code review, security review, release 1.0.0
