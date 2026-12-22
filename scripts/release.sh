@@ -59,6 +59,15 @@ same_as_public() { # url file
   cmp -s "$WORK/public" "$2" || die "$1 does not match what was uploaded"
   echo "checked $1"
 }
+# What was ever released, also after a rollback: Sparkle offers only a build above the one a copy has, and the app
+# offers its helper again only when HelperInfo.build is higher.
+state_value() { sed -n "s/^$1=//p" "$WORK/state" | head -1; }
+helper_build() { sed -n 's/.*static let build = \([0-9]*\)$/\1/p' Sources/AwetBattery/Helper/HelperMessages.swift; }
+helper_hash() {
+  git ls-files -s Sources/AwetHelper Sources/AwetBattery/Control Sources/AwetBattery/Engine Sources/AwetBattery/Helper \
+    Sources/AwetBattery/Reading Sources/AwetBattery/SMC Sources/AwetCore/Battery.swift Sources/AwetCore/ChargeRuleSchedule.swift |
+    shasum -a 256 | cut -c1-64
+}
 build_number() { sed -n 's:.*<sparkle\:version>\([0-9]*\)</sparkle\:version>.*:\1:p' "$1" | head -1; }
 
 publish_feed() { # version appcast
@@ -87,6 +96,8 @@ VERSION_FILE="${AWET_VERSION_FILE:-$ROOT/Packaging/VERSION}"
 BUILD="$(sed -n 's/^BUILD_NUMBER=//p' "$VERSION_FILE")"
 [[ "$BUILD" =~ ^[1-9][0-9]*$ ]] || die "bad BUILD_NUMBER in $VERSION_FILE"
 [ -z "$(git status --porcelain)" ] || die "the working tree is not clean"
+HELPER_BUILD="$(helper_build)" HELPER_HASH="$(helper_hash)"
+[[ "$HELPER_BUILD" =~ ^[1-9][0-9]*$ ]] || die "cannot read HelperInfo.build"
 SIGN_ID="${AWET_SIGN_ID:-Awet Signing}"
 [ "$SIGN_ID" != - ] || die "a release cannot be ad-hoc signed"
 [ -n "${AWET_R2_LOCAL:-}" ] || [ -d Resources ] || die "no Resources folder"
@@ -104,6 +115,19 @@ if [ "$code" = 200 ]; then
   published="$(build_number "$WORK/published.xml")"
   [ -n "$published" ] || die "cannot read the build number of the published feed"
   [ "$BUILD" -gt "$published" ] || die "BUILD_NUMBER $BUILD is not higher than the published $published"
+  if r2 get "$BUCKET/release-state" --file "$WORK/state" >"$WORK/wrangler.log" 2>&1; then
+    highest="$(state_value BUILD)"
+    [[ "$highest" =~ ^[0-9]+$ ]] || die "cannot read release-state in the bucket"
+    [ "$BUILD" -gt "$highest" ] || die "BUILD_NUMBER $BUILD is not higher than $highest, which some copies already have"
+    if [ "$HELPER_HASH" != "$(state_value HELPER_HASH)" ] && [ "$HELPER_BUILD" -le "$(state_value HELPER_BUILD)" ]; then
+      die "the helper changed since the last release: raise HelperInfo.build, or installed helpers stay as they are"
+    fi
+  elif [ "$DRY" = 1 ]; then
+    echo "release: WARNING: release-state not readable, highest build and helper not checked" >&2
+  else
+    cat "$WORK/wrangler.log" >&2
+    die "cannot read release-state in the bucket"
+  fi
 elif [ "$code" != 404 ] && [ "$DRY" = 0 ]; then
   die "cannot read the published feed (HTTP $code)"
 fi
@@ -165,6 +189,8 @@ put "releases/$VERSION/Awet-$VERSION.dmg" "$DMG" application/x-apple-diskimage
 same_as_public "$BASE/download/$VERSION/Awet-$VERSION.zip" "$ZIP"
 same_as_public "$BASE/download/$VERSION/Awet-$VERSION.dmg" "$DMG"
 put "releases/$VERSION/appcast.xml" "$APPCAST" application/xml
+printf 'BUILD=%s\nHELPER_BUILD=%s\nHELPER_HASH=%s\n' "$BUILD" "$HELPER_BUILD" "$HELPER_HASH" >"$WORK/state"
+put release-state "$WORK/state" text/plain
 publish_feed "$VERSION" "$APPCAST"
 same_as_public "$BASE/download/latest" "$DMG"
 echo "released Awet $VERSION ($BUILD). Tag it: git tag v$VERSION"

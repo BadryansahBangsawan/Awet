@@ -16,7 +16,9 @@ A version that goes out without `FEED_URL` can never be updated: everyone has to
 
 ## Every release
 
-1. Raise `MARKETING_VERSION` and `BUILD_NUMBER` in `Packaging/VERSION`; add the version to `CHANGELOG.md`; commit.
+1. Raise `MARKETING_VERSION` and `BUILD_NUMBER` in `Packaging/VERSION`; add the version to `CHANGELOG.md`; commit. When the helper's
+   code changed, raise `HelperInfo.build` too: only then Awet offers to replace the installed one. The script refuses to go on
+   when either was forgotten; it compares with `release-state` in the bucket, which a rollback does not touch.
 2. `scripts/release.sh <version> --dry-run` runs every test, builds, signs and packs, and uploads nothing.
 3. `scripts/release.sh <version>` does the same and uploads. The feed goes last, so nobody is offered a half-uploaded version.
    It downloads each file again from the public address and compares it.

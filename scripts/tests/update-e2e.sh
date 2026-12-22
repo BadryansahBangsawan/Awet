@@ -128,7 +128,7 @@ swiftc -parse-as-library -emit-module -emit-library -static -module-name AwetCor
   -emit-module-path "$WORK/mod/AwetCore.swiftmodule" -o "$WORK/mod/libAwetCore.a" "${CORE[@]}"
 swiftc -parse-as-library -module-name Harness -I "$WORK/mod" -L "$WORK/mod" -lAwetCore \
   -F "$SPARKLE_DIR" -framework Sparkle -Xlinker -rpath -Xlinker '@executable_path/../Frameworks' \
-  "$ROOT/Sources/AwetApp/Update/LiveUpdater.swift" "$ROOT/scripts/tests/update-harness.swift" -o "$WORK/harness"
+  "$ROOT/Sources/AwetApp/Update/LiveUpdater.swift" "$ROOT/Sources/AwetApp/Update/UpdateRecord.swift" "$ROOT/scripts/tests/update-harness.swift" -o "$WORK/harness"
 APP="$WORK/installed/Awet.app"
 cp "$WORK/harness" "$APP/Contents/MacOS/Awet"
 plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$APP/Contents/Info.plist"
@@ -176,6 +176,18 @@ show
 curl -sI "$BASE/download/latest" | grep -i '^location: /download/1.0.0/Awet-1.0.0.dmg' || fail "latest not rolled back"
 curl -fsSL "$BASE/download/latest" -o "$WORK/latest.dmg"
 ok "rollback offers 1.0.0 again"
+
+version 1.0.2 2
+if release 1.0.2; then fail "a build that broken copies already have was accepted after the rollback"; fi
+grep -q "which some copies already have" "$WORK/release.log" || { cat "$WORK/release.log"; fail "refused for another reason"; }
+state() { (cd "$ROOT/server" && bunx wrangler r2 object "$1" awet-releases/release-state --file "$WORK/state" --local --persist-to "$AWET_R2_LOCAL" >/dev/null 2>&1); }
+state get || fail "no release-state"
+sed -i '' 's/^HELPER_HASH=.*/HELPER_HASH=other/' "$WORK/state"
+state put || fail "release-state upload"
+version 1.0.2 3
+if release 1.0.2; then fail "a changed helper with the same HelperInfo.build was accepted"; fi
+grep -q "raise HelperInfo.build" "$WORK/release.log" || { cat "$WORK/release.log"; fail "refused for another reason"; }
+ok "after a rollback the build number still has to grow, and a changed helper needs a new build"
 
 mkdir "$WORK/mount"
 hdiutil attach -quiet -nobrowse -readonly -mountpoint "$WORK/mount" "$WORK/latest.dmg"
