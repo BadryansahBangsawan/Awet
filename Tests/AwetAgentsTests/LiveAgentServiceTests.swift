@@ -182,6 +182,32 @@ struct LiveAgentServiceTests {
         #expect(await waitFor { service.sessions.map(\.id) == ["sess-new"] })
     }
 
+    /// A killed process writes nothing, so no file event ever says that it is gone.
+    @Test func aSessionWhoseProcessDiedStopsWorkingWithoutAFileEvent() async throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try TempHome.installExecutable(home.appendingPathComponent(".local/bin/claude"))
+        try TempHome.write(home.appendingPathComponent(".claude/sessions/5100.json"), Fixtures.claudeSession(
+            pid: 5100, id: "sess", cwd: home.path, startedAtMs: Fixtures.startedEpoch * 1000, status: "busy"
+        ))
+        let dead = ExitFlag(), waits = Counter(), passed = ExitFlag()
+        var dependencies = makeDependencies(home: home, now: now, isAlive: { _ in dead.value == nil })
+        dependencies.wait = { _ in
+            waits.increment()
+            while passed.value == nil, !Task.isCancelled { try? await Task.sleep(nanoseconds: 5_000_000) }
+        }
+        let service = LiveAgentService(dependencies: dependencies)
+        service.start()
+        defer { service.stop() }
+        #expect(await waitFor { service.sessions.map(\.state) == [.working] })
+        #expect(await waitFor { waits.value == 1 })
+        dead.set(9)
+        passed.set(0)
+        #expect(await waitFor { service.sessions.isEmpty })
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        #expect(waits.value == 1, "nothing works any more, so nothing looks again")
+    }
+
     @Test func sendStreamsTextAnswersPermissionAndCancels() async throws {
         let home = try TempHome.make()
         defer { try? FileManager.default.removeItem(at: home) }

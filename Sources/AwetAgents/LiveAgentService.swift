@@ -11,6 +11,7 @@ struct AgentServiceDependencies {
     var now: @Sendable () -> Date
     var claudeQuotaReader: @Sendable (URL, Date) -> AgentQuota?
     var codexQuotaReader: CodexQuotaReader
+    var wait: @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
 
     static var live: AgentServiceDependencies {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -63,6 +64,9 @@ public final class LiveAgentService: AgentService {
     @ObservationIgnored private var isReading = false
     @ObservationIgnored private var changedMeanwhile = false
     @ObservationIgnored private let codexLogs = CodexLogs()
+    /// Looks once more at a session that works or waits. A killed process writes nothing, so no file event would come.
+    @ObservationIgnored private var recheck: Task<Void, Never>?
+    static let recheckAfter = CodexLog.liveWindow + 5
 
     private struct ActiveChat {
         var id: UUID
@@ -110,6 +114,8 @@ public final class LiveAgentService: AgentService {
         run += 1
         isReading = false
         changedMeanwhile = false
+        recheck?.cancel()
+        recheck = nil
         dependencies.watcher.stop()
         quotaTask?.cancel()
         quotaTask = nil
@@ -233,7 +239,12 @@ public final class LiveAgentService: AgentService {
         if sessions != found { sessions = found }
         if changedMeanwhile {
             changedMeanwhile = false
-            reloadSessions()
+            return reloadSessions()
+        }
+        recheck?.cancel()
+        recheck = found.allSatisfy { $0.state == .done } ? nil : Task { [weak self, wait = dependencies.wait] in
+            await wait(Self.recheckAfter)
+            if !Task.isCancelled { self?.reloadSessions() }
         }
     }
 }
