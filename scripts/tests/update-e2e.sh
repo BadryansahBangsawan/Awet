@@ -48,6 +48,7 @@ fail() { echo "update-e2e: FAIL: $*" >&2; exit 1; }
 ok() { echo "ok: $*"; }
 
 security create-keychain -p throwaway "$AWET_SECRETS_KEYCHAIN"
+security set-keychain-settings "$AWET_SECRETS_KEYCHAIN" # no auto-lock: the builds take longer than 5 minutes
 "$ROOT/scripts/make-certificate.sh" >/dev/null || fail "certificate"
 head -c 32 /dev/urandom | base64 >"$AWET_ED_KEY_FILE"
 cat >"$WORK/public.swift" <<'SWIFT'
@@ -165,6 +166,8 @@ codesign --verify --deep --strict "$APP" || fail "installed app does not verify"
 [ "$(requirement "$APP")" = "$before" ] || fail "designated requirement changed"
 echo "$before"
 ok "Sparkle installed 1.0.1 over 1.0.0; same designated requirement"
+# What one update leaves in the user's Library (the list in Packaging/UNINSTALL.md).
+(cd "$HOME/Library" && find . -maxdepth 3 -name "*$BUNDLE_ID*" 2>/dev/null | sed 's/^/  left behind: /') || true
 
 "$ROOT/scripts/release.sh" rollback 1.0.0 >"$WORK/release.log" 2>&1 || { cat "$WORK/release.log"; fail "rollback"; }
 show

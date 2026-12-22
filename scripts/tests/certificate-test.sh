@@ -20,6 +20,7 @@ trap cleanup EXIT
 fail() { echo "certificate-test: $*" >&2; exit 1; }
 keychains_before="$(security list-keychains -d user)"
 security create-keychain -p throwaway "$AWET_SECRETS_KEYCHAIN"
+security set-keychain-settings "$AWET_SECRETS_KEYCHAIN" # no auto-lock: the builds take longer than 5 minutes
 
 "$ROOT/scripts/make-certificate.sh" >"$WORK/out.txt" 2>&1 || { cat "$WORK/out.txt"; fail "create failed"; }
 cat "$WORK/out.txt"
