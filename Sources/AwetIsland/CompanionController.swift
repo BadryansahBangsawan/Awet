@@ -62,7 +62,6 @@ public final class CompanionController {
         island.models.control.sleepAgain()
         closeMascot()
         setAgents(false)
-        facts = nil
     }
 
     // MARK: following the services
@@ -91,7 +90,10 @@ public final class CompanionController {
             island.models.control.sleepAgain()
         }
         placement == .both || placement == .desktop ? openMascot() : closeMascot()
-        if placement == .off { sheetID = nil } else { loadSheet(preferences.mascotID) }
+        if placement == .off {
+            sheetID = nil
+            island.show(sheet: nil)
+        } else { loadSheet(preferences.mascotID) }
         if size != preferences.mascotSize {
             size = preferences.mascotSize
             mascot?.resize()

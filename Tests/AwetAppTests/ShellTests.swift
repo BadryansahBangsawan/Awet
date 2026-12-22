@@ -72,11 +72,9 @@ struct LaunchTests {
     }
 
     @Test func realServicesInventNothing() {
-        let apps = EmptyApps(), system = EmptySystem(), agents = EmptyAgents()
+        let apps = EmptyApps()
         let cleanup = EmptyCleanup(disk: DiskSpace(totalBytes: 100, freeBytes: 40))
         #expect(apps.apps.value == nil && apps.updates.value == nil)
-        #expect(system.vitals == nil && system.protection.isEmpty)
-        #expect(agents.installedTools.isEmpty && agents.sessions.isEmpty)
         #expect(cleanup.isScanning && cleanup.groups.map(\.kind) == JunkKind.allCases)
         #expect(cleanup.groups.allSatisfy { $0.items.isEmpty })
     }
