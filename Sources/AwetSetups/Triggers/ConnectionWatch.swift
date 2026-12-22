@@ -18,6 +18,11 @@ struct ConnectionWatch {
     private(set) var present: Set<Thing> = []
     private var gone: [Thing: Date] = [:]
     private var knowsWiFi = false
+    /// What was connected before the sleep. A slow disk or display that comes back soon after waking is not new.
+    private var expected: (things: Set<Thing>, until: Date)?
+    /// Those of them that did not come back yet.
+    private var missing: Set<Thing> = []
+    static let comesBack: TimeInterval = 60
 
     /// Everything connected at Awet's start is known, not new.
     init(displays: [DisplayReference] = [], disks: [DiskReference] = [], wifi: WiFiReading = .hidden) {
@@ -43,11 +48,28 @@ struct ConnectionWatch {
         }
     }
 
+    /// A short wake in between does not forget what it did not see come back.
+    mutating func sleeps(at now: Date) {
+        forgetSleep(at: now)
+        missing.formUnion(present)
+        expected = (missing, .distantFuture)
+    }
+    mutating func wakes(at now: Date) { expected?.until = now.addingTimeInterval(Self.comesBack) }
+
+    private mutating func forgetSleep(at now: Date) {
+        guard let expected, expected.until <= now else { return }
+        (self.expected, missing) = (nil, [])
+    }
+
     private mutating func update(kind: Int, _ current: Set<Thing>, at now: Date) -> Set<Thing> {
         let before = present.filter { $0.kind == kind }
         for thing in before.subtracting(current) { gone[thing] = now }
-        let new = current.subtracting(before).filter { thing in gone[thing].map { now.timeIntervalSince($0) >= thing.blink } ?? true }
+        forgetSleep(at: now)
+        let new = current.subtracting(before).filter { thing in
+            expected?.things.contains(thing) != true && gone[thing].map { now.timeIntervalSince($0) >= thing.blink } ?? true
+        }
         for thing in current { gone[thing] = nil }
+        missing.subtract(current)
         present = present.subtracting(before).union(current)
         return new
     }

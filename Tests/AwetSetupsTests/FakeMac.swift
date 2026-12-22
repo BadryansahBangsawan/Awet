@@ -173,7 +173,11 @@ final class FakeMac: AppControl, FileLooking, PageReading, WindowControl, Survey
     }
     /// Waiting costs a moment of real time and none of the fake one. Not less than this: 20 seconds are 200 looks, and
     /// real work that is slow on a busy Mac must be done before they are over.
-    func sleep(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(10)) }
+    func sleep(_ seconds: Double) async {
+        repeat { try? await Task.sleep(for: .milliseconds(10)) } while seconds == 10 && locked { holdsSettling } && !Task.isCancelled
+    }
+    /// Keeps the ten seconds after waking from passing.
+    var holdsSettling = false
     func wait(until date: Date) async {
         await withCheckedContinuation { done in
             let passed = locked {

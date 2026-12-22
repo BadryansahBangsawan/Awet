@@ -45,14 +45,18 @@ extension LiveSetupService {
         case .willSleep:
             isAwake = false
             settling?.cancel()
+            watch?.sleeps(at: outside.clock.now)
         case .didWake:
-            restartTimer()
+            watch?.wakes(at: outside.clock.now)
+            settling?.cancel()
             settling = Task { [weak self] in
                 // Displays, disks and Wi-Fi need a moment. Then only what was not there before the sleep is new.
                 await self?.outside.clock.sleep(10)
                 guard let self, !Task.isCancelled else { return }
                 self.isAwake = true
                 for kind in [MacEvent.displays, .disks, .wifi] { await self.look(at: kind) }
+                // Times that came during the sleep, now that there is something to open them on.
+                self.restartTimer()
             }
         case .clockChanged: restartTimer()
         case .displays, .disks, .wifi: Task { [weak self] in await self?.look(at: event) }
@@ -92,9 +96,10 @@ extension LiveSetupService {
         })
     }
 
-    /// Returns when to look again.
+    /// Returns when to look again. While asleep or just awake nothing starts; waking looks again.
     private func checkSchedules() -> Date {
         let now = outside.clock.now, calendar = outside.clock.calendar
+        guard isAwake else { return now.addingTimeInterval(86400) }
         var next = now.addingTimeInterval(86400), calls: [Call] = []
         for setup in setups {
             for trigger in setup.triggers where trigger.enabled {
