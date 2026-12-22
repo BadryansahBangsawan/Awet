@@ -6,9 +6,7 @@ import SwiftUI
 enum MacRooms {
     static func register(in registry: RoomRegistry) {
         registry.add(.mac, id: "performance", title: t("Kinerja"), icon: .gauge, order: 0) { KinerjaPage() }
-        registry.add(.mac, id: "protection", title: t("Pengaman"), icon: .shieldCheck, order: 1) {
-            PlaceholderPage(title: t("Pengaman"))
-        }
+        registry.add(.mac, id: "protection", title: t("Pengaman"), icon: .shieldCheck, order: 1) { ProtectionPage() }
         registry.add(.mac, id: "apple", title: t("Fitur Apple"), icon: .sparkles, order: 2) {
             PlaceholderPage(title: t("Fitur Apple"))
         }
@@ -34,7 +32,15 @@ enum MacRooms {
             services.system = system
             return services
         }
-        for (name, page) in [("mac-kinerja-besar", "performance")] {
+        registry.snapshot("mac-pengaman", room: .mac, page: "protection")
+        registry.snapshot("mac-pengaman-belum", room: .mac, page: "protection") {
+            let system = DemoSystem()
+            system.protection = ProtectionCheck.Kind.allCases.map { ProtectionCheck(kind: $0, state: .unknown) }
+            var services = Demo.services()
+            services.system = system
+            return services
+        }
+        for (name, page) in [("mac-kinerja-besar", "performance"), ("mac-pengaman-besar", "protection")] {
             registry.snapshot(name, size: CGSize(width: 1280, height: 900)) {
                 let navigator = Navigator()
                 navigator.open(.mac, page: page)

@@ -57,3 +57,15 @@ struct KinerjaTests {
         #expect(system.snapshotCount == 0 && !model.isDeleting && model.notice == nil)
     }
 }
+
+struct ProtectionTests {
+    @Test func eachStateSaysWhatToDo() {
+        let firewall = ProtectionCopy(ProtectionCheck(kind: .firewall, state: .attention))
+        #expect(firewall.button == "Nyalakan" && firewall.needsAttention)
+        let vault = ProtectionCopy(ProtectionCheck(kind: .fileVault, state: .good))
+        #expect(vault.button.isEmpty && !vault.needsAttention && vault.level == 90)
+        let unknown = ProtectionCopy(ProtectionCheck(kind: .systemIntegrity, state: .unknown))
+        #expect(unknown.button == "Cek" && unknown.title == "SIP" && unknown.level == 0)
+        #expect(ProtectionCopy(ProtectionCheck(kind: .macOSUpdate, state: .attention, detail: "macOS 26.7.5")).title == "macOS 26.7.5")
+    }
+}
