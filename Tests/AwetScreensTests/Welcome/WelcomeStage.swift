@@ -76,10 +76,11 @@ struct WelcomeStage {
         await rest(0.12)
     }
 
-    /// What the window draws now, at 1x.
-    func picture() -> NSBitmapImageRep? {
-        guard let view = window.contentView, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
-        view.cacheDisplay(in: view.bounds, to: image)
+    /// What the window draws now, at 1x. A narrow strip from the left edge is much quicker than the whole window.
+    func picture(width: CGFloat = Metrics.windowSize.width) -> NSBitmapImageRep? {
+        let part = CGRect(x: 0, y: 0, width: width, height: Metrics.windowSize.height)
+        guard let view = window.contentView, let image = view.bitmapImageRepForCachingDisplay(in: part) else { return nil }
+        view.cacheDisplay(in: part, to: image)
         return image
     }
 }

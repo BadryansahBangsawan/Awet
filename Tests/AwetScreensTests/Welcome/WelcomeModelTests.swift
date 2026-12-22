@@ -14,8 +14,7 @@ struct WelcomeModelTests {
         let defaults: UserDefaults
 
         init(phase: ChargePhase = .helperMissing, disk: Bool = false) throws {
-            let name = "awet.test.welcome.\(UUID().uuidString)"
-            defaults = try #require(UserDefaults(suiteName: name))
+            defaults = try #require(UserDefaults.temporary())
             battery = WelcomeDemoBattery(phase: phase)
             var services = Demo.services()
             services.battery = battery

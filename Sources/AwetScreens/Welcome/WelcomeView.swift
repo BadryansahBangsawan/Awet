@@ -32,7 +32,7 @@ struct WelcomeView: View {
             }
             .animation(isStill || isWashing ? nil : Motion.card, value: model.step)
         }
-        .disabled(isWashing)
+        .allowsHitTesting(!isWashing)
         .background {
             // Escape steps back; it never skips the first run.
             Button("", action: back).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
@@ -124,8 +124,7 @@ struct WelcomeView: View {
             flood = 1
         } completion: {
             navigator.open(.summary)
-            // Ringkas is built for the first time under the full water; the wait keeps that from eating the first frames.
-            withAnimation(WelcomeMotion.drain.delay(0.3)) { model.finish() }
+            withAnimation(WelcomeMotion.drain) { model.finish() }
         }
     }
 }

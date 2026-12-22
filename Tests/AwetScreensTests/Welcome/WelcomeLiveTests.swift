@@ -17,8 +17,7 @@ struct WelcomeLiveTests {
         let navigator = Navigator()
 
         init(still: Bool) throws {
-            let name = "awet.test.welcome.live.\(UUID().uuidString)"
-            let defaults = try #require(UserDefaults(suiteName: name))
+            let defaults = try #require(UserDefaults.temporary())
             var services = Demo.services()
             services.battery = WelcomeDemoBattery()
             services.preferences = Preferences(defaults: defaults)
@@ -97,7 +96,7 @@ struct WelcomeLiveTests {
         var steps: [Int] = []
         let began = Date()
         for i in 0..<60 {
-            let picture = run.stage.picture()
+            let picture = run.stage.picture(width: Self.folder == nil ? 8 : Metrics.windowSize.width)
             keep(picture, String(format: "keluar-%02d-%04d", i, Int(Date().timeIntervalSince(began) * 1000)))
             if let picture {
                 // Down the left edge, beside the rail, where Ringkas has only canvas.
@@ -108,7 +107,7 @@ struct WelcomeLiveTests {
             await run.stage.rest(0.02)
         }
         #expect(wasFull, "the water covers the window")
-        #expect(steps.count >= 2 && steps == steps.sorted(), "the water line on its way down: \(steps)")
+        #expect(steps.count >= 3 && steps == steps.sorted(), "the water line on its way down: \(steps)")
         #expect(run.services.preferences.onboardingDone)
         run.stage.window.close()
     }
