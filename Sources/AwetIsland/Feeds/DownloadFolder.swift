@@ -1,5 +1,5 @@
 import Foundation
-import UniformTypeIdentifiers
+import os
 
 /// The Downloads folder. Reads names, sizes and dates only, never what is inside a file.
 struct DownloadFolder: DownloadSource {
@@ -60,19 +60,38 @@ struct DownloadFolder: DownloadSource {
     func watch(_ changed: @escaping @Sendable () -> Void) -> AnyObject { FolderToken(folder, changed) }
 }
 
-/// Folder events for as long as it lives.
-private final class FolderToken {
-    private var source: DispatchSourceFileSystemObject?
+/// Folder events for as long as it lives. The folder is opened off the main thread: the first time, macOS holds that
+/// call until the user has answered its question.
+private final class FolderToken: Sendable {
+    private struct State {
+        var source: (any DispatchSourceFileSystemObject)?
+        var isOver = false
+    }
+    private let state = OSAllocatedUnfairLock(uncheckedState: State())
 
     init(_ folder: URL?, _ changed: @escaping @Sendable () -> Void) {
         guard let folder else { return }
-        let file = Darwin.open(folder.path, O_EVTONLY)
-        guard file >= 0 else { return }
-        let made = DispatchSource.makeFileSystemObjectSource(fileDescriptor: file, eventMask: .write, queue: .global(qos: .utility))
-        made.setEventHandler(handler: changed)
-        made.setCancelHandler { close(file) }
-        made.resume()
-        source = made
+        let state = state
+        DispatchQueue.global(qos: .userInitiated).async {
+            let file = Darwin.open(folder.path, O_EVTONLY)
+            guard file >= 0 else { return }
+            let made = DispatchSource.makeFileSystemObjectSource(fileDescriptor: file, eventMask: .write, queue: .global(qos: .utility))
+            made.setEventHandler(handler: changed)
+            made.setCancelHandler { close(file) }
+            made.resume()
+            let isOver = state.withLockUnchecked { state in
+                if !state.isOver { state.source = made }
+                return state.isOver
+            }
+            // What arrived while the question was open.
+            if isOver { made.cancel() } else { changed() }
+        }
     }
-    deinit { source?.cancel() }
+
+    deinit {
+        state.withLockUnchecked { state in
+            state.source?.cancel()
+            (state.source, state.isOver) = (nil, true)
+        }
+    }
 }

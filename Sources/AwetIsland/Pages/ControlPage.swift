@@ -84,7 +84,7 @@ struct ControlPage: View {
         switch problem {
         case .awakeRefused: t("macOS nolak. Coba lagi bentar lagi.")
         case .screenRefused: t("Layarnya nggak bisa dimatiin.")
-        case .appearanceDenied: t("Izin System Events dimatikan.")
+        case .appearanceDenied: t("Izinnya dimatikan.")
         case .appearanceFailed: t("Tampilannya nggak bisa diganti.")
         }
     }
