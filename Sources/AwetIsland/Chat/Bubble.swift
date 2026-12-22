@@ -14,6 +14,8 @@ struct Bubble: Identifiable {
     var actions: [BubbleAction]
     /// The answer is still coming in.
     var isOpenEnded: Bool
+    /// The news this bubble tells. It goes away when the news is over.
+    var news: News?
 
     init(_ text: String, actions: [BubbleAction] = [], isOpenEnded: Bool = false) {
         id = UUID()

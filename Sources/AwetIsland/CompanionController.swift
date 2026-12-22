@@ -110,6 +110,7 @@ public final class CompanionController {
         let mood = CompanionMood.resolve(facts, justFinished: Date() < finishedUntil)
         island.update(facts, mood: mood, news: news)
         mascot?.update(mood: mood, quota: facts.lowestQuota)
+        chat.review(facts)
         if let first = news.first { tell(first) }
     }
 
@@ -131,14 +132,15 @@ public final class CompanionController {
         }
         switch news {
         case .needsYou(let session):
-            chat.remark(t("%@ butuh kamu.", session.project), actions: open(t("Buka")) { [services] in services.agents.open(session) })
+            chat.remark(t("%@ butuh kamu.", session.project), actions: open(t("Buka")) { [services] in services.agents.open(session) }, about: news)
         case .cutoffFailed:
             chat.remark(t("Baterainya masih ngecas padahal harusnya berhenti."), actions: open(t("Coba lagi")) { [services] in
                 Task { await services.battery.retryCutoff() }
-            })
+            }, about: news)
         case .finished(let session, let worked): chat.remark(t("%@ beres! %@.", session.project, Words.span(worked)))
         case .quotaLow(let tool, let left, let resets):
-            let more = resets.map { t(" Keisi lagi %@.", Words.span($0.timeIntervalSinceNow)) } ?? ""
+            let wait = resets?.timeIntervalSinceNow ?? 0
+            let more = wait > 0 ? t(" Keisi lagi %@.", Words.span(wait)) : ""
             chat.remark(t("Kuota %@ tinggal %@.", Words.short(tool), Words.percent(left)) + more)
         case .timerDone: chat.remark(t("Waktunya habis!"))
         }

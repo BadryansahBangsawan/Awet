@@ -140,6 +140,18 @@ struct ChatTests {
         #expect(agents.answers == ["p1 false"])
     }
 
+    @Test func aRemarkGoesWhenItsReasonIsGone() {
+        let session = AgentSession(id: "a", tool: .codex, project: "api-kasir", state: .needsYou, since: Demo.now)
+        var facts = CompanionFacts()
+        facts.sessions = [session]
+        chat.remark("api-kasir butuh kamu.", about: .needsYou(session))
+        chat.review(facts)
+        #expect(chat.bubble != nil)
+        facts.sessions[0].state = .working
+        chat.review(facts)
+        #expect(chat.bubble == nil)
+    }
+
     @Test func stoppingCutsTheOldAnswerOff() async {
         ask("rapihin readme")
         await until { agents.output != nil }

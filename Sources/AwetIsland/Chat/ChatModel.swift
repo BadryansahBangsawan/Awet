@@ -46,9 +46,15 @@ final class ChatModel {
     }
 
     /// A bubble nobody asked for. It never talks over a conversation.
-    func remark(_ text: String, actions: [BubbleAction] = []) {
+    func remark(_ text: String, actions: [BubbleAction] = [], about news: News? = nil) {
         guard !isFieldOpen, !isWorking, !isThinking, bubble?.actions.isEmpty ?? true else { return }
         say(text, actions: actions)
+        bubble?.news = news
+    }
+
+    /// Takes back a remark that no longer holds, such as a question that was answered elsewhere.
+    func review(_ facts: CompanionFacts) {
+        if let news = bubble?.news, !news.stillHolds(facts) { hush() }
     }
 
     func hush() {
