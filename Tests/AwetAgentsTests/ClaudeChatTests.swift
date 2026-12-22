@@ -114,7 +114,7 @@ struct ClaudeChatTests {
         let denyEnvelope = try #require(denyReply["response"] as? [String: Any])
         let denyBody = try #require(denyEnvelope["response"] as? [String: Any])
         #expect(denyBody["behavior"] as? String == "deny")
-        #expect(denyBody["message"] as? String == t("Ditolak pengguna."))
+        #expect(denyBody["message"] as? String == "The user denied this.")
 
         let countBefore = process.written.count
         driver.answer("unknown-permission", allow: true)

@@ -111,7 +111,7 @@ public final class LiveAgentService: AgentService {
             return stream
         }
         guard let executable = toolPaths[chatTool] else {
-            continuation.yield(.failed(t("%@ belum terpasang.", chatTool.name)))
+            continuation.yield(.failed(t("%@ belum kepasang.", chatTool.name)))
             continuation.finish()
             return stream
         }
@@ -125,7 +125,7 @@ public final class LiveAgentService: AgentService {
         do {
             try driver.start(prompt: prompt, folder: folder)
         } catch {
-            handle(.failed(t("%@ tidak bisa dijalankan.", tool.name)), chatID: id)
+            handle(.failed(t("%@ nggak bisa dijalanin.", tool.name)), chatID: id)
         }
         return stream
     }

@@ -150,9 +150,7 @@ final class POSIXRunningProcess: RunningProcess, @unchecked Sendable {
         self.stdoutFD = stdoutFD
         self.onLine = onLine
         self.onExit = onExit
-        var on: Int32 = 1
-        _ = fcntl(stdinFD, F_SETNOSIGPIPE, on)
-        on = 0
+        _ = fcntl(stdinFD, F_SETNOSIGPIPE, 1)
     }
 
     var processIdentifier: Int32 { pid }
@@ -213,21 +211,18 @@ final class POSIXRunningProcess: RunningProcess, @unchecked Sendable {
         }
     }
 
+    /// The lock is held while the signal goes out: after the exit is collected the number may belong to another process.
     func terminate() {
         lock.lock()
-        guard running else { lock.unlock(); return }
-        if killTimer == nil {
-            let timer = DispatchSource.makeTimerSource(queue: writeQueue)
-            timer.schedule(deadline: .now() + 2)
-            timer.setEventHandler { [weak self] in self?.forceKill() }
-            killTimer = timer
-            lock.unlock()
-            kill(-pid, SIGTERM)
-            timer.resume()
-        } else {
-            lock.unlock()
-            kill(-pid, SIGTERM)
-        }
+        defer { lock.unlock() }
+        guard running else { return }
+        kill(-pid, SIGTERM)
+        guard killTimer == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: writeQueue)
+        timer.schedule(deadline: .now() + 2)
+        timer.setEventHandler { [weak self] in self?.forceKill() }
+        killTimer = timer
+        timer.resume()
     }
 
     deinit {
@@ -291,10 +286,9 @@ final class POSIXRunningProcess: RunningProcess, @unchecked Sendable {
 
     private func forceKill() {
         lock.lock()
-        let still = running
+        defer { lock.unlock() }
         killTimer = nil
-        lock.unlock()
-        if still { kill(-pid, SIGKILL) }
+        if running { kill(-pid, SIGKILL) }
     }
 
     private func closeStdin() {

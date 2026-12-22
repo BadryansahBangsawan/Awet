@@ -96,7 +96,7 @@ final class CodexChatDriver: ChatDriver {
     private func handleResponse(_ object: [String: Any]) {
         guard let id = JSONValue.int(object["id"]) else { return }
         if let error = object["error"] as? [String: Any] {
-            let message = (error["message"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? t("Codex gagal menjawab.")
+            let message = (error["message"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? t("Codex gagal jawab.")
             finish(.failed(message))
             return
         }
@@ -116,7 +116,7 @@ final class CodexChatDriver: ChatDriver {
             ])
         case 1:
             guard let thread = result["thread"] as? [String: Any], let id = thread["id"] as? String else {
-                finish(.failed(t("Codex tidak membuka sesi.")))
+                finish(.failed(t("Codex nggak bisa mulai sesi.")))
                 return
             }
             threadID = id
@@ -148,7 +148,7 @@ final class CodexChatDriver: ChatDriver {
                 finish(.finished)
             case "failed":
                 let error = turn["error"] as? [String: Any]
-                let message = (error?["message"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? t("Codex gagal menjawab.")
+                let message = (error?["message"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? t("Codex gagal jawab.")
                 finish(.failed(message))
             default:
                 break
@@ -157,7 +157,7 @@ final class CodexChatDriver: ChatDriver {
             let willRetry = JSONValue.bool(params["willRetry"]) ?? false
             if !willRetry {
                 let error = params["error"] as? [String: Any]
-                let message = (error?["message"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? t("Codex gagal menjawab.")
+                let message = (error?["message"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? t("Codex gagal jawab.")
                 finish(.failed(message))
             }
         default:

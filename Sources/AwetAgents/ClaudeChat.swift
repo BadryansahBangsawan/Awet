@@ -65,7 +65,7 @@ final class ClaudeChatDriver: ChatDriver {
         guard !finished, let pending = pendingPermissions.removeValue(forKey: id) else { return }
         let outcome: [String: Any] = allow
             ? ["behavior": "allow", "updatedInput": pending.input]
-            : ["behavior": "deny", "message": t("Ditolak pengguna.")]
+            : ["behavior": "deny", "message": "The user denied this."]
         write([
             "type": "control_response",
             "response": [
@@ -108,7 +108,7 @@ final class ClaudeChatDriver: ChatDriver {
         case "result":
             let isError = JSONValue.bool(object["is_error"]) ?? false
             if isError {
-                let message = (object["result"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? t("Claude Code gagal menjawab.")
+                let message = (object["result"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? t("Claude Code gagal jawab.")
                 finish(.failed(message))
             } else {
                 finish(.finished)
@@ -169,7 +169,7 @@ final class ClaudeChatDriver: ChatDriver {
                 "response": [
                     "subtype": "error",
                     "request_id": originalID,
-                    "error": t("Tidak didukung."),
+                    "error": "Not supported.",
                 ] as [String: Any],
             ])
         }
