@@ -19,12 +19,18 @@ extension LiveSetupService {
                 self.handle(event)
             }
         })
-        background.append(Task { [weak self] in
+        restartTimer()
+    }
+
+    /// The next time is counted from the present clock and time zone, so a change of either starts over.
+    private func restartTimer() {
+        timer?.cancel()
+        timer = Task { [weak self] in
             while !Task.isCancelled {
                 guard let next = self?.checkSchedules(), let clock = self?.outside.clock else { return }
                 await clock.wait(until: next)
             }
-        })
+        }
     }
 
     private func survey() async {
@@ -40,7 +46,7 @@ extension LiveSetupService {
             isAwake = false
             sleepCount += 1
         case .didWake:
-            checkSchedules()
+            restartTimer()
             let count = sleepCount
             background.append(Task { [weak self] in
                 // Displays, disks and Wi-Fi need a moment. Then only what was not there before the sleep is new.
@@ -49,7 +55,7 @@ extension LiveSetupService {
                 self.isAwake = true
                 for kind in [MacEvent.displays, .disks, .wifi] { await self.look(at: kind) }
             })
-        case .clockChanged: checkSchedules()
+        case .clockChanged: restartTimer()
         case .displays, .disks, .wifi: Task { [weak self] in await self?.look(at: event) }
         }
     }
@@ -88,8 +94,7 @@ extension LiveSetupService {
     }
 
     /// Returns when to look again.
-    @discardableResult
-    func checkSchedules() -> Date {
+    private func checkSchedules() -> Date {
         let now = outside.clock.now, calendar = outside.clock.calendar
         var next = now.addingTimeInterval(86400), calls: [Call] = []
         for setup in setups {

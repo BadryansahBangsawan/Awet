@@ -28,6 +28,7 @@ public final class LiveSetupService: SetupService {
     @ObservationIgnored var isAwake = true
     @ObservationIgnored var sleepCount = 0
     @ObservationIgnored var background: [Task<Void, Never>] = []
+    @ObservationIgnored var timer: Task<Void, Never>?
     @ObservationIgnored private let store: SetupStore
     @ObservationIgnored private let mode: any MacModeControl
     @ObservationIgnored private let runner: CommandRunner
@@ -88,6 +89,7 @@ public final class LiveSetupService: SetupService {
     public func stop() {
         background.forEach { $0.cancel() }
         background = []
+        timer?.cancel()
         opening?.cancel()
     }
 
