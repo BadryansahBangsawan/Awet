@@ -1,0 +1,174 @@
+import AwetCore
+import Foundation
+import Testing
+@testable import AwetBattery
+
+private final class FakeInstaller: HelperInstalling, @unchecked Sendable {
+    var isInstalled = false
+    var failure: HelperInstallError?
+    func install(prompt: String) async throws {
+        if let failure { throw failure }
+        isInstalled = true
+    }
+    func remove(prompt: String) async throws {
+        if let failure { throw failure }
+        isInstalled = false
+    }
+}
+
+/// The real helper core behind the line, minus XPC.
+private final class FakeLink: HelperLink, @unchecked Sendable {
+    let bench: HelperBench
+    var isDead = false
+    var build = HelperInfo.build
+    private(set) var sent: [HelperCommand] = []
+    init(_ bench: HelperBench) { self.bench = bench }
+
+    func snapshot() async throws -> HelperSnapshot {
+        guard !isDead else { throw HelperLinkError.unreachable }
+        bench.core.tick()
+        var snapshot = bench.core.snapshot()
+        snapshot.build = build
+        return snapshot
+    }
+    func send(_ command: HelperCommand) async throws {
+        guard !isDead else { throw HelperLinkError.unreachable }
+        sent.append(command)
+        bench.core.run(command)
+    }
+    func history(since: Date) async throws -> HistoryPage {
+        guard !isDead else { throw HelperLinkError.unreachable }
+        return bench.core.history(since: since)
+    }
+}
+
+@MainActor @Suite final class LiveBatteryServiceTests {
+    private final class Conflicts: @unchecked Sendable { var names: [String] = [] }
+    private let bench = HelperBench(level: 60)
+    private let installer = FakeInstaller()
+    private let conflicts = Conflicts()
+    private lazy var link = FakeLink(bench)
+
+    private func service(support: ChargeSupport? = nil) -> LiveBatteryService {
+        nonisolated(unsafe) let mac = bench.mac
+        return LiveBatteryService(
+            probe: BatteryProbe(
+                source: mac, support: support ?? .probe(mac), conflicts: { [conflicts] in conflicts.names }),
+            link: link, installer: installer, folder: bench.folder.appendingPathComponent("app"))
+    }
+
+    @Test func readsWithoutTheHelper() async {
+        let service = service()
+        await service.refresh()
+        #expect(service.status?.phase == .helperMissing)
+        #expect(service.status?.reading.rawMaxMAh == 4000)
+        #expect(await service.samples(since: .distantPast).count == 1)
+        await service.setMode(.batteryOnly)
+        #expect(service.lastError != nil)
+        #expect(bench.mac.isNormal)
+    }
+
+    @Test func namesTheOtherLimiterAndRefusesToInstallBesideIt() async {
+        conflicts.names = ["BatFi"]
+        let service = service()
+        await service.refresh()
+        #expect(service.status?.phase == .conflict(["BatFi"]))
+        await service.installHelper()
+        #expect(!installer.isInstalled)
+        #expect(service.lastError?.contains("BatFi") == true)
+    }
+
+    @Test func saysWhenThisMacCannotBeControlled() async {
+        let service = service(support: .unsupported(.firmwareRange))
+        await service.refresh()
+        #expect(service.status?.phase == .unsupported)
+        #expect(await service.diagnosticReport().contains("control: none (firmwareRange)"))
+    }
+
+    @Test func choicesMadeBeforeInstallingReachTheHelper() async {
+        let service = service()
+        var settings = ChargeSettings()
+        settings.limit = 65
+        settings.resume = 55
+        await service.apply(settings)
+        #expect(service.settings.limit == 65)
+        await service.installHelper()
+        #expect(service.lastError == nil)
+        #expect(bench.core.snapshot().settings.limit == 65)
+        #expect(service.status?.phase == .charging(to: 65))
+        await service.setMode(.adapterOnly)
+        #expect(bench.core.snapshot().status?.mode == .adapterOnly)
+    }
+
+    @Test func aCancelledPasswordIsNotAnError() async {
+        installer.failure = .cancelled
+        let service = service()
+        await service.installHelper()
+        #expect(service.lastError == nil)
+        #expect(service.status?.phase == .helperMissing)
+    }
+
+    @Test func aLostHelperIsShownAsMissing() async {
+        installer.isInstalled = true
+        let service = service()
+        await service.refresh()
+        #expect(service.status?.phase == .charging(to: 80))
+        link.isDead = true
+        await service.refresh()
+        #expect(service.status?.phase == .helperMissing)
+        await service.apply(ChargeSettings())
+        #expect(service.lastError != nil)
+    }
+
+    @Test func removingRestoresChargingFirst() async {
+        installer.isInstalled = true
+        let service = service()
+        await service.setMode(.batteryOnly)
+        #expect(!bench.mac.isNormal)
+        await service.removeHelper()
+        #expect(link.sent.last == .prepareForRemoval)
+        #expect(bench.mac.isNormal)
+        #expect(!installer.isInstalled)
+        #expect(service.status?.phase == .helperMissing)
+    }
+
+    @Test func copiesWhatTheHelperRecordedWhileTheAppWasClosed() async {
+        bench.run(3600)
+        installer.isInstalled = true
+        let service = service()
+        await service.refresh()
+        #expect(await service.samples(since: .distantPast).count >= 55)
+        #expect(await service.events(since: .distantPast).map(\.kind) == [.limitReached])
+        await service.refresh()
+        #expect(await service.events(since: .distantPast).count == 1)
+    }
+
+    @Test func offersANewerHelper() async {
+        installer.isInstalled = true
+        link.build = HelperInfo.build - 1
+        let service = service()
+        await service.refresh()
+        #expect(service.helperUpdateAvailable)
+    }
+
+    @Test func savesAndDeletesRules() async {
+        installer.isInstalled = true
+        let service = service()
+        var rule = ChargeRule(place: .home, days: [1, 2], startMinute: 0, endMinute: 390, limit: 60, resume: 50)
+        await service.save(rule: rule)
+        rule.limit = 70
+        await service.save(rule: rule)
+        #expect(service.rules == [rule] && bench.core.snapshot().rules == [rule])
+        rule.days = []
+        await service.save(rule: rule)
+        #expect(service.lastError != nil && service.rules.first?.days == [1, 2])
+        await service.delete(ruleID: rule.id)
+        #expect(service.rules.isEmpty && bench.core.snapshot().rules.isEmpty)
+    }
+
+    @Test func theReportHoldsNoPersonalData() async {
+        let report = await service().diagnosticReport()
+        #expect(report.contains("control: CHTE, adapter: CHIE"))
+        #expect(!report.contains(NSUserName()) && !report.contains(NSHomeDirectory()))
+    }
+}
