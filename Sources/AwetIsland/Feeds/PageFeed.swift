@@ -17,12 +17,14 @@ struct PageModels {
     var log = NewsLog()
     var agenda = AgendaModel()
     var downloads = DownloadsModel()
+    var sound = SoundModel()
 
     func feed(_ page: IslandPage) -> (any PageFeed)? {
         switch page {
         case .music: music
         case .calendar: agenda
         case .downloads: downloads
+        case .sound: sound
         default: nil
         }
     }

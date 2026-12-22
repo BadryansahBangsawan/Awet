@@ -7,7 +7,8 @@ extension CompanionController {
     public static let snapshotNames = [
         "closed", "working", "finished", "needs-you", "quota-low", "cutoff-failed", "quota", "monitor", "battery", "music", "cleaning",
         "timer", "notifications", "notifications-empty", "calendar", "calendar-empty", "calendar-ask",
-        "calendar-denied", "downloads", "downloads-idle", "downloads-empty", "downloads-denied", "all", "all-pages", "mascot-bubble",
+        "calendar-denied", "downloads", "downloads-idle", "downloads-empty", "downloads-denied",
+        "sound", "sound-muted", "sound-screen", "sound-none", "all", "all-pages", "mascot-bubble",
     ]
 
     public static func snapshot(name: String) -> NSImage {

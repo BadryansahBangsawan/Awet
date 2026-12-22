@@ -12,6 +12,7 @@ enum SnapshotData {
         if name == "notifications" { fill(models.log) }
         models.agenda = AgendaModel(fixed: agenda(name))
         models.downloads = DownloadsModel(fixed: downloads(name))
+        models.sound = SoundModel(fixed: sound(name))
         return models
     }
 
@@ -54,6 +55,19 @@ enum SnapshotData {
         case "downloads-empty": [.items([])]
         case "downloads-idle": [.items(done)]
         default: [.items(running(0) + done), .items(running(7_200_000) + done)]
+        }
+    }
+
+    private static func sound(_ name: String) -> SoundState {
+        let outputs = [
+            SoundDevice(id: 1, name: "Speaker MacBook Pro", kind: .builtIn), SoundDevice(id: 2, name: "TWS", kind: .wireless),
+            SoundDevice(id: 3, name: "Monitor meja kasir lantai dua dengan nama yang panjang sekali", kind: .screen),
+        ]
+        return switch name {
+        case "sound-none": SoundState()
+        case "sound-screen": SoundState(outputs: outputs, current: 3)
+        case "sound-muted": SoundState(outputs: outputs, current: 1, volume: 0.62, isMuted: true, isMicMuted: true)
+        default: SoundState(outputs: outputs, current: 2, volume: 0.62, isMicMuted: false)
         }
     }
 

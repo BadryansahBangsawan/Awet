@@ -42,7 +42,7 @@ struct MusicPage: View {
             }
             .frame(height: 84)
             Ticking(model: model, every: 1) { now in
-                SeekPipe(share: track.length > 0 ? track.position(at: now) / track.length : 0) {
+                FloatPipe(share: track.length > 0 ? track.position(at: now) / track.length : 0, label: t("Posisi lagu")) {
                     music.send(.seek($0 * track.length))
                 }
             }
@@ -103,36 +103,5 @@ private struct Bars: View {
         }
         .frame(height: 56, alignment: .bottom)
         .accessibilityHidden(true)
-    }
-}
-
-private struct SeekPipe: View {
-    let share: Double
-    let seek: (Double) -> Void
-    @State private var dragged: Double?
-
-    var body: some View {
-        GeometryReader { box in
-            let shown = min(max(dragged ?? share, 0), 1)
-            ZStack(alignment: .leading) {
-                Capsule().fill(Ink.empty).frame(height: 12)
-                Capsule().fill(Ink.water).frame(width: max(12, box.size.width * shown), height: 12)
-                Circle().fill(Ink.float).frame(width: 20, height: 20).offset(x: (box.size.width - 20) * shown)
-            }
-            .frame(height: 20)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { dragged = $0.location.x / box.size.width }
-                    .onEnded {
-                        seek(min(max($0.location.x / box.size.width, 0), 1))
-                        dragged = nil
-                    })
-        }
-        .frame(height: 20)
-        .accessibilityElement()
-        .accessibilityLabel(t("Posisi lagu"))
-        .accessibilityValue(Words.percent(share))
-        .accessibilityAdjustableAction { seek(min(max(share + ($0 == .increment ? 0.05 : -0.05), 0), 1)) }
     }
 }

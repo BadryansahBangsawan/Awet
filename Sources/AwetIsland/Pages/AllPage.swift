@@ -56,6 +56,7 @@ struct AllPage: View {
         case .notifications: .bell
         case .calendar: .calendarDays
         case .downloads: .arrowDownToLine
+        case .sound: .volume2
         default: .bot
         }
     }

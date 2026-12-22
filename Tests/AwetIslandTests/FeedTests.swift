@@ -16,7 +16,7 @@ func testIsland(_ pages: Set<IslandPage>, models: PageModels? = nil, live: Bool 
 
 extension PageModels {
     static func fakes() -> PageModels { PageModels(music: MusicModel(source: SilentMusic()), agenda: AgendaModel(source: FakeAgenda()),
-            downloads: DownloadsModel(source: FakeDownloads(), pause: .milliseconds(5))) }
+            downloads: DownloadsModel(source: FakeDownloads(), pause: .milliseconds(5)), sound: SoundModel(source: FakeSound())) }
 }
 
 struct SilentMusic: MusicSource {
@@ -27,7 +27,7 @@ struct SilentMusic: MusicSource {
 @MainActor
 struct LoadingTests {
     /// Pages that read something while they are open.
-    @Test(arguments: IslandPage.allCases.filter { [.music, .monitor, .calendar, .downloads].contains($0) })
+    @Test(arguments: IslandPage.allCases.filter { [.music, .monitor, .calendar, .downloads, .sound].contains($0) })
     func aPageIsLoadedOnlyWhileItIsOpen(page: IslandPage) throws {
         let island = testIsland([page, .battery])
         let feed = try #require(island.feed(page))
