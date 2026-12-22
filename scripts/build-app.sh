@@ -7,6 +7,7 @@
 #   AWET_ED_PUBLIC_KEY  Sparkle public key, default Packaging/SPARKLE_PUBLIC_KEY.
 #   AWET_ARCHS      default "arm64" (debug) or "arm64 x86_64" (release).
 #   AWET_VERSION_FILE   default Packaging/VERSION.
+#   AWET_BUNDLE_ID  default com.awet.app; the local update test uses its own so it leaves no preferences.
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 source "$(dirname "$0")/signing.sh"
@@ -76,6 +77,7 @@ cp "$SPARKLE/LICENSE" "$CONTENTS/Resources/Licenses/Sparkle.txt"
 
 cp Packaging/Info.plist "$CONTENTS/Info.plist"
 set_plist() { plutil -replace "$1" -string "$2" "$CONTENTS/Info.plist"; }
+set_plist CFBundleIdentifier "${AWET_BUNDLE_ID:-com.awet.app}"
 set_plist CFBundleShortVersionString "$VERSION"
 set_plist CFBundleVersion "$BUILD"
 set_plist SUFeedURL "$FEED_URL"
