@@ -25,8 +25,9 @@ import AwetCore
     let plan = await service.plan(for: app)
     let selected = Set(plan.leftovers.filter(\.tickedByDefault).map(\.id))
     let execute = fixture.admin.execute
+    let log = fixture.log
     fixture.admin.execute = { script in
-        fixture.log.append("admin")
+        log.append("admin")
         return execute?(script) ?? .failed
     }
     let result = await service.uninstall(plan, only: selected)
@@ -228,8 +229,9 @@ import AwetCore
     let fixture = try Fixture()
     let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
     let cache = try fixture.createDirectory("home/Library/Caches/com.example.fixture")
+    let log = fixture.log
     fixture.env.quitApp = { app in
-        fixture.log.append("quit \(app.bundleID)")
+        log.append("quit \(app.bundleID)")
         return false
     }
 

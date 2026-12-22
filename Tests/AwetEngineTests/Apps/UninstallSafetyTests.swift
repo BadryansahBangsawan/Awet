@@ -106,10 +106,11 @@ import AwetCore
         let folder = try fixture.createDirectory("Library/Application Support/Fixture")
         let elsewhere = try fixture.createDirectory("Library/Elsewhere")
         let shell = try #require(fixture.admin.execute)
+        let trash = fixture.trashDirectory
         fixture.admin.execute = { script in
             // Another program swaps the Trash while the password is being typed.
-            try? FileManager.default.removeItem(at: fixture.trashDirectory)
-            try? FileManager.default.createSymbolicLink(at: fixture.trashDirectory, withDestinationURL: elsewhere)
+            try? FileManager.default.removeItem(at: trash)
+            try? FileManager.default.createSymbolicLink(at: trash, withDestinationURL: elsewhere)
             return shell(script)
         }
         let service = LiveAppsService(environment: fixture.env)
