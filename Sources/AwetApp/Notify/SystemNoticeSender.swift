@@ -15,9 +15,9 @@ protocol NoticeSender: AnyObject {
 @MainActor
 final class SystemNoticeSender: NSObject, NoticeSender {
     private let center: UNUserNotificationCenter
-    private let onOpen: (NoticeKind) -> Void
+    private let onOpen: (NoticeKind, String?) -> Void
 
-    init?(onOpen: @escaping (NoticeKind) -> Void) {
+    init?(onOpen: @escaping (NoticeKind, String?) -> Void) {
         guard Bundle.main.bundleURL.pathExtension == "app", Bundle.main.bundleIdentifier != nil else { return nil }
         center = UNUserNotificationCenter.current()
         self.onOpen = onOpen
@@ -33,7 +33,9 @@ final class SystemNoticeSender: NSObject, NoticeSender {
         let content = UNMutableNotificationContent()
         content.title = notice.title
         content.body = notice.body
-        let request = UNNotificationRequest(identifier: notice.kind.rawValue, content: content, trigger: nil)
+        // The identifier is all a click brings back: the kind, and what it is about.
+        let identifier = [notice.kind.rawValue, notice.subject].compactMap { $0 }.joined(separator: "|")
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
         Task { [center] in
             guard await Self.authorize(center) else { return }
             do { try await center.add(request) } catch { Self.log(error) }
@@ -57,8 +59,9 @@ extension SystemNoticeSender: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
-        guard let kind = NoticeKind(rawValue: response.notification.request.identifier) else { return }
-        await MainActor.run { onOpen(kind) }
+        let parts = response.notification.request.identifier.split(separator: "|", maxSplits: 1).map(String.init)
+        guard let kind = parts.first.flatMap(NoticeKind.init) else { return }
+        await MainActor.run { onOpen(kind, parts.count > 1 ? parts[1] : nil) }
     }
 
     nonisolated func userNotificationCenter(

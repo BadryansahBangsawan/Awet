@@ -10,6 +10,8 @@ final class NotificationWatcher {
     private let defaults: UserDefaults
     private let freeBytes: () -> Int64?
     private let isInFront: () -> Bool
+    /// True when the island or the mascot is saying this now.
+    private let companionSays: (NoticeKind) -> Bool
     private var rules: NotificationRules
     private var wasEnabled: Bool
     private var clock: Task<Void, Never>?
@@ -22,13 +24,15 @@ final class NotificationWatcher {
 
     init(
         services: AppServices, sender: any NoticeSender, defaults: UserDefaults = .standard,
-        freeBytes: @escaping () -> Int64?, isInFront: @escaping () -> Bool
+        freeBytes: @escaping () -> Int64?, isInFront: @escaping () -> Bool,
+        companionSays: @escaping (NoticeKind) -> Bool = { _ in false }
     ) {
         self.services = services
         self.sender = sender
         self.defaults = defaults
         self.freeBytes = freeBytes
         self.isInFront = isInFront
+        self.companionSays = companionSays
         let saved = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(NotificationMemory.self, from: $0) }
         rules = NotificationRules(memory: saved ?? NotificationMemory())
         wasEnabled = services.preferences.notifications
@@ -59,19 +63,22 @@ final class NotificationWatcher {
         if free.map({ now.timeIntervalSince($0.readAt) >= Self.diskAge }) ?? true { free = (freeBytes(), now) }
         let facts = NotificationFacts(
             now: now, phase: battery?.phase, mode: battery?.mode ?? .normal, percent: battery?.reading.percent ?? 0,
-            updateVersion: services.updater.availableVersion, freeBytes: free?.bytes, isInFront: isInFront())
+            updateVersion: services.updater.availableVersion, freeBytes: free?.bytes, isInFront: isInFront(),
+            offers: services.setups.offers.filter { $0.expires > now }, isCompanionOff: services.preferences.placement == .off,
+            report: services.setups.lastReport)
         let before = rules.memory
         let notices = rules.evaluate(facts)
         if rules.memory != before, let data = try? JSONEncoder().encode(rules.memory) {
             defaults.set(data, forKey: Self.key)
         }
         // With notifications off the memory still moves on, so turning them on does not replay old news.
-        if services.preferences.notifications { notices.forEach(sender.send) }
+        if services.preferences.notifications { notices.filter { !companionSays($0.kind) }.forEach(sender.send) }
     }
 
     private func observe() {
         withObservationTracking {
             _ = (services.battery.status, services.updater.availableVersion, services.preferences.notifications)
+            _ = (services.setups.offers, services.setups.lastReport)
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.clock != nil else { return }

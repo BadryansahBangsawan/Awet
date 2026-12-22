@@ -1,4 +1,5 @@
 import AwetCore
+import AwetScreens
 import Foundation
 import Testing
 @testable import AwetApp
@@ -110,3 +111,104 @@ struct NotificationRulesTests {
         #expect(NoticeKind.update.place.room == .settings)
     }
 }
+
+struct SetupNoticeTests {
+    private let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+    private let offer = SetupOffer(
+        setupID: UUID(), name: "Ngoding", reason: .schedule(minute: 540, late: false), expires: Date(timeIntervalSinceReferenceDate: 900_000_000))
+
+    private func facts(offers: [SetupOffer] = [], off: Bool = true, report: SetupReport? = nil) -> NotificationFacts {
+        NotificationFacts(now: now, offers: offers, isCompanionOff: off, report: report)
+    }
+
+    @Test func anOfferIsSaidOnceAndOnlyWithoutACompanion() {
+        var shown = NotificationRules()
+        #expect(shown.evaluate(facts(offers: [offer], off: false)).isEmpty)
+        var rules = NotificationRules()
+        let notices = rules.evaluate(facts(offers: [offer]))
+        #expect(notices.map(\.kind) == [.setupOffer])
+        #expect(notices.first?.title == "Ngoding")
+        #expect(notices.first?.body == offer.text)
+        #expect(notices.first?.subject == offer.setupID.uuidString)
+        #expect(rules.evaluate(facts(offers: [offer])).isEmpty)
+        var later = NotificationRules(memory: rules.memory)
+        #expect(later.evaluate(facts(offers: [offer])).isEmpty)
+    }
+
+    @Test func aSetupThatOpenedByItselfWithProblemsIsSaidOnce() {
+        func report(automatic: Bool, clean: Bool) -> SetupReport {
+            SetupReport(setupID: offer.setupID, name: "Ngoding", date: now, items: [], modeProblems: clean ? [] : [.keepAwake], automatic: automatic)
+        }
+        var rules = NotificationRules()
+        #expect(rules.evaluate(facts(report: report(automatic: false, clean: false))).isEmpty)
+        #expect(rules.evaluate(facts(report: report(automatic: true, clean: true))).isEmpty)
+        #expect(rules.evaluate(facts(off: false, report: report(automatic: true, clean: false))).map(\.kind) == [.setupTrouble])
+        #expect(rules.evaluate(facts(report: report(automatic: true, clean: false))).isEmpty)
+    }
+
+    @Test func aClickOpensTheSetupRoom() {
+        #expect(NoticeKind.setupOffer.target("abc") == "setup:open.abc")
+        #expect(CompanionTarget("setup:open.abc").room == .setup)
+        #expect(CompanionTarget("setup:open.abc").request == "open.abc")
+        #expect(NoticeKind.setupTrouble.target(nil) == "setup:report")
+        #expect(NoticeKind.diskFull.target(nil) == nil)
+        #expect(CompanionTarget("mac:ssd").room == .mac)
+        #expect(CompanionTarget("mac:ssd").page == "ssd")
+    }
+
+    @Test func memorySavedBeforeStillLoads() throws {
+        let data = try JSONEncoder().encode(NotificationMemory())
+        #expect(!String(decoding: data, as: UTF8.self).contains("seenOffers"))
+        _ = try JSONDecoder().decode(NotificationMemory.self, from: data)
+    }
+}
+
+@MainActor
+struct OneVoiceTests {
+    private final class Sender: NoticeSender {
+        var sent: [NoticeKind] = []
+        func requestPermission() {}
+        func send(_ notice: Notice) { sent.append(notice.kind) }
+    }
+
+    private let notice = StorageNotice(kind: .lowSpace, subject: "d", title: "Ruang tinggal dikit", body: "Sisa 9 GB.")
+
+    @Test func aStorageNoticeIsSaidByTheCompanionOrByMacOSNeverBoth() {
+        let storage = DemoStorage()
+        var services = Demo.services(storage: storage)
+        services.preferences = Preferences(defaults: MemoryDefaults())
+        let switches = StorageNoticeSwitches(defaults: MemoryDefaults())
+        let sender = Sender()
+        var isThere = true
+        var said: [StorageNotice] = []
+        Composition.followStorage(services, sender: sender, switches: switches) { notice in
+            if isThere { said.append(notice) }
+            return isThere
+        }
+        storage.onNotice?(notice)
+        #expect(said.count == 1 && sender.sent.isEmpty)
+        isThere = false
+        storage.onNotice?(notice)
+        #expect(said.count == 1 && sender.sent == [.ssdSpace])
+        isThere = true
+        switches.set(.lowSpace, false)
+        storage.onNotice?(notice)
+        #expect(said.count == 1 && sender.sent == [.ssdSpace])
+    }
+
+    @Test func aBatteryNoticeTheCompanionSaysIsNotSentToo() {
+        let battery = DemoBattery(level: 80, watts: 0, phase: .stillCharging)
+        var services = Demo.services(battery: battery)
+        services.preferences = Preferences(defaults: MemoryDefaults())
+        for said in [true, false] {
+            let sender = Sender()
+            let watcher = NotificationWatcher(
+                services: services, sender: sender, defaults: MemoryDefaults(), freeBytes: { nil }, isInFront: { false },
+                companionSays: { _ in said })
+            watcher.check(now: Date(timeIntervalSinceReferenceDate: 0))
+            watcher.check(now: Date(timeIntervalSinceReferenceDate: 100))
+            #expect(sender.sent == (said ? [] : [.cutoffFailed]))
+        }
+    }
+}
+

@@ -8,6 +8,20 @@ struct CompanionFacts: Equatable {
     var chatTool: AgentTool = .claudeCode
     var phase: ChargePhase?
     var isCleaning = false
+    /// Setups waiting for a yes or a no.
+    var offers: [Offered] = []
+    /// The external disk that is safe to unplug.
+    var ejected: Ejected?
+
+    struct Offered: Equatable {
+        var offer: SetupOffer
+        var symbol: String
+    }
+
+    struct Ejected: Equatable {
+        var diskID: String
+        var name: String
+    }
 
     @MainActor
     init(_ services: AppServices) {
@@ -16,6 +30,13 @@ struct CompanionFacts: Equatable {
         chatTool = services.agents.chatTool
         phase = services.battery.status?.phase
         isCleaning = services.cleanup.isCleaning
+        let setups = services.setups.setups
+        offers = services.setups.offers.map { offer in
+            Offered(offer: offer, symbol: setups.first { $0.id == offer.setupID }?.symbol ?? "square.grid.2x2")
+        }
+        if let ejection = services.storage.ejection, ejection.state == .ejected {
+            ejected = Ejected(diskID: ejection.diskID, name: ejection.diskName)
+        }
     }
 
     init() {}

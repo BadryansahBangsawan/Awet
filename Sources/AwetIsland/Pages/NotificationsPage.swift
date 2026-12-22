@@ -37,6 +37,9 @@ struct NotificationsPage: View {
             case .cutoffFailed: Icon(.batteryWarning, size: 20).foregroundStyle(Ink.float)
             case .timerDone: Icon(.timer, size: 20).foregroundStyle(Ink.text)
             case .watched(let news): Icon(.eye, size: 20).foregroundStyle(news.kind == .down ? Ink.float : Ink.text)
+            case .ssd(let notice): Icon(.hardDrive, size: 20).foregroundStyle(notice.kind.isTrouble ? Ink.float : Ink.text)
+            case .ejected: Icon(.unplug, size: 20).foregroundStyle(Ink.text)
+            case .offer(_, let symbol): SetupGlyph(symbol: symbol, color: Ink.text)
             }
         }
     }
@@ -46,7 +49,8 @@ struct NotificationsPage: View {
         case .finished(let s, let worked): "\(s.project) · \(Fmt.duration(worked))"
         case .timerDone(let minutes): t("%d menit", minutes)
         case .watched(let news): news.name
-        case .cutoffFailed, .needsYou, .quotaLow: nil
+        case .ssd(let notice): notice.body
+        case .cutoffFailed, .needsYou, .quotaLow, .ejected, .offer: nil
         }
     }
 
@@ -57,6 +61,8 @@ struct NotificationsPage: View {
         case .quotaLow: t("Lihat kuota")
         case .timerDone: t("Buka Timer")
         case .watched: t("Buka Pantau")
+        case .ssd, .ejected: t("Buka SSD")
+        case .offer: t("Buka")
         }
     }
 }

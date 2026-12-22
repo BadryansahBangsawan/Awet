@@ -35,13 +35,15 @@ enum ClaudeSessionParser {
         let folder = URL(fileURLWithPath: cwd)
         let sessionID = (root["sessionId"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "claude-\(pid)"
         let startedAt = JSONValue.double(root["startedAt"]).map { Date(timeIntervalSince1970: $0 / 1000) } ?? Date(timeIntervalSince1970: 0)
+        // The user's last task, so "how long it worked" is about that task and not the whole session.
+        let promptedAt = JSONValue.double(root["promptedAt"]).map { Date(timeIntervalSince1970: $0 / 1000) }
         return AgentSession(
             id: sessionID,
             tool: .claudeCode,
             project: folder.lastPathComponent,
             folder: folder,
             state: state(status: root["status"] as? String),
-            since: startedAt
+            since: promptedAt ?? startedAt
         )
     }
 
@@ -61,6 +63,7 @@ struct CodexRolloutParser {
         var id: String?
         var cwd: String?
         var started: Date?
+        var taskStarted: Date?
         var active = false
         SessionsFile.forEachLine(at: url) { line in
             guard let object = JSONValue.object(line) else { return }
@@ -73,7 +76,9 @@ struct CodexRolloutParser {
             case "event_msg":
                 guard let payload = object["payload"] as? [String: Any], let type = payload["type"] as? String else { return }
                 switch type {
-                case "task_started": active = true
+                case "task_started":
+                    active = true
+                    taskStarted = JSONValue.date(object["timestamp"]) ?? taskStarted
                 case "task_complete": active = false
                 default: break
                 }
@@ -91,7 +96,7 @@ struct CodexRolloutParser {
             project: folder.lastPathComponent,
             folder: folder,
             state: active ? .working : .done,
-            since: started ?? modifiedAt
+            since: taskStarted ?? started ?? modifiedAt
         )
     }
 }

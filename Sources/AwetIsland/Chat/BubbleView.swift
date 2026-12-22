@@ -30,7 +30,7 @@ struct BubbleView: View {
                         .frame(width: Self.textWidth + 8, height: 210)
                         .defaultScrollAnchor(bubble.isOpenEnded ? .bottom : .top)
                 } else {
-                    words(bubble).frame(maxWidth: Self.textWidth, alignment: .leading)
+                    Wrapped(width: Self.textWidth) { words(bubble) }
                 }
                 if !bubble.logos.isEmpty { SetupLogos(apps: bubble.logos, size: 24, spacing: 8) }
                 if !bubble.actions.isEmpty { buttons(bubble.actions).opacity(chat.isTalking ? 0 : 1).disabled(chat.isTalking) }
@@ -64,6 +64,20 @@ struct BubbleView: View {
                 .buttonStyle(PressStyle())
             }
         }
+    }
+}
+
+/// Wraps at `width` and is as tall as the wrapped lines. A `maxWidth` frame inside `fixedSize` measures one line, so
+/// the bubble's window came out too short for two.
+private struct Wrapped: Layout {
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: width, height: nil))
     }
 }
 

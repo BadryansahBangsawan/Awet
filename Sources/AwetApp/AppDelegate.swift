@@ -87,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func open(_ target: CompanionTarget) {
-        open(target.room, request: target.request)
+        open(target.room, page: target.page, request: target.request)
     }
 
     /// The request is the app's path, which is also `AppInfo.id`.
@@ -98,16 +98,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func startNotices() {
         // Demo data must never reach Notification Center.
-        guard !isDemo, let sender = SystemNoticeSender(onOpen: { [weak self] in self?.openNotice($0) }) else { return }
+        guard !isDemo, let sender = SystemNoticeSender(onOpen: { [weak self] in self?.openNotice($0, subject: $1) }) else { return }
         let watcher = NotificationWatcher(
             services: services, sender: sender, freeBytes: { Volume.space()?.freeBytes },
-            isInFront: { NSApp.isActive && NSApp.windows.contains { $0.isKeyWindow } })
+            isInFront: { NSApp.isActive && NSApp.windows.contains { $0.isKeyWindow } },
+            // Of the news this watcher words, the island and the mascot say only this one.
+            companionSays: { [weak self] in $0 == .cutoffFailed && self?.companion?.isAttended == true })
         notices = watcher
         watcher.start()
-        Composition.followStorage(services, sender: sender)
+        Composition.followStorage(services, sender: sender) { [weak self] in self?.companion?.tell($0) == true }
     }
 
-    private func openNotice(_ kind: NoticeKind) {
+    private func openNotice(_ kind: NoticeKind, subject: String?) {
+        if let target = kind.target(subject) { return open(CompanionTarget(target)) }
         open(kind.place.room, page: kind.place.page)
         if kind == .update { services.updater.check() }
     }
@@ -198,9 +201,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 }
 
 /// What the island, the mascot and a shortcut ask for: a room's raw value, "mascot" for the picker in Settings,
-/// or "setup:" and what the Setup room should do.
+/// "mac:ssd" for the SSD page, or "setup:" and what the Setup room should do.
 struct CompanionTarget: Equatable {
     var room: Room?
+    var page: String?
     var request: String?
 
     /// The first setup file among them. Importing runs nothing: its commands wait for a yes.
@@ -212,6 +216,10 @@ struct CompanionTarget: Equatable {
     init(_ name: String) {
         if name.hasPrefix("setup:") {
             (room, request) = (.setup, String(name.dropFirst(6)))
+            return
+        }
+        if name == "mac:ssd" {
+            (room, page) = (.mac, "ssd")
             return
         }
         room = name == "mascot" ? .settings : Room(rawValue: name)
