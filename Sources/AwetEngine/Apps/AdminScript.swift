@@ -55,20 +55,20 @@ enum AdminScript {
     }
 
     /// Brings items back. What lies in the Trash may have been swapped since, so each item first goes into a folder only the
-    /// system can open, and moves on only when it is still the very same file.
+    /// system can open, and moves on only when it is still the very same file. Whatever does not arrive goes back to the Trash.
     static func restore(
         _ items: [(trashed: URL, original: URL, identity: FileIdentity)], staging: URL, tools: AppEnvironment.RuntimeTools
     ) -> String {
         var lines = ["\(command(tools.mkdir, ["-m", "700", staging.path])) || exit 1"]
         for (index, item) in items.enumerated() {
             let name = "./" + item.trashed.lastPathComponent
-            let staged = staging.appendingPathComponent("item").path, original = quoted(item.original.path)
+            let staged = staging.appendingPathComponent("item\(index)").path, original = quoted(item.original.path)
             let same = "[ \"$(\(command(tools.stat, ["-f", "%d:%i:%u:%g:%p", staged])))\" = \(quoted(item.identity.text)) ]"
             lines.append("""
                 ( \(enter(item.trashed.deletingLastPathComponent())) && \(command(tools.mv, ["-n", "--", name, staged])) || exit 1
                 if \(same) && [ ! -e \(original) ] && [ ! -L \(original) ]; then
-                \(command(tools.mv, ["-n", "--", staged, item.original.path])) && echo 'ok \(index)'
-                else \(command(tools.mv, ["-n", "--", staged, name])); fi )
+                \(command(tools.mv, ["-n", "--", staged, item.original.path])) && echo 'ok \(index)'; fi
+                if [ -e \(quoted(staged)) ] || [ -L \(quoted(staged)) ]; then \(command(tools.mv, ["-n", "--", staged, name])); fi )
                 """)
         }
         lines.append(command(tools.rmdir, [staging.path]))

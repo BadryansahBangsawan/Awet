@@ -82,6 +82,31 @@ import AwetCore
         #expect(!left.contains { $0.hasPrefix(".awet") }, "nothing may stay behind in the system folder")
     }
 
+    @Test func anItemThatCannotGoBackReturnsToTheTrash() async throws {
+        let fixture = try Fixture()
+        fixture.configureCodesign()
+        try fixture.useRealShell()
+        let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+        let helper = try fixture.writeFile("Library/PrivilegedHelperTools/com.example.fixture.helper", content: "h")
+        let daemon = try fixture.createDirectory("Library/Application Support/Fixture")
+        let service = LiveAppsService(environment: fixture.env)
+        let plan = await service.plan(for: app)
+        let result = await service.uninstall(plan, only: [try #require(item(plan, helper)).id, try #require(item(plan, daemon)).id])
+        try #require(result.trashed.count == 2)
+        let locked = helper.deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked) }
+
+        let left = await service.putBack(result)
+
+        #expect(left.failures.map(\.path) == [helper.path])
+        #expect(left.trashed == result.trashed.filter { $0.key == helper })
+        for trashed in left.trashed.values { #expect(FileManager.default.fileExists(atPath: trashed.path), "\(trashed.path) is stranded") }
+        #expect(FileManager.default.fileExists(atPath: daemon.path))
+        let system = try FileManager.default.contentsOfDirectory(atPath: fixture.env.systemLibrary.path)
+        #expect(!system.contains { $0.hasPrefix(".awet") })
+    }
+
     @Test func rootNeverMovesOutOfAFolderAnotherProgramCanSwap() async throws {
         let fixture = try Fixture()
         fixture.configureCodesign()
