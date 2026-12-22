@@ -82,7 +82,7 @@ struct OrphanScanner {
                    let metadata = UninstallSelection.containerMetadata(at: url),
                    let metaID = metadata.identifier, !metaID.isEmpty {
                     identifier = metaID
-                    proof = "metadata container \(metaID) dan tidak ada app terpasang yang memilikinya"
+                    proof = "wadah metadata \(metaID) dan tidak ada app terpasang yang memilikinya"
                     if let creator = metadata.creator, isOwned(creator, by: installedSummaries) { continue }
                 } else {
                     let derived = derivedIdentifier(from: name, directory: directory.lastPathComponent)
@@ -118,9 +118,9 @@ struct OrphanScanner {
             let programExists = job.program.map { FileManager.default.fileExists(atPath: $0) } ?? false
             let proof: String
             if job.program != nil && !programExists {
-                proof = "launchd job \(job.label): program \(job.program ?? "") sudah tidak ada"
+                proof = "layanan latar \(job.label): program \(job.program ?? "") sudah tidak ada"
             } else {
-                proof = "launchd job \(job.label) tidak dimiliki app terpasang"
+                proof = "layanan latar \(job.label) tidak dimiliki app terpasang"
             }
             guard seen.insert(job.plistURL.standardizedFileURL.path).inserted else { continue }
             candidates.append(Candidate(
@@ -345,17 +345,16 @@ struct OrphanScanner {
 }
 
 /// Removes orphan leftovers after re-checking that no installed app claims
-/// them. Paths move to the Trash; privileged paths join one admin prompt.
+/// them. Paths move to the Trash; protected paths join one administrator prompt.
 struct OrphanCleaner {
     let env: AppEnvironment
 
     func remove(_ groups: [OrphanGroup], installedSummaries: [InstalledAppSummary]) async -> CleanResult {
         let scanner = OrphanScanner(env: env)
         var result = CleanResult()
-        var adminPaths: [URL] = []
-        var adminBootouts: [String] = []
-        var adminLeftovers: [Leftover] = []
-        var seenAdmin: Set<String> = []
+        var adminMoves: [AdminMove] = []
+        var adminBytesByPath: [String: Int64] = [:]
+        var adminOwnedPaths: Set<String> = []
 
         for group in groups {
             for leftover in group.leftovers {
@@ -367,6 +366,10 @@ struct OrphanCleaner {
                     continue
                 }
                 for path in leftover.paths {
+                    if let refusal = PathGuard.refusal(for: path, env: env) {
+                        result.failures.append(CleanResult.Failure(path: path.path, reason: refusal))
+                        continue
+                    }
                     if scanner.isOwnedForRemoval(path.lastPathComponent, by: installedSummaries)
                         || scanner.isOwnedForRemoval(path.deletingPathExtension().lastPathComponent, by: installedSummaries)
                         || scanner.isOwnedForRemoval(group.bundleID ?? "", by: installedSummaries) {
@@ -377,31 +380,37 @@ struct OrphanCleaner {
                         continue
                     }
                     let job: LaunchJob? = (leftover.kind == .login || leftover.kind == .background)
-                        ? LaunchdScanner.parseJob(at: path, domain: jobDomain(for: path))
+                        ? LaunchdScanner.parseJob(
+                            at: path,
+                            domain: LaunchJobStopper.domain(forPlist: path, env: env)
+                        )
                         : nil
                     if env.requiresAdmin(path) {
-                        if let job {
-                            let target = job.domain == .systemDaemon
-                                ? "system/\(job.label)"
-                                : "gui/\(env.uid)/\(job.label)"
-                            adminBootouts.append(target)
+                        guard let destination = TrashLocation.destination(for: path, env: env) else {
+                            result.failures.append(CleanResult.Failure(
+                                path: path.path,
+                                reason: t("Gagal memindahkan ke Tempat Sampah.")
+                            ))
+                            continue
                         }
-                        if seenAdmin.insert(path.path).inserted {
-                            adminPaths.append(path)
-                            adminLeftovers.append(leftover)
+                        let key = path.standardizedFileURL.path
+                        if adminOwnedPaths.insert(key).inserted {
+                            let target: String? = job.map { item in
+                                item.domain == .systemDaemon
+                                    ? "system/\(item.label)"
+                                    : LaunchJobStopper.userTarget(label: item.label, env: env)
+                            }
+                            adminMoves.append(AdminMove(source: path, destination: destination, bootoutTarget: target))
+                            adminBytesByPath[key] = leftover.bytes
                         }
                         continue
                     }
                     if let job {
-                        let stop = env.runner.run(
-                            executable: env.runtimeTools.launchctl,
-                            arguments: ["bootout", "gui/\(env.uid)/\(job.label)"],
-                            timeout: 20
-                        )
-                        if !stop.succeeded {
+                        let target = LaunchJobStopper.userTarget(label: job.label, env: env)
+                        if case .failed = LaunchJobStopper.stopIfLoaded(target: target, env: env) {
                             result.failures.append(CleanResult.Failure(
                                 path: path.path,
-                                reason: t("Gagal menghentikan job %@.", job.label)
+                                reason: t("Layanan latar tidak bisa dihentikan.")
                             ))
                             continue
                         }
@@ -414,44 +423,24 @@ struct OrphanCleaner {
                     } catch {
                         result.failures.append(CleanResult.Failure(
                             path: path.path,
-                            reason: error.localizedDescription
+                            reason: t("Gagal memindahkan ke Tempat Sampah.")
                         ))
                     }
                 }
             }
         }
 
-        if !adminPaths.isEmpty {
-            let script = AdminScriptBuilder.build(
-                bootouts: adminBootouts,
-                removalPaths: adminPaths.map { $0.standardizedFileURL.path },
-                receiptIDs: [],
-                tools: env.runtimeTools
-            )
-            if let script {
-                let succeeded = await env.escalate(script)
-                for path in adminPaths {
-                    if succeeded && !FileManager.default.fileExists(atPath: path.path) {
-                        result.trashedBytes += adminLeftovers.first(where: { $0.paths.contains(path) })?.bytes ?? 0
-                    } else {
-                        result.failures.append(CleanResult.Failure(
-                            path: path.path,
-                            reason: t("Penghapusan admin dibatalkan atau gagal.")
-                        ))
-                    }
+        if !adminMoves.isEmpty {
+            let outcome = await AdminTrashExecutor(env: env).run(moves: adminMoves, receiptIDs: [])
+            for move in adminMoves {
+                if let destination = outcome.trashed[move.source] {
+                    result.trashed[move.source] = destination
+                    result.trashedBytes += adminBytesByPath[move.source.standardizedFileURL.path] ?? 0
                 }
             }
+            result.failures.append(contentsOf: outcome.failures)
         }
 
         return result
-    }
-
-    private func jobDomain(for plistURL: URL) -> LaunchJob.Domain {
-        let path = plistURL.standardizedFileURL.path
-        let daemons = env.systemLibrary.appendingPathComponent("LaunchDaemons", isDirectory: true).standardizedFileURL.path
-        let agents = env.systemLibrary.appendingPathComponent("LaunchAgents", isDirectory: true).standardizedFileURL.path
-        if path.hasPrefix(daemons + "/") { return .systemDaemon }
-        if path.hasPrefix(agents + "/") { return .systemAgent }
-        return .userAgent
     }
 }

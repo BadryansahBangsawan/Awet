@@ -85,7 +85,7 @@ struct AppLeftoverScanner {
                 evidence.appURL,
                 kind: .app,
                 layer: .surface,
-                ownership: .proven("bundle aplikasi di \(evidence.appURL.path)"),
+                ownership: .proven("app ada di \(evidence.appURL.path)"),
                 isDirectory: true
             )
         }
@@ -176,7 +176,7 @@ struct AppLeftoverScanner {
         // Receipts, normalised to package identifiers.
         if !evidence.receipts.isEmpty {
             for receipt in evidence.receipts where !context.forgottenReceipts.contains(receipt.packageID) {
-                let proof = "receipt pkgutil \(receipt.packageID) memuat file di dalam bundle"
+                let proof = "catatan instal \(receipt.packageID) memuat file di dalam app"
                 leftovers.append(Leftover(
                     id: "receipt:\(receipt.packageID)",
                     kind: .receipt,
@@ -197,7 +197,7 @@ struct AppLeftoverScanner {
                 paths: [],
                 bytes: 0,
                 count: 1,
-                ownership: .proven("izin macOS (TCC) untuk \(evidence.bundleID)")
+                ownership: .proven("izin Mac untuk \(evidence.bundleID)")
             ))
         }
 
@@ -280,7 +280,7 @@ struct AppLeftoverScanner {
             )
             let directIsIdentifier = directOwnership.map { ownership in
                 if case .proven(let proof) = ownership {
-                    return proof.contains("bundle id") || proof.contains("metadata")
+                    return proof.contains("id app") || proof.contains("wadah metadata")
                 }
                 return false
             } ?? false
@@ -315,16 +315,16 @@ struct AppLeftoverScanner {
         for job in jobs {
             var ownership: Leftover.Ownership?
             if LaunchdScanner.programIsInsideBundle(job.program, bundleURL: evidence.appURL) {
-                ownership = .proven("launchd job \(job.label) menjalankan program di dalam bundle: \(job.program ?? "")")
+                ownership = .proven("layanan latar \(job.label) menjalankan program di dalam app: \(job.program ?? "")")
             } else if evidence.matchesBundleID(job.label) {
-                ownership = .proven("launchd job berlabel \(job.label) sama dengan bundle id")
+                ownership = .proven("layanan latar berlabel \(job.label) sama dengan id app")
             } else if let bundleID = matchingArgumentPrefix(job.label, evidence: evidence) {
                 let suffix = String(job.label.dropFirst(bundleID.count + 1)).lowercased()
                 if suffix == "helper" || suffix.hasPrefix("helper.")
                     || suffix == "shipit" || suffix.hasPrefix("shipit.") {
-                    ownership = .proven("launchd job \(job.label) memakai nama helper bundle id")
+                    ownership = .proven("layanan latar \(job.label) memakai nama pembantu id app")
                 } else if suffix.hasPrefix("updater") || suffix.hasPrefix("agent") || suffix.hasPrefix("daemon") {
-                    ownership = .proven("launchd job \(job.label) memakai label bundle id")
+                    ownership = .proven("layanan latar \(job.label) memakai label id app")
                 } else {
                     ownership = .unclear
                 }
@@ -332,14 +332,14 @@ struct AppLeftoverScanner {
                       !program.isEmpty,
                       let bundleID = matchingArgumentPrefix((program as NSString).lastPathComponent, evidence: evidence),
                       !bundleID.isEmpty {
-                ownership = .proven("launchd job \(job.label) menjalankan helper \(program)")
+                ownership = .proven("layanan latar \(job.label) menjalankan pembantu \(program)")
             } else if let bundleID = matchingArgumentPrefix(job.plistURL.deletingPathExtension().lastPathComponent, evidence: evidence) {
                 let suffix = job.plistURL.deletingPathExtension().lastPathComponent
                     .dropFirst(bundleID.count + 1).lowercased()
                 if suffix == "helper" || suffix.hasPrefix("helper.") {
-                    ownership = .proven("launch agent \(job.plistURL.lastPathComponent) memakai nama helper bundle id")
+                    ownership = .proven("layanan login \(job.plistURL.lastPathComponent) memakai nama pembantu id app")
                 } else if suffix.hasPrefix("updater") || suffix.hasPrefix("agent") || suffix.hasPrefix("daemon") {
-                    ownership = .proven("launch agent \(job.plistURL.lastPathComponent) memakai nama bundle id")
+                    ownership = .proven("layanan login \(job.plistURL.lastPathComponent) memakai nama id app")
                 } else {
                     ownership = .unclear
                 }
@@ -437,14 +437,14 @@ struct AppLeftoverScanner {
             if let others = context.otherClaimsByGroup[identifier.lowercased()], !others.isEmpty {
                 return .sharedWith(Array(Set(others)).sorted())
             }
-            return .proven("metadata container memakai app group \(identifier)")
+            return .proven("wadah metadata memakai grup app \(identifier)")
         }
         if evidence.matchesBundleID(identifier) {
             let lower = identifier.lowercased()
             if context.otherBundleIDs.contains(lower) {
                 return .sharedWith(otherNamesWithBundleID(lower, context: context))
             }
-            return .proven("metadata container memakai bundle id \(identifier)")
+            return .proven("wadah metadata memakai id app \(identifier)")
         }
         return nil
     }
@@ -456,13 +456,13 @@ struct AppLeftoverScanner {
             if context.otherBundleIDs.contains(lower) {
                 return .sharedWith(otherNamesWithBundleID(lower, context: context))
             }
-            return .proven("nama persis \(name) sama dengan bundle id")
+            return .proven("nama persis \(name) sama dengan id app")
         }
         if evidence.matchesAppGroup(lower) {
             if let others = context.otherClaimsByGroup[lower], !others.isEmpty {
                 return .sharedWith(Array(Set(others)).sorted())
             }
-            return .proven("nama persis \(name) sama dengan app group entitlement")
+            return .proven("nama persis \(name) sama dengan grup app")
         }
         if evidence.claimedNames.contains(lower) {
             if let others = context.otherClaimsByName[lower], !others.isEmpty {
@@ -499,14 +499,14 @@ struct AppLeftoverScanner {
                 if let others = context.otherClaimsByGroup[identifier.lowercased()], !others.isEmpty {
                     return .sharedWith(Array(Set(others)).sorted())
                 }
-                return .proven("metadata group container memakai app group \(identifier)")
+                return .proven("wadah grup memakai grup app \(identifier)")
             }
         }
         if evidence.matchesAppGroup(lower) {
             if let others = context.otherClaimsByGroup[lower], !others.isEmpty {
                 return .sharedWith(Array(Set(others)).sorted())
             }
-            return .proven("nama persis \(name) sama dengan app group entitlement")
+            return .proven("nama persis \(name) sama dengan grup app")
         }
         return nil
     }
@@ -521,19 +521,19 @@ struct AppLeftoverScanner {
         let stem = String(name.dropLast(6))
         let lowerStem = stem.lowercased()
         if evidence.matchesBundleID(lowerStem) {
-            return .proven("preferensi untuk bundle id \(stem)")
+            return .proven("preferensi untuk id app \(stem)")
         }
         // ByHost is <bundle id>.<UUID>.plist; the UUID shape keeps
         // <id>.nightly.plist out of the proven set.
         if let bundleID = matchingArgumentPrefix(stem, evidence: evidence) {
             let suffix = String(stem.dropFirst(bundleID.count + 1))
             if isUUID(suffix) {
-                return .proven("preferensi ByHost untuk bundle id \(bundleID)")
+                return .proven("preferensi khusus mesin untuk id app \(bundleID)")
             }
             let lowerSuffix = suffix.lowercased()
             if lowerSuffix == "helper" || lowerSuffix.hasPrefix("helper.")
                 || lowerSuffix == "shipit" || lowerSuffix.hasPrefix("shipit.") {
-                return .proven("preferensi helper untuk bundle id \(bundleID)")
+                return .proven("preferensi pembantu untuk id app \(bundleID)")
             }
             return .unclear
         }
@@ -546,7 +546,7 @@ struct AppLeftoverScanner {
         guard name.lowercased().hasSuffix(".savedstate") else { return nil }
         let stem = String(name.dropLast(".savedState".count))
         if evidence.matchesBundleID(stem) {
-            return .proven("saved state untuk bundle id \(stem)")
+            return .proven("status tersimpan untuk id app \(stem)")
         }
         if evidence.matchesBundleIDPrefix(stem) { return .unclear }
         return nil
@@ -579,16 +579,16 @@ struct AppLeftoverScanner {
         let evidence = context.evidence
         let lower = name.lowercased()
         if let job = evidence.launchJobs.first(where: { ($0.program as NSString?)?.standardizingPath == url.standardizedFileURL.path }) {
-            return .proven("program dari launchd job \(job.label)")
+            return .proven("program dari layanan latar \(job.label)")
         }
         if evidence.matchesBundleID(lower) {
-            return .proven("nama persis \(name) sama dengan bundle id")
+            return .proven("nama persis \(name) sama dengan id app")
         }
         if let bundleID = matchingArgumentPrefix(name, evidence: evidence) {
             let suffix = String(name.dropFirst(bundleID.count + 1)).lowercased()
             if suffix == "helper" || suffix.hasPrefix("helper.")
                 || suffix == "shipit" || suffix.hasPrefix("shipit.") {
-                return .proven("privileged helper untuk bundle id \(bundleID)")
+                return .proven("pembantu khusus untuk id app \(bundleID)")
             }
             return .unclear
         }
@@ -609,15 +609,15 @@ struct AppLeftoverScanner {
         let lower = name.lowercased()
         let stem = (lower as NSString).deletingPathExtension
         if stem != lower, evidence.matchesBundleID(stem) {
-            return .proven("nama file \(name) memakai bundle id")
+            return .proven("nama file \(name) memakai id app")
         }
         if let bundleID = matchingArgumentPrefix(stem, evidence: evidence) {
             let suffix = String(stem.dropFirst(bundleID.count + 1))
             if ["plist", "binarycookies", "bom", "helper", "shipit"].contains(suffix) {
-                return .proven("nama file \(name) memakai bundle id \(bundleID)")
+                return .proven("nama file \(name) memakai id app \(bundleID)")
             }
             if suffix.hasPrefix("helper.") || suffix.hasPrefix("shipit.") {
-                return .proven("nama file \(name) memakai bundle id \(bundleID)")
+                return .proven("nama file \(name) memakai id app \(bundleID)")
             }
             return .unclear
         }

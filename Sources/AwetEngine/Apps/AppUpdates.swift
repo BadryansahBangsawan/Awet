@@ -359,7 +359,7 @@ struct UpdateInstaller {
                 return .failure(.extractionFailed(result.stderr.isEmpty ? result.stdout : result.stderr))
             }
             guard let app = findAppBundle(in: directory) else {
-                return .failure(.extractionFailed(t("bundle .app tidak ditemukan")))
+                return .failure(.extractionFailed(t("App baru tidak ditemukan di unduhan.")))
             }
             return .success(app)
         }
@@ -384,7 +384,7 @@ struct UpdateInstaller {
                 )
             }
             guard let mountedApp = findAppBundle(in: mountPoint) else {
-                return .failure(.extractionFailed(t("bundle .app tidak ditemukan di disk image")))
+                return .failure(.extractionFailed(t("App baru tidak ditemukan di disk image.")))
             }
             let destination = extraction.appendingPathComponent(mountedApp.lastPathComponent)
             do {
@@ -421,7 +421,7 @@ struct UpdateInstaller {
             }
         }
         guard let team, !team.isEmpty, team.lowercased() != "not set" else {
-            return .failure(.signatureInvalid(t("TeamIdentifier tidak ditemukan")))
+            return .failure(.signatureInvalid(t("Tim pembuat tidak ditemukan.")))
         }
         guard team.caseInsensitiveCompare(expectedTeam) == .orderedSame else {
             return .failure(.teamMismatch(expected: expectedTeam, got: team))

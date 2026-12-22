@@ -5,9 +5,9 @@ struct UninstallOutcome {
     let result: AwetCore.UninstallResult
 }
 
-/// Runs the ordered uninstall: quit, bootout jobs, reset permissions, Trash,
-/// forget receipts, then a fresh scan for what is left. `remaining` comes only
-/// from that second scan.
+/// Runs the ordered uninstall: quit, stop jobs, reset permissions, move to
+/// Trash, forget install records, then a fresh scan for what is left.
+/// `remaining` comes only from that second scan.
 struct AppUninstaller {
     let env: AppEnvironment
 
@@ -29,9 +29,39 @@ struct AppUninstaller {
             failures.append(CleanResult.Failure(path: path, reason: reason))
         }
 
-        // 1. Quit the app before any of its files move.
+        func scan(includePermissions: Bool, refreshExtensions: Bool) -> [Leftover] {
+            let context = AppLeftoverScanner.Context(
+                evidence: evidence,
+                otherSummaries: otherSummaries,
+                forgottenReceipts: forgottenReceipts,
+                includePermissions: includePermissions,
+                refreshExtensions: refreshExtensions
+            )
+            return AppLeftoverScanner(env: env).scan(context: context)
+        }
+
+        if let identityIssue = PathGuard.appIdentityIssue(plan.app) {
+            recordFailure(plan.app.url.path, identityIssue)
+            return AwetCore.UninstallResult(
+                removed: [],
+                remaining: scan(includePermissions: true, refreshExtensions: false),
+                failures: failures,
+                trashed: [:]
+            )
+        }
+
+        // 1. Quit the app before any of its files move. A refusal keeps
+        //    everything untouched and tells the user the app is still open.
         if !selected.isEmpty {
-            _ = env.quitApp(plan.app)
+            guard env.quitApp(plan.app) else {
+                recordFailure(plan.app.url.path, t("App masih terbuka. Tutup dulu lalu coba lagi."))
+                return AwetCore.UninstallResult(
+                    removed: [],
+                    remaining: scan(includePermissions: true, refreshExtensions: false),
+                    failures: failures,
+                    trashed: [:]
+                )
+            }
         }
 
         let currentJobs = LaunchdScanner.jobs(in: env)
@@ -39,68 +69,77 @@ struct AppUninstaller {
         for job in evidence.launchJobs { jobsByPath[job.plistURL.standardizedFileURL.path] = job }
         for job in currentJobs { jobsByPath[job.plistURL.standardizedFileURL.path] = job }
 
-        // 2. Stop launchd jobs. A failed stop keeps the plist in place and is
-        //    reported; a system daemon needs the single admin batch.
         var failedJobPaths: Set<String> = []
-        var adminBootoutTargets: [String] = []
-        var adminBootoutLabelsByPath: [String: String] = [:]
-        var adminRemovalPaths: [URL] = []
+        var adminMoves: [AdminMove] = []
         var adminOwnedPaths: Set<String> = []
         var leftoverFailed: Set<String> = []
 
+        func addAdminMove(source: URL, bootoutTarget: String? = nil) -> Bool {
+            guard let destination = TrashLocation.destination(for: source, env: env) else {
+                recordFailure(source.standardizedFileURL.path, t("Gagal memindahkan ke Tempat Sampah."))
+                return false
+            }
+            adminMoves.append(AdminMove(source: source, destination: destination, bootoutTarget: bootoutTarget))
+            return true
+        }
+
+        // 2. Stop background services. An unloaded target needs no stop; a
+        //    loaded one that refuses to stop keeps its plist and is reported.
         for leftover in selected where leftover.kind == .login || leftover.kind == .background {
             guard !leftover.paths.isEmpty else { continue }
             for plistURL in leftover.paths {
                 let path = plistURL.standardizedFileURL.path
+                if let refusal = PathGuard.refusal(for: plistURL, env: env, app: plan.app) {
+                    recordFailure(path, refusal)
+                    failedJobPaths.insert(path)
+                    leftoverFailed.insert(leftover.id)
+                    continue
+                }
                 let job = jobsByPath[path] ?? LaunchdScanner.parseJob(
                     at: plistURL,
-                    domain: domainForPlist(plistURL)
+                    domain: LaunchJobStopper.domain(forPlist: plistURL, env: env)
                 )
                 if job.domain == .systemDaemon {
-                    let target = "system/\(job.label)"
-                    adminBootoutTargets.append(target)
-                    adminBootoutLabelsByPath[path] = job.label
-                    adminRemovalPaths.append(plistURL)
-                    adminOwnedPaths.insert(path)
+                    if adminOwnedPaths.insert(path).inserted {
+                        if !addAdminMove(source: plistURL, bootoutTarget: "system/\(job.label)") {
+                            leftoverFailed.insert(leftover.id)
+                        }
+                    }
                 } else {
-                    let target = "gui/\(env.uid)/\(job.label)"
-                    let result = env.runner.run(
-                        executable: env.runtimeTools.launchctl,
-                        arguments: ["bootout", target],
-                        timeout: 20
-                    )
-                    if !result.succeeded {
+                    let target = LaunchJobStopper.userTarget(label: job.label, env: env)
+                    switch LaunchJobStopper.stopIfLoaded(target: target, env: env) {
+                    case .stopped, .notLoaded:
+                        break
+                    case .failed:
                         failedJobPaths.insert(path)
                         leftoverFailed.insert(leftover.id)
-                        recordFailure(path, t("Gagal menghentikan job %@.", job.label))
+                        recordFailure(path, t("Layanan latar tidak bisa dihentikan."))
                     }
                 }
             }
         }
 
-        // 3. Reset permissions while the bundle id is still known.
-        let shouldResetPermissions = selected.contains { $0.kind == .permissions || $0.kind == .app }
-        var permissionsReset = false
-        if shouldResetPermissions, !evidence.bundleID.isEmpty {
+        // 3. Reset permissions while the app identity is still known.
+        let appPathSafe = PathGuard.refusal(for: plan.app.url, env: env, app: plan.app) == nil
+        let shouldResetPermissions = appPathSafe
+            && selected.contains { $0.kind == .permissions || $0.kind == .app }
+            && !evidence.bundleID.isEmpty
+        if shouldResetPermissions {
             let result = env.runner.run(
                 executable: env.runtimeTools.tccutil,
                 arguments: ["reset", "All", evidence.bundleID],
                 timeout: 20
             )
-            if result.succeeded {
-                permissionsReset = true
+            if result.succeeded || tccMeansNothingToReset(result) {
                 for leftover in selected where leftover.kind == .permissions {
                     removedIDs.insert(leftover.id)
                 }
-            } else {
-                recordFailure(evidence.bundleID, t("Gagal mereset izin untuk %@.", evidence.bundleID))
             }
         }
 
         // 4. Move user-level files to the Trash; collect root-owned paths for
         //    the single administrator prompt.
         var pathSucceeded: [String: Bool] = [:]
-        var leftoverSucceededPaths: [String: Int] = [:]
         var leftoverTotalPaths: [String: Int] = [:]
 
         for leftover in selected {
@@ -111,10 +150,13 @@ struct AppUninstaller {
                 break
             }
             leftoverTotalPaths[leftover.id] = leftover.paths.count
-            leftoverSucceededPaths[leftover.id] = 0
 
             for pathURL in leftover.paths {
                 let path = pathURL.standardizedFileURL.path
+                if let refusal = PathGuard.refusal(for: pathURL, env: env, app: plan.app) {
+                    recordFailure(path, refusal)
+                    continue
+                }
                 if failedJobPaths.contains(path) {
                     continue
                 }
@@ -122,8 +164,9 @@ struct AppUninstaller {
                     continue
                 }
                 if env.requiresAdmin(pathURL) {
-                    adminRemovalPaths.append(pathURL)
-                    adminOwnedPaths.insert(path)
+                    if adminOwnedPaths.insert(path).inserted, !addAdminMove(source: pathURL) {
+                        leftoverFailed.insert(leftover.id)
+                    }
                     continue
                 }
                 do {
@@ -131,34 +174,40 @@ struct AppUninstaller {
                         trashed[pathURL] = destination
                     }
                     pathSucceeded[path] = true
-                    leftoverSucceededPaths[leftover.id, default: 0] += 1
                 } catch {
                     if isPermissionError(error) {
-                        adminRemovalPaths.append(pathURL)
-                        adminOwnedPaths.insert(path)
+                        if adminOwnedPaths.insert(path).inserted, !addAdminMove(source: pathURL) {
+                            leftoverFailed.insert(leftover.id)
+                        }
                     } else {
-                        recordFailure(path, error.localizedDescription)
+                        recordFailure(path, t("Gagal memindahkan ke Tempat Sampah."))
                     }
                 }
             }
         }
 
-        // Receipts that live under a privileged root join the same prompt.
+        // Install records that live under a protected root join the same prompt.
         var adminReceiptIDs: [String] = []
         var runnerReceiptIDs: [String] = []
         var selectedReceipts: [(leftover: Leftover, packageID: String)] = []
         for leftover in selected where leftover.kind == .receipt {
             let packageID = receiptID(for: leftover, evidence: evidence)
             guard !packageID.isEmpty else {
-                recordFailure(leftover.paths.first?.path ?? leftover.id, t("Receipt tidak punya nama paket."))
+                recordFailure(leftover.paths.first?.path ?? leftover.id, t("Catatan instal tidak punya nama."))
                 continue
             }
             guard AdminScriptBuilder.isSafePackageID(packageID) else {
-                recordFailure(packageID, t("Nama paket receipt tidak valid."))
+                recordFailure(packageID, t("Nama catatan instal tidak valid."))
+                continue
+            }
+            let receiptPaths = leftover.paths.isEmpty ? [env.receipts] : leftover.paths
+            if let refusal = receiptPaths.compactMap({
+                PathGuard.refusal(for: $0, env: env, app: plan.app)
+            }).first {
+                recordFailure(leftover.paths.first?.path ?? leftover.id, refusal)
                 continue
             }
             selectedReceipts.append((leftover, packageID))
-            let receiptPaths = leftover.paths.isEmpty ? [env.receipts] : leftover.paths
             if receiptPaths.contains(where: { env.requiresAdmin($0) || env.requiresAdmin(env.receipts) }) {
                 adminReceiptIDs.append(packageID)
             } else {
@@ -166,49 +215,35 @@ struct AppUninstaller {
             }
         }
 
-        // Deduplicate the admin path list, preserving order.
-        var uniqueAdminPaths: [URL] = []
-        var seenAdminPaths: Set<String> = []
-        for url in adminRemovalPaths {
-            let path = url.standardizedFileURL.path
-            if seenAdminPaths.insert(path).inserted { uniqueAdminPaths.append(url) }
-        }
-
-        // 5. One administrator prompt for every root-owned removal and daemon.
-        let script = AdminScriptBuilder.build(
-            bootouts: adminBootoutTargets,
-            removalPaths: uniqueAdminPaths.map { $0.standardizedFileURL.path },
-            receiptIDs: adminReceiptIDs,
-            tools: env.runtimeTools
-        )
-        if let script {
-            let succeeded = await env.escalate(script)
-            for pathURL in uniqueAdminPaths {
-                let path = pathURL.standardizedFileURL.path
-                if FileManager.default.fileExists(atPath: path) {
-                    if let label = adminBootoutLabelsByPath[path] {
-                        recordFailure(path, t("Gagal menghentikan job %@.", label))
-                    } else if succeeded {
-                        recordFailure(path, t("Masih ada setelah penghapusan admin."))
-                    } else {
-                        recordFailure(path, t("Penghapusan admin dibatalkan atau gagal."))
-                    }
-                } else {
+        // 5. One administrator prompt for every root-owned move and background
+        //    service. Items that cannot move stay where they are and are reported.
+        if !adminMoves.isEmpty || !adminReceiptIDs.isEmpty {
+            let outcome = await AdminTrashExecutor(env: env).run(
+                moves: adminMoves,
+                receiptIDs: adminReceiptIDs
+            )
+            for move in adminMoves {
+                let path = move.source.standardizedFileURL.path
+                if outcome.succeededPaths.contains(path) {
                     pathSucceeded[path] = true
+                    if let destination = outcome.trashed[move.source] {
+                        trashed[move.source] = destination
+                    }
                 }
             }
-            if succeeded {
-                for packageID in adminReceiptIDs {
-                    forgottenReceipts.insert(packageID)
-                }
+            for failure in outcome.failures {
+                recordFailure(failure.path, failure.reason)
+            }
+            if outcome.scriptSucceeded {
+                for packageID in adminReceiptIDs { forgottenReceipts.insert(packageID) }
             } else {
                 for packageID in adminReceiptIDs {
-                    recordFailure(packageID, t("Lupa receipt admin gagal: %@.", packageID))
+                    recordFailure(packageID, t("Catatan instal tidak bisa dihapus."))
                 }
             }
         }
 
-        // 6. Forget receipts after every file is gone.
+        // 6. Forget install records after the files are gone.
         for (leftover, packageID) in selectedReceipts {
             if adminReceiptIDs.contains(packageID) {
                 if forgottenReceipts.contains(packageID) {
@@ -226,11 +261,10 @@ struct AppUninstaller {
                 forgottenReceipts.insert(packageID)
                 removedIDs.insert(leftover.id)
             } else {
-                recordFailure(packageID, result.stderr.isEmpty ? t("Receipt %@ gagal dilupakan.", packageID) : result.stderr)
+                recordFailure(packageID, t("Catatan instal tidak bisa dihapus."))
             }
         }
 
-        // Ordinary leftovers are removed only when all of their paths went.
         for leftover in selected {
             switch leftover.kind {
             case .permissions, .receipt, .systemExtension:
@@ -244,20 +278,9 @@ struct AppUninstaller {
                 removedIDs.insert(leftover.id)
             }
         }
-        if permissionsReset {
-            // The permission row was already counted above when selected.
-            _ = permissionsReset
-        }
 
         // 7. Second scan: the only source of `remaining`.
-        let rescanContext = AppLeftoverScanner.Context(
-            evidence: evidence,
-            otherSummaries: otherSummaries,
-            forgottenReceipts: forgottenReceipts,
-            includePermissions: false,
-            refreshExtensions: true
-        )
-        let remaining = AppLeftoverScanner(env: env).scan(context: rescanContext)
+        let remaining = scan(includePermissions: false, refreshExtensions: true)
         let removed = plan.leftovers.filter { ids.contains($0.id) && removedIDs.contains($0.id) }
         return AwetCore.UninstallResult(
             removed: removed,
@@ -269,13 +292,14 @@ struct AppUninstaller {
 
     // MARK: - Helpers
 
-    private func domainForPlist(_ url: URL) -> LaunchJob.Domain {
-        let path = url.standardizedFileURL.path
-        let daemons = env.systemLibrary.appendingPathComponent("LaunchDaemons", isDirectory: true).standardizedFileURL.path
-        let systemAgents = env.systemLibrary.appendingPathComponent("LaunchAgents", isDirectory: true).standardizedFileURL.path
-        if path.hasPrefix(daemons + "/") { return .systemDaemon }
-        if path.hasPrefix(systemAgents + "/") { return .systemAgent }
-        return .userAgent
+    private func tccMeansNothingToReset(_ result: ProcessResult) -> Bool {
+        let text = (result.stdout + "\n" + result.stderr).lowercased()
+        let cues = [
+            "no such", "not found", "does not exist", "not registered",
+            "no permission", "no record", "nothing to", "no entries",
+            "unknown bundle", "unable to find",
+        ]
+        return cues.contains { text.contains($0) }
     }
 
     private func receiptID(for leftover: Leftover, evidence: AppEvidence) -> String {
@@ -305,29 +329,61 @@ struct AppUninstaller {
 }
 
 /// Restores trashed items without ever overwriting something that exists.
+/// Root-owned places need one more administrator prompt for the move back.
 struct AppRestorer {
     let env: AppEnvironment
 
     func putBack(_ result: AwetCore.UninstallResult) async -> Bool {
         var allRestored = true
+        let fileManager = FileManager.default
         let mappings = result.trashed.sorted { $0.key.path.count > $1.key.path.count }
+        var adminMoves: [AdminMove] = []
+        var userRestores: [(original: URL, trashed: URL)] = []
+
         for (original, trashed) in mappings {
-            let fileManager = FileManager.default
-            if fileManager.fileExists(atPath: original.path) {
+            if PathGuard.refusal(for: original, env: env) != nil {
                 allRestored = false
                 continue
             }
-            guard fileManager.fileExists(atPath: trashed.path) else {
+            var sourceRoots = [env.trashDirectory]
+            if let marker = trashed.path.range(of: "/.Trashes/") {
+                let volumeRoot = String(trashed.path[..<marker.upperBound]) + "\(env.uid)"
+                sourceRoots.append(URL(fileURLWithPath: volumeRoot, isDirectory: true))
+            }
+            if PathGuard.refusal(for: trashed, env: env, extraRoots: sourceRoots) != nil {
                 allRestored = false
                 continue
             }
+            if fileManager.fileExists(atPath: original.path) || !fileManager.fileExists(atPath: trashed.path) {
+                allRestored = false
+                continue
+            }
+            if env.requiresAdmin(original) {
+                adminMoves.append(AdminMove(source: trashed, destination: original))
+            } else {
+                userRestores.append((original, trashed))
+            }
+        }
+
+        for item in userRestores {
             do {
-                let parent = original.deletingLastPathComponent()
+                let parent = item.original.deletingLastPathComponent()
                 if !fileManager.fileExists(atPath: parent.path) {
                     try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
                 }
-                try fileManager.moveItem(at: trashed, to: original)
+                try fileManager.moveItem(at: item.trashed, to: item.original)
             } catch {
+                allRestored = false
+            }
+        }
+
+        if !adminMoves.isEmpty {
+            let outcome = await AdminTrashExecutor(env: env).run(
+                moves: adminMoves,
+                receiptIDs: [],
+                chownUID: 0
+            )
+            for move in adminMoves where !outcome.succeededPaths.contains(move.source.standardizedFileURL.path) {
                 allRestored = false
             }
         }

@@ -239,6 +239,34 @@ import AwetCore
 }
 
 @MainActor
+@Test func proofTextsUsePlainWordsWithoutJargon() async throws {
+    let fixture = try Fixture()
+    let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+    fixture.configureCodesign(
+        teamByPath: [app.url.path: "TEAM123"],
+        entitlementsByPath: [app.url.path: ["group.com.example.fixture"]],
+        pkgutilFiles: ["com.example.fixture": ["Applications/Fixture.app/Contents/Info.plist"]]
+    )
+    _ = try fixture.writeFile("home/Library/Preferences/com.example.fixture.plist")
+    _ = try fixture.writePlist("home/Library/LaunchAgents/com.example.fixture.agent.plist", [
+        "Label": "com.example.fixture.agent",
+        "ProgramArguments": [app.url.appendingPathComponent("Contents/MacOS/Fixture").path],
+    ])
+    _ = try fixture.writeFile("private/var/db/receipts/com.example.fixture.bom")
+
+    let service = LiveAppsService(environment: fixture.env)
+    let plan = await service.plan(for: app)
+    let banned = ["bundle", "receipt", "job", "launchd", "admin"]
+    for leftover in plan.leftovers {
+        guard case .proven(let proof) = leftover.ownership else { continue }
+        let lower = proof.lowercased()
+        for word in banned {
+            #expect(!lower.contains(word), "proof contains \(word): \(proof)")
+        }
+    }
+}
+
+@MainActor
 @Test func scanOfOneAppStaysUnderTwoSecondsOnFiveThousandCandidates() async throws {
     let fixture = try Fixture()
     let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")

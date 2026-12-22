@@ -99,6 +99,7 @@ final class AdminRecorder: @unchecked Sendable {
     private var _scripts: [String] = []
     var succeed = true
     var onRun: ((String) -> Void)?
+    var execute: ((String) -> Bool)?
 
     var scripts: [String] {
         lock.lock()
@@ -111,8 +112,10 @@ final class AdminRecorder: @unchecked Sendable {
         _scripts.append(script)
         let callback = onRun
         let result = succeed
+        let runner = execute
         lock.unlock()
         callback?(script)
+        if let runner { return runner(script) }
         return result
     }
 }
@@ -196,6 +199,7 @@ final class Fixture {
             darwinTemp: darwinTemp,
             applications: [applications, home.appendingPathComponent("Applications", isDirectory: true)],
             shared: shared,
+            trashDirectory: trashDirectory,
             runner: runner,
             http: http,
             uid: 501,
@@ -219,6 +223,106 @@ final class Fixture {
 
     deinit {
         try? FileManager.default.removeItem(at: root)
+    }
+
+    /// Executes the fixed admin script template against the fixture without
+    /// starting a shell: launchctl checks go to the fake runner, moves use the
+    /// fixture filesystem, and pkgutil --forget goes to the fake runner.
+    func simulateAdminScript(_ script: String) -> Bool {
+        var moveFailed = false
+        var pkgutilFailed = false
+        for line in script.split(separator: "\n").map(String.init) {
+            let words = Fixture.shellWords(line)
+            guard !words.isEmpty else { continue }
+            if let mvIndex = words.firstIndex(where: { URL(fileURLWithPath: $0).lastPathComponent == "mv" }) {
+                let bootoutFailed: Bool
+                if let printIndex = words.firstIndex(of: "print"),
+                   let bootoutIndex = words.firstIndex(of: "bootout"),
+                   printIndex + 1 < words.count, bootoutIndex + 1 < words.count {
+                    let launchctl = words[0]
+                    let target = words[printIndex + 1]
+                    let printed = runner.run(
+                        executable: launchctl,
+                        arguments: ["print", target],
+                        timeout: 20
+                    )
+                    if printed.succeeded {
+                        let booted = runner.run(
+                            executable: launchctl,
+                            arguments: ["bootout", words[bootoutIndex + 1]],
+                            timeout: 20
+                        )
+                        bootoutFailed = !booted.succeeded
+                    } else {
+                        bootoutFailed = false
+                    }
+                } else {
+                    bootoutFailed = false
+                }
+                if bootoutFailed { continue }
+                guard mvIndex + 4 < words.count else { continue }
+                let source = URL(fileURLWithPath: words[mvIndex + 3])
+                let destination = URL(fileURLWithPath: words[mvIndex + 4])
+                if !moveFile(source, to: destination) { moveFailed = true }
+                continue
+            }
+            if let pkgIndex = words.firstIndex(where: { URL(fileURLWithPath: $0).lastPathComponent == "pkgutil" }) {
+                if !moveFailed, let flagIndex = words.firstIndex(of: "--forget"), flagIndex + 1 < words.count {
+                    let result = runner.run(
+                        executable: words[pkgIndex],
+                        arguments: ["--forget", words[flagIndex + 1]],
+                        timeout: 20
+                    )
+                    if !result.succeeded { pkgutilFailed = true }
+                }
+            }
+        }
+        return !moveFailed && !pkgutilFailed
+    }
+
+    private func moveFile(_ source: URL, to destination: URL) -> Bool {
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: source.path),
+              !manager.fileExists(atPath: destination.path) else { return false }
+        do {
+            try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try manager.moveItem(at: source, to: destination)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private static func shellWords(_ line: String) -> [String] {
+        var words: [String] = []
+        var index = line.startIndex
+        while index < line.endIndex {
+            guard line[index] == "'" else {
+                index = line.index(after: index)
+                continue
+            }
+            var token = ""
+            var cursor = line.index(after: index)
+            while true {
+                while cursor < line.endIndex && line[cursor] != "'" {
+                    token.append(line[cursor])
+                    cursor = line.index(after: cursor)
+                }
+                guard cursor < line.endIndex else { break }
+                cursor = line.index(after: cursor)
+                let backslash = cursor
+                guard backslash < line.endIndex, line[backslash] == "\\" else { break }
+                let quote = line.index(after: backslash)
+                guard quote < line.endIndex, line[quote] == "'" else { break }
+                let reopen = line.index(after: quote)
+                guard reopen < line.endIndex, line[reopen] == "'" else { break }
+                token.append("'")
+                cursor = line.index(after: reopen)
+            }
+            words.append(token)
+            index = cursor
+        }
+        return words
     }
 
     func url(_ relative: String) -> URL {

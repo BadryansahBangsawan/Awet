@@ -98,3 +98,36 @@ import AwetCore
         #expect(!extensionResult.failures.isEmpty)
     }
 }
+
+@MainActor
+@Test func orphanAdminJobUsesBootoutPrintAndMovesToTrash() async throws {
+    let fixture = try Fixture()
+    _ = try fixture.makeApp(at: "Applications/Installed.app", bundleID: "com.example.installed", name: "Installed")
+    fixture.configureCodesign()
+    let plist = try fixture.writePlist("Library/LaunchDaemons/com.example.gone.daemon.plist", [
+        "Label": "com.example.gone.daemon",
+        "ProgramArguments": ["/Applications/Gone.app/Contents/MacOS/Gone"],
+    ])
+    fixture.admin.execute = { script in fixture.simulateAdminScript(script) }
+
+    let service = LiveAppsService(environment: fixture.env)
+    await service.loadApps()
+    await service.scanOrphans()
+    let groups = try #require(service.orphans.value)
+    let group = try #require(groups.first {
+        $0.leftovers.contains { leftover in
+            leftover.paths.contains { $0.standardizedFileURL.path == plist.standardizedFileURL.path }
+        }
+    })
+
+    let result = await service.remove([group])
+
+    #expect(result.failures.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: plist.path))
+    #expect(result.trashed[plist] != nil)
+    let script = try #require(fixture.admin.scripts.first)
+    #expect(!script.contains("'/bin/rm'"))
+    #expect(script.contains("'/bin/launchctl' 'print'"))
+    #expect(script.contains(ShellQuoting.singleQuoted("system/com.example.gone.daemon")))
+    #expect(script.contains("'/bin/mv' '-n' '--'"))
+}

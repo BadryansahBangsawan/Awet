@@ -113,16 +113,27 @@ public final class LiveAppsService: AppsService {
         let cacheLeftovers = leftovers.filter { $0.kind == .cache && $0.tickedByDefault }
 
         var result = CleanResult()
-        var adminPaths: [URL] = []
+        var adminMoves: [AdminMove] = []
         var adminBytes: [String: Int64] = [:]
         var seenAdmin: Set<String> = []
 
         for leftover in cacheLeftovers {
             for url in leftover.paths {
+                if let refusal = PathGuard.refusal(for: url, env: env, app: app) {
+                    result.failures.append(CleanResult.Failure(path: url.path, reason: refusal))
+                    continue
+                }
                 if env.requiresAdmin(url) {
-                    if seenAdmin.insert(url.path).inserted {
-                        adminPaths.append(url)
-                        adminBytes[url.path] = leftover.bytes
+                    guard let destination = TrashLocation.destination(for: url, env: env) else {
+                        result.failures.append(CleanResult.Failure(
+                            path: url.path,
+                            reason: t("Gagal memindahkan ke Tempat Sampah.")
+                        ))
+                        continue
+                    }
+                    if seenAdmin.insert(url.standardizedFileURL.path).inserted {
+                        adminMoves.append(AdminMove(source: url, destination: destination))
+                        adminBytes[url.standardizedFileURL.path] = leftover.bytes
                     }
                     continue
                 }
@@ -132,31 +143,25 @@ public final class LiveAppsService: AppsService {
                     }
                     result.trashedBytes = result.trashedBytes.saturatedSum(leftover.bytes)
                 } catch {
-                    result.failures.append(CleanResult.Failure(path: url.path, reason: error.localizedDescription))
+                    result.failures.append(CleanResult.Failure(
+                        path: url.path,
+                        reason: t("Gagal memindahkan ke Tempat Sampah.")
+                    ))
                 }
             }
         }
 
-        if !adminPaths.isEmpty {
-            let script = AdminScriptBuilder.build(
-                bootouts: [],
-                removalPaths: adminPaths.map { $0.standardizedFileURL.path },
-                receiptIDs: [],
-                tools: env.runtimeTools
-            )
-            if let script {
-                let succeeded = await env.escalate(script)
-                for url in adminPaths {
-                    if succeeded && !FileManager.default.fileExists(atPath: url.path) {
-                        result.trashedBytes = result.trashedBytes.saturatedSum(adminBytes[url.path] ?? 0)
-                    } else {
-                        result.failures.append(CleanResult.Failure(
-                            path: url.path,
-                            reason: t("Penghapusan admin dibatalkan atau gagal.")
-                        ))
-                    }
+        if !adminMoves.isEmpty {
+            let outcome = await AdminTrashExecutor(env: env).run(moves: adminMoves, receiptIDs: [])
+            for move in adminMoves {
+                if let destination = outcome.trashed[move.source] {
+                    result.trashed[move.source] = destination
+                    result.trashedBytes = result.trashedBytes.saturatedSum(
+                        adminBytes[move.source.standardizedFileURL.path] ?? 0
+                    )
                 }
             }
+            result.failures.append(contentsOf: outcome.failures)
         }
 
         if result.failures.isEmpty {
@@ -176,21 +181,19 @@ public final class LiveAppsService: AppsService {
         guard !jobs.isEmpty else { return false }
         var allGood = true
         for job in jobs {
-            let result: ProcessResult
             if on {
-                result = env.runner.run(
+                let result = env.runner.run(
                     executable: env.runtimeTools.launchctl,
                     arguments: ["bootstrap", "gui/\(env.uid)", job.plistURL.path],
                     timeout: 20
                 )
+                if !result.succeeded { allGood = false }
             } else {
-                result = env.runner.run(
-                    executable: env.runtimeTools.launchctl,
-                    arguments: ["bootout", "gui/\(env.uid)/\(job.label)"],
-                    timeout: 20
-                )
+                let target = LaunchJobStopper.userTarget(label: job.label, env: env)
+                if case .failed = LaunchJobStopper.stopIfLoaded(target: target, env: env) {
+                    allGood = false
+                }
             }
-            if !result.succeeded { allGood = false }
         }
         if allGood {
             updateApp(app.id) { current in

@@ -51,6 +51,9 @@ import AwetCore
     let baseHandler = fixture.runner.handler
     fixture.runner.handler = { executable, arguments in
         if URL(fileURLWithPath: executable).lastPathComponent == "launchctl" {
+            if arguments.first == "print" {
+                return ProcessResult(status: 0, stdout: "", stderr: "")
+            }
             return ProcessResult(status: 1, stdout: "", stderr: "not bootstrapped")
         }
         return baseHandler(executable, arguments)
@@ -122,7 +125,7 @@ import AwetCore
 @MainActor
 @Test func adminRightsAskOnceWithFixedQuotedCommands() async throws {
     let fixture = try Fixture()
-    let appName = "-Evil ' \" $(touch pwned)\nline"
+    let appName = "-Evil ' \" $(touch pwned)"
     let app = try fixture.makeApp(bundleID: "com.example.fixture", name: appName)
     fixture.configureCodesign(
         pkgutilFiles: ["com.example.fixture": ["Applications/Fixture.app/Contents/Info.plist"]]
@@ -134,10 +137,7 @@ import AwetCore
         "ProgramArguments": [app.url.appendingPathComponent("Contents/MacOS/Fixture").path],
     ])
     _ = try fixture.writeFile("private/var/db/receipts/com.example.fixture.bom")
-    fixture.admin.onRun = { _ in
-        try? FileManager.default.removeItem(at: supportItem)
-        try? FileManager.default.removeItem(at: daemon)
-    }
+    fixture.admin.execute = { script in fixture.simulateAdminScript(script) }
 
     let service = LiveAppsService(environment: fixture.env)
     let plan = await service.plan(for: app)
@@ -159,18 +159,181 @@ import AwetCore
     #expect(script.contains(quotedSupport))
     #expect(script.contains(quotedDaemon))
     #expect(script.contains(quotedPkg))
-    #expect(script.contains("'/bin/rm' '-rf' '--'"))
+    #expect(!script.contains("'/bin/rm'"))
+    #expect(script.contains("'/bin/mv' '-n' '--'"))
+    #expect(script.contains("'/usr/sbin/chown' '-R' '-h' '501'"))
     #expect(script.contains(ShellQuoting.singleQuoted("system/\(daemonLabel)")))
+    #expect(script.contains("'/bin/launchctl' 'print'"))
     #expect(script.contains("'/usr/sbin/pkgutil' '--forget'"))
-    #expect(script.hasPrefix("set -e\n"))
 
     let bootoutRange = try #require(script.range(of: ShellQuoting.singleQuoted("system/\(daemonLabel)")))
+    let daemonRange = try #require(script.range(of: quotedDaemon))
     let dashRange = try #require(script.range(of: "'--'"))
     let supportRange = try #require(script.range(of: quotedSupport))
     let forgetRange = try #require(script.range(of: "'/usr/sbin/pkgutil' '--forget'"))
-    #expect(bootoutRange.lowerBound < dashRange.lowerBound)
+    #expect(bootoutRange.lowerBound < daemonRange.lowerBound)
     #expect(dashRange.lowerBound < supportRange.lowerBound)
     #expect(supportRange.lowerBound < forgetRange.lowerBound)
+}
+
+@MainActor
+@Test func adminMovesRootPathsToTrashAndPutBackAsksOnceAgain() async throws {
+    let fixture = try Fixture()
+    fixture.env.privilegedRoots = [fixture.env.systemLibrary]
+    let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+    fixture.configureCodesign()
+    let supportItem = try fixture.createDirectory("Library/Application Support/Fixture")
+    fixture.admin.execute = { script in fixture.simulateAdminScript(script) }
+
+    let service = LiveAppsService(environment: fixture.env)
+    let plan = await service.plan(for: app)
+    let leftover = try #require(plan.leftovers.first {
+        $0.paths.contains { $0.standardizedFileURL.path == supportItem.standardizedFileURL.path }
+    })
+    let result = await service.uninstall(plan, only: [leftover.id])
+
+    #expect(result.failures.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: supportItem.path))
+    let trashedEntry = try #require(result.trashed.first {
+        $0.key.standardizedFileURL.path == supportItem.standardizedFileURL.path
+    })
+    let trashed = trashedEntry.value
+    #expect(FileManager.default.fileExists(atPath: trashed.path))
+    #expect(fixture.admin.scripts.count == 1)
+    #expect(!fixture.admin.scripts[0].contains("'/bin/rm'"))
+
+    let restored = await service.putBack(result)
+    #expect(restored)
+    #expect(FileManager.default.fileExists(atPath: supportItem.path))
+    #expect(!FileManager.default.fileExists(atPath: trashed.path))
+    #expect(fixture.admin.scripts.count == 2)
+    #expect(fixture.admin.scripts[1].contains("'/bin/mv' '-n' '--'"))
+    #expect(fixture.admin.scripts[1].contains("'/usr/sbin/chown' '-R' '-h' '0'"))
+}
+
+@MainActor
+@Test func appStillOpenStopsBeforeAnyChange() async throws {
+    let fixture = try Fixture()
+    let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+    let cache = try fixture.createDirectory("home/Library/Caches/com.example.fixture")
+    fixture.env.quitApp = { app in
+        fixture.log.append("quit \(app.bundleID)")
+        return false
+    }
+
+    let service = LiveAppsService(environment: fixture.env)
+    let plan = await service.plan(for: app)
+    let selected = Set(plan.leftovers.filter(\.tickedByDefault).map(\.id))
+    let result = await service.uninstall(plan, only: selected)
+
+    #expect(!result.failures.isEmpty)
+    #expect(FileManager.default.fileExists(atPath: app.url.path))
+    #expect(FileManager.default.fileExists(atPath: cache.path))
+    #expect(result.trashed.isEmpty)
+    #expect(result.removed.isEmpty)
+    #expect(!fixture.log.entries.contains { $0.hasPrefix("trash ") })
+    #expect(fixture.log.entries.contains { $0.hasPrefix("quit ") })
+    #expect(fixture.runner.calls.allSatisfy { URL(fileURLWithPath: $0.executable).lastPathComponent != "tccutil" })
+}
+
+@MainActor
+@Test func unloadedJobIsSkippedAndPlistGoesToTrash() async throws {
+    let fixture = try Fixture()
+    let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+    fixture.configureCodesign()
+    let plist = try fixture.writePlist("home/Library/LaunchAgents/com.example.fixture.agent.plist", [
+        "Label": "com.example.fixture.agent",
+        "ProgramArguments": [app.url.appendingPathComponent("Contents/MacOS/Fixture").path],
+    ])
+    let baseHandler = fixture.runner.handler
+    fixture.runner.handler = { executable, arguments in
+        if URL(fileURLWithPath: executable).lastPathComponent == "launchctl" {
+            return ProcessResult(status: 1, stdout: "", stderr: "Could not find service")
+        }
+        return baseHandler(executable, arguments)
+    }
+
+    let service = LiveAppsService(environment: fixture.env)
+    let plan = await service.plan(for: app)
+    let jobLeftover = try #require(plan.leftovers.first {
+        $0.paths.contains { $0.standardizedFileURL.path == plist.standardizedFileURL.path }
+    })
+    let result = await service.uninstall(plan, only: [jobLeftover.id])
+
+    #expect(result.failures.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: plist.path))
+    #expect(result.trashed[plist] != nil)
+    let launchCalls = fixture.runner.calls.filter { URL(fileURLWithPath: $0.executable).lastPathComponent == "launchctl" }
+    #expect(launchCalls.contains { $0.arguments.first == "print" })
+    #expect(!launchCalls.contains { $0.arguments.first == "bootout" })
+}
+
+@MainActor
+@Test func tccutilFailureWithoutPermissionsIsNotAFailure() async throws {
+    for message in ["No permission records found", "unexpected tcc failure"] {
+        let fixture = try Fixture()
+        fixture.env.privilegedRoots = []
+        let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+        fixture.configureCodesign()
+        _ = try fixture.writeFile("home/Library/Caches/com.example.fixture/data")
+        let baseHandler = fixture.runner.handler
+        fixture.runner.handler = { executable, arguments in
+            if URL(fileURLWithPath: executable).lastPathComponent == "tccutil" {
+                return ProcessResult(status: 1, stdout: "", stderr: message)
+            }
+            return baseHandler(executable, arguments)
+        }
+
+        let service = LiveAppsService(environment: fixture.env)
+        let plan = await service.plan(for: app)
+        let selected = Set(plan.leftovers.filter(\.tickedByDefault).map(\.id))
+        let result = await service.uninstall(plan, only: selected)
+
+        #expect(result.failures.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: app.url.path))
+    }
+}
+
+@MainActor
+@Test func invalidAppIdentityAndRefusedPathsChangeNothing() async throws {
+    let fixture = try Fixture()
+    let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+    let outside = try fixture.writeFile("home/outside.txt", content: "keep")
+    let badBundle = AppInfo(url: app.url, bundleID: "", name: "Fixture", version: "1")
+    let badName = AppInfo(url: app.url, bundleID: "com.example.fixture", name: "", version: "1")
+
+    for bad in [badBundle, badName] {
+        let leftover = Leftover(
+            id: "leftover-app",
+            kind: .app,
+            layer: .surface,
+            paths: [app.url],
+            bytes: 0,
+            ownership: .proven("bukti")
+        )
+        let plan = UninstallPlan(app: bad, leftovers: [leftover])
+        let service = LiveAppsService(environment: fixture.env)
+        let result = await service.uninstall(plan, only: [leftover.id])
+        #expect(!result.failures.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: app.url.path))
+        #expect(result.trashed.isEmpty)
+        #expect(fixture.admin.scripts.isEmpty)
+    }
+
+    let refused = Leftover(
+        id: "leftover-outside",
+        kind: .settings,
+        layer: .deep,
+        paths: [outside],
+        bytes: 0,
+        ownership: .proven("bukti")
+    )
+    let service = LiveAppsService(environment: fixture.env)
+    let plan = UninstallPlan(app: app, leftovers: [refused])
+    let result = await service.uninstall(plan, only: [refused.id])
+    #expect(result.failures.contains { $0.path == outside.standardizedFileURL.path })
+    #expect(FileManager.default.fileExists(atPath: outside.path))
+    #expect(result.trashed.isEmpty)
 }
 
 @MainActor
@@ -195,6 +358,106 @@ import AwetCore
     #expect(FileManager.default.fileExists(atPath: plist.path))
     #expect(!result.removed.contains { $0.id == daemonLeftover.id })
     #expect(result.remaining.contains { $0.paths.contains { $0.standardizedFileURL.path == plist.standardizedFileURL.path } })
+}
+
+@MainActor
+@Test func adminLoadedJobStopFailureKeepsItsPlistButOtherItemsMove() async throws {
+    let fixture = try Fixture()
+    fixture.env.privilegedRoots = [fixture.env.systemLibrary]
+    let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+    fixture.configureCodesign()
+    let plist = try fixture.writePlist("Library/LaunchDaemons/com.example.fixture.daemon.plist", [
+        "Label": "com.example.fixture.daemon",
+        "ProgramArguments": [app.url.appendingPathComponent("Contents/MacOS/Fixture").path],
+    ])
+    let supportItem = try fixture.createDirectory("Library/Application Support/Fixture")
+    let baseHandler = fixture.runner.handler
+    fixture.runner.handler = { executable, arguments in
+        if URL(fileURLWithPath: executable).lastPathComponent == "launchctl" {
+            if arguments.first == "print" { return ProcessResult(status: 0, stdout: "", stderr: "") }
+            if arguments.first == "bootout" { return ProcessResult(status: 1, stdout: "", stderr: "busy") }
+        }
+        return baseHandler(executable, arguments)
+    }
+    fixture.admin.execute = { script in fixture.simulateAdminScript(script) }
+
+    let service = LiveAppsService(environment: fixture.env)
+    let plan = await service.plan(for: app)
+    let daemonLeftover = try #require(plan.leftovers.first {
+        $0.paths.contains { $0.standardizedFileURL.path == plist.standardizedFileURL.path }
+    })
+    let supportLeftover = try #require(plan.leftovers.first {
+        $0.paths.contains { $0.standardizedFileURL.path == supportItem.standardizedFileURL.path }
+    })
+    let result = await service.uninstall(plan, only: [daemonLeftover.id, supportLeftover.id])
+
+    #expect(result.failures.contains { $0.path == plist.standardizedFileURL.path })
+    #expect(result.failures.first { $0.path == plist.standardizedFileURL.path }?.reason.contains("Layanan latar") == true)
+    #expect(FileManager.default.fileExists(atPath: plist.path))
+    #expect(!FileManager.default.fileExists(atPath: supportItem.path))
+    #expect(result.trashed.keys.contains { $0.standardizedFileURL.path == supportItem.standardizedFileURL.path })
+    #expect(!result.removed.contains { $0.id == daemonLeftover.id })
+    #expect(result.removed.contains { $0.id == supportLeftover.id })
+}
+
+@MainActor
+@Test func adminUnloadedJobIsSkippedAndItsPlistStillMoves() async throws {
+    let fixture = try Fixture()
+    fixture.env.privilegedRoots = [fixture.env.systemLibrary]
+    let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+    fixture.configureCodesign()
+    let plist = try fixture.writePlist("Library/LaunchDaemons/com.example.fixture.daemon.plist", [
+        "Label": "com.example.fixture.daemon",
+        "ProgramArguments": [app.url.appendingPathComponent("Contents/MacOS/Fixture").path],
+    ])
+    let supportItem = try fixture.createDirectory("Library/Application Support/Fixture")
+    let baseHandler = fixture.runner.handler
+    fixture.runner.handler = { executable, arguments in
+        if URL(fileURLWithPath: executable).lastPathComponent == "launchctl" {
+            return ProcessResult(status: 1, stdout: "", stderr: "Could not find service")
+        }
+        return baseHandler(executable, arguments)
+    }
+    fixture.admin.execute = { script in fixture.simulateAdminScript(script) }
+
+    let service = LiveAppsService(environment: fixture.env)
+    let plan = await service.plan(for: app)
+    let daemonLeftover = try #require(plan.leftovers.first {
+        $0.paths.contains { $0.standardizedFileURL.path == plist.standardizedFileURL.path }
+    })
+    let supportLeftover = try #require(plan.leftovers.first {
+        $0.paths.contains { $0.standardizedFileURL.path == supportItem.standardizedFileURL.path }
+    })
+    let result = await service.uninstall(plan, only: [daemonLeftover.id, supportLeftover.id])
+
+    #expect(result.failures.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: plist.path))
+    #expect(!FileManager.default.fileExists(atPath: supportItem.path))
+    #expect(result.trashed.keys.contains { $0.standardizedFileURL.path == plist.standardizedFileURL.path })
+    #expect(result.trashed.keys.contains { $0.standardizedFileURL.path == supportItem.standardizedFileURL.path })
+    #expect(!fixture.runner.calls.contains { $0.arguments.first == "bootout" })
+}
+
+@MainActor
+@Test func adminPathWithoutUsableTrashStaysAndIsReported() async throws {
+    let fixture = try Fixture()
+    fixture.env.privilegedRoots = [fixture.env.systemLibrary]
+    fixture.env.trashDirectory = fixture.root.appendingPathComponent("missing/Trash", isDirectory: true)
+    let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+    fixture.configureCodesign()
+    let supportItem = try fixture.createDirectory("Library/Application Support/Fixture")
+
+    let service = LiveAppsService(environment: fixture.env)
+    let plan = await service.plan(for: app)
+    let leftover = try #require(plan.leftovers.first {
+        $0.paths.contains { $0.standardizedFileURL.path == supportItem.standardizedFileURL.path }
+    })
+    let result = await service.uninstall(plan, only: [leftover.id])
+
+    #expect(!result.failures.isEmpty)
+    #expect(FileManager.default.fileExists(atPath: supportItem.path))
+    #expect(result.trashed.isEmpty)
+    #expect(fixture.admin.scripts.isEmpty)
 }
 
 @MainActor

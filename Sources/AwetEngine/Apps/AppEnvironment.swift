@@ -85,6 +85,7 @@ struct AppEnvironment {
     var darwinTemp: URL
     var applications: [URL]
     var shared: URL
+    var trashDirectory: URL
     var runner: ProcessRunning
     var http: UpdateHTTPClient
     var uid: uid_t
@@ -103,7 +104,8 @@ struct AppEnvironment {
         var codesign: String = "/usr/bin/codesign"
         var pkgutil: String = "/usr/sbin/pkgutil"
         var systemextensionsctl: String = "/usr/bin/systemextensionsctl"
-        var rm: String = "/bin/rm"
+        var mv: String = "/bin/mv"
+        var chown: String = "/usr/sbin/chown"
         var ditto: String = "/usr/bin/ditto"
         var hdiutil: String = "/usr/bin/hdiutil"
         var osascript: String = "/usr/bin/osascript"
@@ -140,6 +142,7 @@ struct AppEnvironment {
                 URL(fileURLWithPath: "/Users/Shared", isDirectory: true),
             ],
             shared: URL(fileURLWithPath: "/Users/Shared", isDirectory: true),
+            trashDirectory: home.appendingPathComponent(".Trash", isDirectory: true),
             runner: runner,
             http: URLSessionUpdateHTTPClient(),
             uid: getuid(),
@@ -162,15 +165,29 @@ struct AppEnvironment {
                 ).succeeded
             },
             quitApp: { app in
-                let guardApp = RunningAppGuard(bundleIdentifier: app.bundleID, appURL: app.url)
-                guard guardApp.isRunning else { return true }
-                _ = guardApp.requestQuit()
-                let deadline = Date().addingTimeInterval(5)
+                let appPath = app.url.standardizedFileURL.path
+                func runningInsideBundle() -> [NSRunningApplication] {
+                    NSWorkspace.shared.runningApplications.filter { running in
+                        if let executable = running.executableURL?.standardizedFileURL.path,
+                           executable.hasPrefix(appPath + "/") { return true }
+                        if let bundle = running.bundleURL?.standardizedFileURL.path,
+                           bundle.hasPrefix(appPath + "/") { return true }
+                        return false
+                    }
+                }
+                func isStillRunning() -> Bool {
+                    RunningAppGuard(bundleIdentifier: app.bundleID, appURL: app.url).isRunning
+                        || !runningInsideBundle().isEmpty
+                }
+                guard isStillRunning() else { return true }
+                _ = RunningAppGuard(bundleIdentifier: app.bundleID, appURL: app.url).requestQuit()
+                for helper in runningInsideBundle() { _ = helper.terminate() }
+                let deadline = Date().addingTimeInterval(10)
                 while Date() < deadline {
-                    if !guardApp.isRunning { return true }
+                    if !isStillRunning() { return true }
                     Thread.sleep(forTimeInterval: 0.15)
                 }
-                return !guardApp.isRunning
+                return !isStillRunning()
             },
             isRunning: { bundleID, url in
                 RunningAppGuard.systemIsRunning(bundleIdentifier: bundleID, appURL: url)
