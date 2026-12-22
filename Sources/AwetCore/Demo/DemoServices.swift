@@ -240,7 +240,7 @@ public final class DemoApps: AppsService {
         try? await Task.sleep(for: .seconds(1.2))
         return UninstallResult(removed: plan.leftovers.filter { ids.contains($0.id) }, remaining: [])
     }
-    public func putBack(_ result: UninstallResult) async -> Bool { true }
+    public func putBack(_ result: UninstallResult) async -> CleanResult { CleanResult() }
     public func clearCache(of app: AppInfo) async -> CleanResult { CleanResult(freedBytes: app.cacheBytes ?? 0) }
     public func setOpensAtLogin(_ on: Bool, app: AppInfo) async -> Bool { true }
     public func scanOrphans() async {}

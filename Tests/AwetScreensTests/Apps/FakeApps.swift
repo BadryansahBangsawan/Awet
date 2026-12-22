@@ -15,7 +15,9 @@ final class FakeApps: AppsService {
     var removal: ((Set<String>) -> UninstallResult)?
     var cacheResult = CleanResult()
     var removeResult = CleanResult()
-    var restores = true
+    /// What the next put back leaves in the Trash.
+    var restoreLeaves = CleanResult()
+    private(set) var restoreRequests: [[URL: URL]] = []
     var loginWorks = true
     /// Holds an action open until the test lets go, to press the button a second time.
     @ObservationIgnored var gate = Gate()
@@ -31,9 +33,10 @@ final class FakeApps: AppsService {
         return removal?(ids)
             ?? UninstallResult(removed: plan.leftovers.filter { ids.contains($0.id) }, remaining: [])
     }
-    func putBack(_ result: UninstallResult) async -> Bool {
+    func putBack(_ result: UninstallResult) async -> CleanResult {
         calls.append("putBack")
-        return restores
+        restoreRequests.append(result.trashed)
+        return restoreLeaves
     }
     func clearCache(of app: AppInfo) async -> CleanResult {
         calls.append("cache \(app.name)")

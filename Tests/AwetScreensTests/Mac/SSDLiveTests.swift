@@ -49,15 +49,19 @@ struct SSDLiveTests {
             }
             await rest(0.3)
         }
+        /// A busy Mac draws late, so wait for what happens and not for a time.
+        func until(_ isTrue: () -> Bool) async {
+            for _ in 0..<400 where !isTrue() { await rest(0.025) }
+        }
         func rest(_ seconds: Double = 0.5) async { try? await Task.sleep(for: .seconds(seconds)) }
     }
 
     @Test func thePageHoldsAWatchTokenOnlyWhileItIsOnScreen() async {
         let stage = Stage()
-        await stage.rest()
+        await stage.until { stage.storage.watchers == 1 }
         #expect(stage.storage.watchers == 1)
         stage.navigator.open(.mac, page: "performance")
-        await stage.rest(0.8)
+        await stage.until { stage.storage.watchers == 0 }
         #expect(stage.storage.watchers == 0)
         stage.window.close()
     }

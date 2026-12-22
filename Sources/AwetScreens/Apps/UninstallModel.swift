@@ -111,14 +111,15 @@ final class UninstallModel {
     func putBack() async {
         guard let result, !isRestoring else { return }
         isRestoring = true
-        let restored = await service.putBack(result)
+        let left = await service.putBack(result)
         isRestoring = false
-        if restored {
-            hasGrown = false
-            await retry()
-        } else {
-            restoreFailed = true
-        }
+        restoreFailed = !left.failures.isEmpty
+        guard restoreFailed else { return await retry() }
+        // The page lists what is still in the Trash, and a second try is only about that.
+        var rest = result
+        rest.trashed = left.trashed
+        rest.failures = left.failures
+        phase = .settled(rest)
     }
 
     /// Reads the plan again after a failure or a restore.

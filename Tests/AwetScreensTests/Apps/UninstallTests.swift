@@ -112,12 +112,22 @@ struct UninstallTests {
         #expect(model.changedDisk)
     }
 
-    @Test func aFailedPutBackSaysSoAndKeepsTheResult() async {
+    @Test func aHalfPutBackNamesWhatIsLeftAndTriesOnlyThatAgain() async {
         let model = await planned()
-        service.restores = false
+        let app = URL(fileURLWithPath: "/demo/A.app"), data = URL(fileURLWithPath: "/demo/data")
+        let trash = URL(fileURLWithPath: "/demo/.Trash")
+        service.removal = { _ in
+            UninstallResult(removed: [finding("app", .app, .surface)], remaining: [], trashed: [app: trash, data: trash])
+        }
         await model.remove()
+        service.restoreLeaves = CleanResult(failures: [.init(path: data.path, reason: "sudah ada")], trashed: [data: trash])
         await model.putBack()
         #expect(model.restoreFailed)
-        #expect(model.result != nil)
+        #expect(model.result?.failures.map(\.path) == [data.path])
+        service.restoreLeaves = CleanResult()
+        await model.putBack()
+        #expect(service.restoreRequests.map { Set($0.keys) } == [[app, data], [data]])
+        #expect(!model.restoreFailed)
+        #expect(model.phase == .choosing)
     }
 }
