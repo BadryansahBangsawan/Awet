@@ -92,6 +92,9 @@ final class AgendaModel: PageFeed {
         }
     }
 
+    /// The water in the calendar falls with what is left of the day.
+    static func dayLeft(at now: Date) -> Double { 1 - now.timeIntervalSince(Calendar.current.startOfDay(for: now)) / 86_400 }
+
     func open(_ event: AgendaEvent) {
         if let url = event.link ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal") { open(url) }
     }

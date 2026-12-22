@@ -42,11 +42,46 @@ struct PillButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title).font(.awet(13, .semibold))
+            Text(title).font(.awet(13, .semibold)).lineLimit(1).fixedSize()
                 .foregroundStyle(prominent ? Ink.onWater : Ink.text)
                 .padding(.horizontal, 16).frame(height: 34)
                 .background(Capsule().fill(prominent ? Ink.text : Ink.tank))
         }
         .buttonStyle(PressStyle())
+    }
+}
+
+/// An icon with a stroke through it once the thing is off.
+struct SwitchedOffButton: View {
+    let icon: IconName
+    let isOff: Bool
+    let tip: String
+    var size: CGFloat = 38
+    let action: () -> Void
+
+    var body: some View {
+        IconButton(icon: icon, tip: tip, size: size, prominent: isOff, action: action)
+            .overlay { if isOff { Slash(size: size, color: Ink.onLight, gap: Ink.text) } }
+    }
+}
+
+/// The stroke that means off, with a gap around it so the icon stays readable.
+struct Slash: View {
+    let size: CGFloat
+    let color: Color
+    let gap: Color
+
+    var body: some View {
+        let line = Path { path in
+            path.move(to: CGPoint(x: size * 0.3, y: size * 0.3))
+            path.addLine(to: CGPoint(x: size * 0.7, y: size * 0.7))
+        }
+        ZStack {
+            line.stroke(gap, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+            line.stroke(color, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

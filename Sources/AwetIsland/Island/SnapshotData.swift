@@ -13,6 +13,7 @@ enum SnapshotData {
         models.agenda = AgendaModel(fixed: agenda(name))
         models.downloads = DownloadsModel(fixed: downloads(name))
         models.sound = SoundModel(fixed: sound(name))
+        models.control = control(name)
         return models
     }
 
@@ -68,6 +69,15 @@ enum SnapshotData {
         case "sound-screen": SoundState(outputs: outputs, current: 3)
         case "sound-muted": SoundState(outputs: outputs, current: 1, volume: 0.62, isMuted: true, isMicMuted: true)
         default: SoundState(outputs: outputs, current: 2, volume: 0.62, isMicMuted: false)
+        }
+    }
+
+    private static func control(_ name: String) -> ControlModel {
+        switch name {
+        case "controls-awake": ControlModel(awake: .hour, ends: Demo.now + 41 * 60)
+        case "controls-open": ControlModel(awake: .open)
+        case "controls-denied": ControlModel(problem: .appearanceDenied)
+        default: ControlModel()
         }
     }
 

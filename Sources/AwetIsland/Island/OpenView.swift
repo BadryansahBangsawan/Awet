@@ -33,6 +33,7 @@ struct OpenView: View {
         case .page(.calendar): CalendarPage(model: model)
         case .page(.downloads): DownloadsPage(model: model)
         case .page(.sound): SoundPage(model: model)
+        case .page(.controls): ControlPage(model: model)
         case .page(.notifications): NotificationsPage(model: model)
         case .page, .all: AllPage(model: model)
         }

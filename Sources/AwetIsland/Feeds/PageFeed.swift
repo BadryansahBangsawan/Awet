@@ -18,6 +18,7 @@ struct PageModels {
     var agenda = AgendaModel()
     var downloads = DownloadsModel()
     var sound = SoundModel()
+    var control = ControlModel()
 
     func feed(_ page: IslandPage) -> (any PageFeed)? {
         switch page {

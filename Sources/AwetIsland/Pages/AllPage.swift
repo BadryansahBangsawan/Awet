@@ -57,6 +57,7 @@ struct AllPage: View {
         case .calendar: .calendarDays
         case .downloads: .arrowDownToLine
         case .sound: .volume2
+        case .controls: .slidersHorizontal
         default: .bot
         }
     }
@@ -71,6 +72,7 @@ struct AllPage: View {
         case .timer: model.timer.isRunning ? model.timer.left(at: model.now()) / max(1, model.timer.length) : 0
         case .notifications: model.log.today(model.now()).isEmpty ? 0 : 0.6
         case .music: 0.6
+        case .calendar: AgendaModel.dayLeft(at: model.now())
         default: nil
         }
     }

@@ -27,7 +27,7 @@ struct CalendarPage: View {
     private func ready(_ events: [AgendaEvent], _ now: Date) -> some View {
         if let next = events.first {
             HStack(spacing: 20) {
-                PageHero(value: wait(next, now), detail: nil) { IslandVessel(.calendarDays, size: 74, level: dayShare(now)) }
+                PageHero(value: wait(next, now), detail: nil) { IslandVessel(.calendarDays, size: 74, level: AgendaModel.dayLeft(at: now)) }
                 PageList(model: model, items: events, open: agenda.open) { row($0, now) }
             }
         } else {
@@ -42,15 +42,10 @@ struct CalendarPage: View {
     /// The answer of this page: how long until the next one.
     private func wait(_ event: AgendaEvent, _ now: Date) -> String {
         if event.isAllDay { return isToday(event.start, now) || event.start < now ? t("Hari ini") : t("Besok") }
-        return event.start <= now ? t("Sekarang") : Fmt.duration(event.start.timeIntervalSince(now))
+        return event.start <= now ? t("Sekarang") : Words.left(event.start.timeIntervalSince(now))
     }
 
     private func isToday(_ date: Date, _ now: Date) -> Bool { Calendar.current.isDate(date, inSameDayAs: now) }
-
-    /// The water falls with what is left of the day.
-    private func dayShare(_ now: Date) -> Double {
-        1 - now.timeIntervalSince(Calendar.current.startOfDay(for: now)) / 86_400
-    }
 
     private func row(_ event: AgendaEvent, _ now: Date) -> some View {
         let tomorrow = event.start > now && !isToday(event.start, now)

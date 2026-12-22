@@ -69,29 +69,3 @@ struct SoundPage: View {
         }
     }
 }
-
-/// An icon with a stroke through it once the thing is off.
-struct SwitchedOffButton: View {
-    let icon: IconName
-    let isOff: Bool
-    let tip: String
-    var size: CGFloat = 38
-    let action: () -> Void
-
-    var body: some View {
-        IconButton(icon: icon, tip: tip, size: size, prominent: isOff, action: action)
-            .overlay {
-                if isOff {
-                    let line = Path { path in
-                        path.move(to: CGPoint(x: size * 0.3, y: size * 0.3))
-                        path.addLine(to: CGPoint(x: size * 0.7, y: size * 0.7))
-                    }
-                    ZStack {
-                        line.stroke(Ink.text, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                        line.stroke(Ink.onLight, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
-                    }
-                    .allowsHitTesting(false)
-                }
-            }
-    }
-}

@@ -7,7 +7,7 @@ import Observation
 @Observable
 final class IslandModel {
     /// Pages that exist. A page that is not built is absent everywhere instead of being an empty page.
-    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound]
+    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls]
 
     let services: AppServices
     let models: PageModels
@@ -83,6 +83,7 @@ final class IslandModel {
     /// Ends what a page may leave running in the background once the page is switched off.
     private func unload() {
         if !pages.contains(.timer), timer.isActive { timer.reset() }
+        if !pages.contains(.controls), models.control.awake != nil { models.control.sleepAgain() }
         if !pages.contains(.notifications), !log.entries.isEmpty { log.clear() }
     }
 

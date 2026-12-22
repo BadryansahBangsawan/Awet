@@ -16,7 +16,8 @@ func testIsland(_ pages: Set<IslandPage>, models: PageModels? = nil, live: Bool 
 
 extension PageModels {
     static func fakes() -> PageModels { PageModels(music: MusicModel(source: SilentMusic()), agenda: AgendaModel(source: FakeAgenda()),
-            downloads: DownloadsModel(source: FakeDownloads(), pause: .milliseconds(5)), sound: SoundModel(source: FakeSound())) }
+            downloads: DownloadsModel(source: FakeDownloads(), pause: .milliseconds(5)), sound: SoundModel(source: FakeSound()),
+            control: ControlModel(source: FakeControls())) }
 }
 
 struct SilentMusic: MusicSource {
@@ -49,13 +50,16 @@ struct LoadingTests {
     }
 
     @Test func aPageThatIsOffLeavesNothingRunning() {
-        let island = testIsland([.timer, .notifications])
+        let island = testIsland([.timer, .notifications, .controls])
         island.timer.start()
+        island.models.control.keepAwake(.open)
+        #expect(island.models.control.awake == .open)
         island.announce([.timerDone(minutes: 5)])
         #expect(!island.log.entries.isEmpty)
         island.services.preferences.islandPages = [.battery]
         island.update(island.facts, mood: .relaxed, news: [])
         #expect(!island.timer.isActive)
+        #expect(island.models.control.awake == nil)
         #expect(island.log.entries.isEmpty)
         island.announce([.timerDone(minutes: 5)])
         #expect(island.log.entries.isEmpty)

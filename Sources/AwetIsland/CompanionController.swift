@@ -59,6 +59,7 @@ public final class CompanionController {
         calmDown?.cancel()
         watch.stop()
         closeIsland()
+        island.models.control.sleepAgain()
         closeMascot()
         setAgents(false)
         facts = nil
@@ -84,7 +85,11 @@ public final class CompanionController {
         let preferences = services.preferences
         let placement = preferences.placement
         setAgents(placement != .off && preferences.islandPages.contains(.agent))
-        placement == .both || placement == .island ? openIsland() : closeIsland()
+        if placement == .both || placement == .island { openIsland() } else {
+            closeIsland()
+            // Its switch is gone with the island.
+            island.models.control.sleepAgain()
+        }
         placement == .both || placement == .desktop ? openMascot() : closeMascot()
         if placement == .off { sheetID = nil } else { loadSheet(preferences.mascotID) }
         if size != preferences.mascotSize {
