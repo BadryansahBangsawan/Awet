@@ -51,11 +51,11 @@ struct MusicPage: View {
             }
             .padding(.top, 8)
             HStack(spacing: 14) {
-                IconButton(icon: .back, tip: t("Lagu sebelumnya"), size: 36) { music.send(.previous) }
+                IconButton(icon: .skipBack, tip: t("Lagu sebelumnya"), size: 36) { music.send(.previous) }
                 IconButton(icon: track.isPlaying ? .pause : .play, tip: track.isPlaying ? t("Jeda") : t("Putar"), size: 44) {
                     music.send(.playPause)
                 }
-                IconButton(icon: .next, tip: t("Lagu berikutnya"), size: 36) { music.send(.next) }
+                IconButton(icon: .skipForward, tip: t("Lagu berikutnya"), size: 36) { music.send(.next) }
             }
         }
     }
@@ -66,16 +66,16 @@ private struct FloatingMark: View {
     let app: MusicApp
     var body: some View {
         ZStack {
-            Vessel(kind: .jar, size: 84, level: 0.58)
+            IslandVessel(.toples, size: 84, level: 0.58)
             Group {
                 if app == .spotify { BrandMark.spotify.view(42) } else {
-                    IconView(icon: .music, size: 30).foregroundStyle(Ink.text).frame(width: 42, height: 42)
+                    Icon(.music, size: 30).foregroundStyle(Ink.text).frame(width: 42, height: 42)
                         .background(Circle().fill(Color(hex: 0xFA2D48)))
                 }
             }
             .offset(y: -3)
             WaterShape(level: 0.44, wave: 1.8, flipped: true, top: 0.04, bottom: 0.04).fill(Ink.water.opacity(0.55))
-                .mask(ScaledPath(path: VesselPaths.of(.jar).outline, box: 100).fill())
+                .mask { Canvas { context, _ in VesselDrawing(.toples, size: 84).solid(in: context, body: .white, detail: .white) } }
         }
         .frame(width: 84, height: 84)
     }

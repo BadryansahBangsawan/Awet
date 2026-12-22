@@ -14,7 +14,7 @@ struct PressStyle: ButtonStyle {
 
 /// Icon button with a tip, the same words for VoiceOver, and a hover state.
 struct IconButton: View {
-    let icon: LineIcon
+    let icon: IconName
     let tip: String
     var size: CGFloat = 40
     var prominent = false
@@ -23,7 +23,7 @@ struct IconButton: View {
 
     var body: some View {
         Button(action: action) {
-            IconView(icon: icon, size: (size * 0.47).rounded())
+            Icon(icon, size: (size * 0.47).rounded())
                 .foregroundStyle(prominent ? Ink.onLight : Ink.text)
                 .frame(width: size, height: size)
                 .background(Circle().fill(prominent ? Ink.text : hovering ? Ink.tank : .clear))

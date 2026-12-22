@@ -47,7 +47,7 @@ private struct TabRow: View {
             Spacer(minLength: model.notch.notch.width)
             if model.pages.contains(.music) { button(.page(.music)) }
             button(.all)
-            IslandTabButton(icon: .settings, tip: t("Setelan"), selected: false, space: space) { model.leave(for: "settings") }
+            IslandTabButton(icon: .settings2, tip: t("Setelan"), selected: false, space: space) { model.leave(for: "settings") }
         }
         .padding(.horizontal, 16)
         .padding(.top, 7)
@@ -67,7 +67,7 @@ private struct TabRow: View {
 }
 
 private struct IslandTabButton: View {
-    let icon: LineIcon
+    let icon: IconName
     let tip: String
     let selected: Bool
     let space: Namespace.ID
@@ -76,7 +76,7 @@ private struct IslandTabButton: View {
 
     var body: some View {
         Button(action: action) {
-            IconView(icon: icon, size: 16)
+            Icon(icon, size: 16)
                 .foregroundStyle(selected ? Ink.onLight : Ink.text)
                 .frame(width: 38, height: 26)
                 .background {
@@ -96,13 +96,13 @@ private struct IslandTabButton: View {
 }
 
 extension IslandTab {
-    @MainActor var icon: LineIcon {
+    @MainActor var icon: IconName {
         switch self {
         case .page(.agent): .bot
         case .page(.monitor): .gauge
-        case .page(.battery): .battery
+        case .page(.battery): .batteryMedium
         case .page(.music): .music
-        case .page, .all: .grid
+        case .page, .all: .layoutGrid
         }
     }
 

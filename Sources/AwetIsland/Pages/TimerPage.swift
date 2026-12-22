@@ -10,7 +10,7 @@ struct TimerPage: View {
         Ticking(model: model, every: timer.isRunning ? 1 : 3600) { now in
             let left = timer.left(at: now)
             HStack(spacing: 20) {
-                Vessel(kind: .timer, size: 96, level: timer.isActive ? left / max(1, timer.length) : min(1, Double(timer.minutes) / 60))
+                IslandVessel(.timer, size: 96, level: timer.isActive ? left / max(1, timer.length) : min(1, Double(timer.minutes) / 60))
                 VStack(alignment: .leading, spacing: 8) {
                     Text(clock(left)).font(.awet(44, .semibold)).foregroundStyle(Ink.text)
                         .contentTransition(.numericText(countsDown: true))
@@ -45,7 +45,7 @@ struct TimerPage: View {
     private var buttons: some View {
         HStack(spacing: 8) {
             if timer.isActive {
-                IconButton(icon: .retry, tip: t("Ulang dari awal")) { timer.reset() }
+                IconButton(icon: .rotateCcw, tip: t("Ulang dari awal")) { timer.reset() }
             } else {
                 IconButton(icon: .minus, tip: t("Kurangi semenit"), size: 34) { timer.change(by: -1) }
                 IconButton(icon: .plus, tip: t("Tambah semenit"), size: 34) { timer.change(by: 1) }

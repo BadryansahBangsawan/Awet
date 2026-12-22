@@ -20,7 +20,7 @@ struct FieldView: View {
             input
             if !chat.services.agents.installedTools.isEmpty { folder }
             round(tip: chat.isWorking ? t("Stop") : t("Kirim"), fill: Ink.float) {
-                IconView(icon: chat.isWorking ? .close : .send, size: 18)
+                Icon(chat.isWorking ? .x : .arrowUp, size: 18)
             } action: { chat.isWorking ? chat.stopWork() : chat.submit() }
             .opacity(chat.isWorking || !chat.draft.isEmpty || isStill ? 1 : 0.55)
         }
@@ -53,7 +53,7 @@ struct FieldView: View {
     private var folder: some View {
         let name = chat.services.agents.projectFolder?.lastPathComponent
         return round(tip: name.map { t("Kerja di %@. Klik buat ganti.", $0) } ?? t("Pilih folder proyek"), fill: .clear) {
-            IconView(icon: .folder, size: 17).foregroundStyle(name == nil ? Ink.paperText2 : Ink.onWater)
+            Icon(.folder, size: 17).foregroundStyle(name == nil ? Ink.paperText2 : Ink.onWater)
         } action: {
             Task { if let url = await chat.pickFolder() { chat.services.agents.projectFolder = url } }
         }

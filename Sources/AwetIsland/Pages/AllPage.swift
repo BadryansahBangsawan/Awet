@@ -1,4 +1,5 @@
 import AwetCore
+import AwetUI
 import SwiftUI
 
 /// Every page that is built and switched on, as an object that shows its own level.
@@ -14,7 +15,9 @@ struct AllPage: View {
                 ForEach(model.pages) { page in
                     Button { model.show(.page(page)) } label: {
                         ShelfItem(width: 84, label: page.title) {
-                            Vessel(kind: kind(page), size: 56, level: level(page), color: color(page))
+                            if page == .cleaning { DropVessel(size: 56, level: level(page)) } else {
+                                IslandVessel(kind(page), size: 56, level: level(page), color: color(page))
+                            }
                         }
                     }
                     .buttonStyle(PressStyle())
@@ -28,8 +31,7 @@ struct AllPage: View {
     private func kind(_ page: IslandPage) -> VesselKind {
         switch page {
         case .monitor: .gauge
-        case .battery: .battery
-        case .cleaning: .drop
+        case .battery: .batteryMedium
         case .music: .music
         case .timer: .timer
         default: .bot
@@ -50,7 +52,6 @@ struct AllPage: View {
 
     private func color(_ page: IslandPage) -> Color {
         switch page {
-        case .cleaning: Ink.sand
         case .agent: (model.facts.lowestQuota ?? 1) <= Quota.low ? Ink.float : Ink.water
         default: Ink.water
         }
