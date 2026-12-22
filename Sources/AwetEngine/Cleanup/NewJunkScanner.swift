@@ -1,7 +1,7 @@
 import AwetCore
 import Foundation
 
-/// Finds the places the old Sift scanner did not cover: browser and Electron
+/// Finds the places `ScanEngine` does not cover: browser and Electron
 /// caches inside Application Support, the per-user `/var/folders` cache and
 /// temp roots, Gradle, Cargo and Maven caches, and Android emulators.
 struct NewJunkScanner: Sendable {

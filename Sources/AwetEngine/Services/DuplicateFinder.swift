@@ -151,10 +151,10 @@ actor DuplicateFinder {
     private let exclusionProvider: () -> [String]
 
     init(
+        cleanupLog: CleanupLog,
         fileManager: FileManager = .default,
         trashHandler: TrashHandler? = nil,
         preTrashHandler: PreTrashHandler? = nil,
-        cleanupLog: CleanupLog = .shared,
         exclusions: @escaping () -> [String] = { CleanupExclusions.paths() }
     ) {
         self.fileManager = fileManager

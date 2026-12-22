@@ -75,8 +75,8 @@ enum SimilarPhotoFinderError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .keptPhotoChanged: return String(localized: "The photo marked Keep is missing or changed")
-        case .photoChanged: return String(localized: "The photo is missing or changed")
+        case .keptPhotoChanged: return t("Foto yang disimpan hilang atau berubah.")
+        case .photoChanged: return t("Fotonya hilang atau berubah.")
         case .invalidFolder(let path):
             return t("Folder ini nggak bisa dicek: %@", path)
         }

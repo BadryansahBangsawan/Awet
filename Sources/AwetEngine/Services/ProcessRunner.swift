@@ -39,7 +39,7 @@ enum ProcessRunner {
         let outBox = LockedProcessData()
         let errBox = LockedProcessData()
         let readers = DispatchGroup()
-        let queue = DispatchQueue(label: "com.sift.process-runner.pipes", attributes: .concurrent)
+        let queue = DispatchQueue(label: "com.awet.process-runner.pipes", attributes: .concurrent)
         for (pipe, box) in [(stdoutPipe, outBox), (stderrPipe, errBox)] {
             readers.enter()
             queue.async {

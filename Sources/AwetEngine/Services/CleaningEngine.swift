@@ -29,13 +29,13 @@ actor CleaningEngine {
     private let exclusions: () -> [String]
 
     init(
+        cleanupLog: CleanupLog,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         isAppRunning: @escaping (String) -> Bool = { bundleID in
             RunningAppGuard.systemIsRunning(bundleIdentifier: bundleID, appURL: nil)
         },
         trashOperation: @escaping (URL) throws -> String? = systemTrashItem,
         dockerBinaryPaths: [String] = ["/usr/local/bin/docker", "/opt/homebrew/bin/docker"],
-        cleanupLog: CleanupLog = .shared,
         varFolderRoots: [URL] = VarFolderPolicy.defaultRoots,
         exclusions: @escaping () -> [String] = { CleanupExclusions.paths() }
     ) {
@@ -100,18 +100,13 @@ actor CleaningEngine {
             if unattended && item.isActionItem {
                 // Docker prune, a simulator
                 // runtime: nothing on disk to move to the Trash.
-                let reason = String(
-                    localized: "Left for a manual clean: it can only be removed by hand."
-                )
+                let reason = "Left for a manual clean: it can only be removed by hand."
                 result.skippedPaths[item.path] = reason
                 recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
                 continue
             }
             if CleanupExclusions.excludes(item.path, paths: exclusions) {
-                let reason = String(
-                    format: String(localized: "Excluded from cleanup: %@"),
-                    item.name
-                )
+                let reason = "Excluded from cleanup: \(item.name)"
                 result.refusals[item.path] = .excluded
                 result.skippedPaths[item.path] = reason
                 recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
@@ -119,7 +114,7 @@ actor CleaningEngine {
             }
 
             if item.category == .aiApps, !AIToolCleanupCatalog.accepts(item: item, home: homeDirectory.path) {
-                let reason = String(localized: "Not a supported AI tool path.")
+                let reason = "Not a supported AI tool path."
                 result.refusals[item.path] = .notCleanable
                 result.skippedPaths[item.path] = reason
                 recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
@@ -133,9 +128,7 @@ actor CleaningEngine {
                     forPath: item.path,
                     home: homeDirectory.path
                 ), isAppRunning(bundleID) {
-                    let detail = String(
-                        localized: "Skipped: Claude is running. Quit Claude and scan again."
-                    )
+                    let detail = "Skipped: Claude is running. Quit Claude and scan again."
                     result.refusals[item.path] = .appIsOpen("Claude")
                     result.skippedPaths[item.path] = detail
                     Logger.shared.log("Skipped AI tool item: \(item.path) — \(detail)", level: .info)
@@ -150,9 +143,7 @@ actor CleaningEngine {
                     home: homeDirectory.path,
                     listedAt: item.lastModified
                 ) {
-                    let detail = String(
-                        localized: "Skipped: this session is open. Quit the session and scan again."
-                    )
+                    let detail = "Skipped: this session is open. Quit the session and scan again."
                     result.refusals[item.path] = .sessionIsOpen
                     result.skippedPaths[item.path] = detail
                     Logger.shared.log("Skipped open AI session: \(item.path)", level: .info)
@@ -214,10 +205,7 @@ actor CleaningEngine {
                     let remainder = inspection.rejectionReason ?? "could not be verified"
                     let msg = "Skipped temporary entry \(item.name) at \(item.path): it \(remainder)"
                     Logger.shared.log(msg, level: .warning)
-                    let reason = String(
-                        format: String(localized: "Temporary entry is in use: it %@"),
-                        remainder
-                    )
+                    let reason = "Temporary entry is in use: it \(remainder)"
                     result.refusals[item.path] = .stillInUse
                     result.skippedPaths[item.path] = reason
                     recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
@@ -244,7 +232,7 @@ actor CleaningEngine {
                 let itemURL = URL(fileURLWithPath: item.path)
                 guard !hasUnexpectedSymlink(in: item.path) else {
                     Logger.shared.log("Skipped symlink or unsafe path: \(item.path)", level: .warning)
-                    let reason = String(localized: "Unsafe path: a symlink points elsewhere.")
+                    let reason = "Unsafe path: a symlink points elsewhere."
                     result.refusals[item.path] = .outsideAllowedFolders
                     result.skippedPaths[item.path] = reason
                     recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
@@ -269,7 +257,7 @@ actor CleaningEngine {
                 let pathAccepted = isSafeToDelete(item: item, resolvedPath: resolved)
                 guard pathAccepted else {
                     Logger.shared.log("Skipped symlink or unsafe path: \(item.path) -> \(resolved)", level: .warning)
-                    let reason = String(localized: "Outside the folders Sift cleans.")
+                    let reason = "Outside the folders Awet cleans."
                     result.refusals[item.path] = .outsideAllowedFolders
                     result.skippedPaths[item.path] = reason
                     recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
@@ -327,7 +315,7 @@ actor CleaningEngine {
                     var removedCompanions: [String] = []
                     for companion in item.companionPaths {
                         if CleanupExclusions.excludes(companion, paths: exclusions) {
-                            result.skippedPaths[companion] = String(localized: "Excluded from cleanup.")
+                            result.skippedPaths[companion] = "Excluded from cleanup."
                             recordCleanupLog(
                                 item,
                                 action: .skipped,
@@ -405,9 +393,7 @@ actor CleaningEngine {
                             let detail = "Skipped XcodeBuildMCP DerivedData: lifecycle lock is unavailable: \(item.path)"
                             Logger.shared.log(detail, level: .warning)
                             result.refusals[item.path] = .appIsOpen("Xcode")
-                            result.skippedPaths[item.path] = String(
-                                localized: "In use by a running Xcode build."
-                            )
+                            result.skippedPaths[item.path] = "In use by a running Xcode build."
                             result.errors.append(detail)
                             continue
                         }
@@ -421,7 +407,7 @@ actor CleaningEngine {
                             )
                         }
                     }
-                    // Sift's safety contract is Trash-only for recoverable
+                    // Awet's safety contract is Trash-only for recoverable
                     // cleanup. XcodeBuildMCP DerivedData must not be unlinked.
                     if let trashedPath = try trashOperation(resolvedURL) {
                         result.trashedPaths.insert(trashedPath)
@@ -477,9 +463,7 @@ actor CleaningEngine {
                         // A scheduled clean cannot ask for an administrator
                         // password, and it must not leave a delete half-done:
                         // the row stays where it is for the next manual review.
-                        result.skippedPaths[item.path] = String(
-                            localized: "Left for a manual clean: it needs administrator privileges."
-                        )
+                        result.skippedPaths[item.path] = "Left for a manual clean: it needs administrator privileges."
                         Logger.shared.log("Scheduled clean left a root-owned path: \(item.path)", level: .info)
                         recordCleanupLog(
                             item,

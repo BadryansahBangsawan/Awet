@@ -64,6 +64,7 @@ import Foundation
         let file = try makeFile("Library/Caches/com.example.app/locked.bin", bytes: 512)
         let item = makeItem(path: file.path, category: .userCache, movesToTrash: true)
         let engine = CleaningEngine(
+            cleanupLog: log,
             homeDirectory: home,
             isAppRunning: { _ in false },
             trashOperation: { _ in
@@ -72,8 +73,7 @@ import Foundation
                     code: 1,
                     userInfo: [NSLocalizedDescriptionKey: "The Trash is full"]
                 )
-            },
-            cleanupLog: log
+            }
         )
 
         let result = await engine.cleanItems([item])
@@ -90,14 +90,14 @@ import Foundation
 
     private func makeEngine() -> CleaningEngine {
         CleaningEngine(
+            cleanupLog: log,
             homeDirectory: home,
             isAppRunning: { _ in false },
             trashOperation: { [trash, fileManager] url in
                 let destination = try #require(trash).appendingPathComponent(url.lastPathComponent)
                 try fileManager.moveItem(at: url, to: destination)
                 return destination.path
-            },
-            cleanupLog: log
+            }
         )
     }
 

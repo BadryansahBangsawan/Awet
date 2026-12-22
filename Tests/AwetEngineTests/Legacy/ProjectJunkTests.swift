@@ -141,7 +141,7 @@ import Foundation
         try gitCommitAll(app)
         let modules = try npmModules(in: app)
 
-        let blind = ProjectJunkFinder(git: UnavailableGit(), excludedPaths: [])
+        let blind = ProjectJunkFinder(cleanupLog: .test, git: UnavailableGit(), excludedPaths: [])
         #expect((blind.evaluate(modules, roots: [root])) == (.rejected(.gitUnavailable)))
     }
 
@@ -205,7 +205,7 @@ import Foundation
         let app = try project("keep", files: ["package.json": "{}"])
         let modules = try npmModules(in: app)
 
-        let finder = ProjectJunkFinder(git: GitCommandLine(homeDirectory: root), excludedPaths: [app.path])
+        let finder = ProjectJunkFinder(cleanupLog: .test, git: GitCommandLine(homeDirectory: root), excludedPaths: [app.path])
         #expect((finder.evaluate(modules, roots: [root])) == (.rejected(.excludedByUser)))
     }
 
@@ -265,7 +265,7 @@ import Foundation
     // MARK: - Fixtures
 
     private func finder() -> ProjectJunkFinder {
-        ProjectJunkFinder(git: GitCommandLine(homeDirectory: root), excludedPaths: [])
+        ProjectJunkFinder(cleanupLog: .test, git: GitCommandLine(homeDirectory: root), excludedPaths: [])
     }
 
     private func project(_ name: String, files: [String: String]) throws -> URL {

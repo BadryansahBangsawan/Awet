@@ -126,6 +126,7 @@ import Foundation
         let backup = try makeBackup("phone")
         let selected = try await service().scan().backups
         let instance = DeviceBackupService(
+            cleanupLog: .test,
             homeDirectory: home,
             trashHandler: { _ in Issue.record("Excluded backup must not reach Trash") },
             exclusions: { [backup.appendingPathComponent("preserve").path] }
@@ -144,6 +145,7 @@ import Foundation
         _ = try makeBackup("phone")
         let scan = try await service().scan()
         let instance = DeviceBackupService(
+            cleanupLog: .test,
             homeDirectory: home.appendingPathComponent("another-home"),
             trashHandler: { _ in Issue.record("Foreign backup must not reach Trash") },
             exclusions: { [] }
@@ -158,7 +160,7 @@ import Foundation
     @Test func scanLimitNeverReturnsPartiallyMeasuredBackup() async throws {
         let backup = try makeBackup("phone")
         try Data("payload".utf8).write(to: backup.appendingPathComponent("payload"))
-        let instance = DeviceBackupService(homeDirectory: home, exclusions: { [] }, maxEntries: 1)
+        let instance = DeviceBackupService(cleanupLog: .test, homeDirectory: home, exclusions: { [] }, maxEntries: 1)
 
         let result = try await instance.scan()
 
@@ -217,7 +219,7 @@ import Foundation
     }
 
     private func service(trashHandler: ((URL) throws -> Void)? = nil) -> DeviceBackupService {
-        DeviceBackupService(homeDirectory: home, trashHandler: trashHandler, exclusions: { [] })
+        DeviceBackupService(cleanupLog: .test, homeDirectory: home, trashHandler: trashHandler, exclusions: { [] })
     }
 
     private func makeBackup(_ name: String) throws -> URL {

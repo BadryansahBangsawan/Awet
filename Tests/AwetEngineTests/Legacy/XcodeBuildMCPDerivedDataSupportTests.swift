@@ -108,7 +108,7 @@ import Foundation
             isSelected: true,
             lastModified: nil
         )
-        let result = await CleaningEngine(homeDirectory: temporaryHome)
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome)
             .cleanItems([item])
 
         #expect((result.itemsCleaned) == (0))
@@ -152,7 +152,7 @@ import Foundation
 
         let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
         let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: Legacy DerivedData" })
-        let result = await CleaningEngine(homeDirectory: temporaryHome).cleanItems([item])
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
         #expect(result.errors.isEmpty, "\(result.errors)")
@@ -177,7 +177,7 @@ import Foundation
 
         let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
         let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: Legacy DerivedData" })
-        let result = await CleaningEngine(homeDirectory: temporaryHome).cleanItems([item])
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
         #expect(result.errors.isEmpty)
@@ -214,7 +214,7 @@ import Foundation
 
         let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
         let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: PureMac" })
-        let result = await CleaningEngine(homeDirectory: temporaryHome).cleanItems([item])
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
         #expect(!(fileManager.fileExists(atPath: derivedData.path)))
@@ -242,7 +242,7 @@ import Foundation
         let item = try #require(scan.items.first { $0.path == derivedDataRoot.path })
         #expect(!(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(item.path, homeDirectory: temporaryHome)))
 
-        let result = await CleaningEngine(homeDirectory: temporaryHome).cleanItems([item])
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
         #expect(!(fileManager.fileExists(atPath: derivedDataRoot.path)))
@@ -267,7 +267,7 @@ import Foundation
         let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
         let managedItem = try #require(scan.items.first { $0.path == managed.path })
         let ordinaryItem = try #require(scan.items.first { $0.path == ordinaryRoot.path })
-        let result = await CleaningEngine(homeDirectory: temporaryHome)
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome)
             .cleanItems([managedItem, ordinaryItem])
 
         #expect((result.itemsCleaned) == (2))
@@ -301,7 +301,7 @@ import Foundation
 
         let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
         let item = try #require(scan.items.first { $0.name == "\(tool): PureMac" })
-        let result = await CleaningEngine(homeDirectory: temporaryHome)
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome)
             .cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
@@ -372,7 +372,7 @@ import Foundation
 
         let scan = await ScanEngine(homeDirectory: linkedHome).scanCategory(.xcodeJunk)
         let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: PureMac" })
-        let result = await CleaningEngine(homeDirectory: linkedHome).cleanItems([item])
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: linkedHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
         #expect(result.errors.isEmpty)
@@ -405,7 +405,7 @@ import Foundation
             isSelected: true,
             lastModified: nil
         )
-        let result = await CleaningEngine(homeDirectory: temporaryHome).cleanItems([item])
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (0))
         #expect(!(result.skippedPaths.isEmpty))
@@ -455,7 +455,7 @@ import Foundation
             isSelected: true,
             lastModified: nil
         )
-        let result = await CleaningEngine(homeDirectory: temporaryHome)
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: temporaryHome)
             .cleanItems([item])
 
         #expect((result.itemsCleaned) == (0))
@@ -486,7 +486,7 @@ import Foundation
             isSelected: true,
             lastModified: nil
         )
-        let result = await CleaningEngine(homeDirectory: linkedHome).cleanItems([item])
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: linkedHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
         #expect(result.errors.isEmpty)
@@ -524,7 +524,7 @@ import Foundation
                 lastModified: nil
             )
         }
-        let result = await CleaningEngine(homeDirectory: linkedHome).cleanItems(items)
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: linkedHome).cleanItems(items)
 
         #expect((result.itemsCleaned) == (0))
         #expect(result.cleanedPaths.isEmpty)

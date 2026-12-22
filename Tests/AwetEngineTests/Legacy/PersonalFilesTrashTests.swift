@@ -11,19 +11,19 @@ import Foundation
     private var savedDefaults: [String: Any] = [:]
     private var trashedPaths: [String] = []
     private let defaultsKeys = [
-        "settings.cleaning.largeFileThreshold",
-        "settings.cleaning.oldFileMonths",
-        "settings.cleaning.largeFileExcludedFolders",
-        "settings.cleaning.skipHiddenFiles",
+        "awet.cleanup.largeFileThreshold",
+        "awet.cleanup.oldFileMonths",
+        "awet.cleanup.largeFileExcludedFolders",
+        "awet.cleanup.skipHiddenFiles",
         ScanEngine.treatICloudPlaceholdersAsFilesKey,
     ]
 
     init() throws {
         for key in defaultsKeys { savedDefaults[key] = UserDefaults.standard.object(forKey: key) }
-        UserDefaults.standard.set(1, forKey: "settings.cleaning.largeFileThreshold")
-        UserDefaults.standard.set(12, forKey: "settings.cleaning.oldFileMonths")
-        UserDefaults.standard.removeObject(forKey: "settings.cleaning.largeFileExcludedFolders")
-        UserDefaults.standard.set(true, forKey: "settings.cleaning.skipHiddenFiles")
+        UserDefaults.standard.set(1, forKey: "awet.cleanup.largeFileThreshold")
+        UserDefaults.standard.set(12, forKey: "awet.cleanup.oldFileMonths")
+        UserDefaults.standard.removeObject(forKey: "awet.cleanup.largeFileExcludedFolders")
+        UserDefaults.standard.set(true, forKey: "awet.cleanup.skipHiddenFiles")
         UserDefaults.standard.set(false, forKey: ScanEngine.treatICloudPlaceholdersAsFilesKey)
 
         home = fileManager.temporaryDirectory
@@ -146,7 +146,7 @@ import Foundation
     }
 
     private func makeCleaner() -> CleaningEngine {
-        CleaningEngine(homeDirectory: home, isAppRunning: { _ in false })
+        CleaningEngine(cleanupLog: .test, homeDirectory: home, isAppRunning: { _ in false })
     }
 
     @discardableResult

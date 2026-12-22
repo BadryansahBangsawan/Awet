@@ -7,8 +7,8 @@ import Foundation
     private var fixtureHome: URL!
     private let keys = [
         ScanEngine.treatICloudPlaceholdersAsFilesKey,
-        "settings.cleaning.largeFileThreshold",
-        "settings.cleaning.largeFileExcludedFolders",
+        "awet.cleanup.largeFileThreshold",
+        "awet.cleanup.largeFileExcludedFolders",
     ]
     private var saved: [String: Any] = [:]
 
@@ -31,7 +31,7 @@ import Foundation
     }
 
     @Test func placeholdersAreSkippedUnlessTheSettingCountsThem() {
-        #expect((ScanEngine.treatICloudPlaceholdersAsFilesKey) == ("settings.cleaning.treatICloudPlaceholdersAsFiles"))
+        #expect((ScanEngine.treatICloudPlaceholdersAsFilesKey) == ("awet.cleanup.treatICloudPlaceholdersAsFiles"))
 
         #expect(!(ScanEngine.includesFile(isUbiquitous: true, downloadingStatus: .notDownloaded, treatICloudPlaceholdersAsFiles: false)))
         #expect(ScanEngine.includesFile(isUbiquitous: true, downloadingStatus: .notDownloaded, treatICloudPlaceholdersAsFiles: true))
@@ -50,8 +50,8 @@ import Foundation
         let downloads = fixtureHome.appendingPathComponent("Downloads", isDirectory: true)
         try fileManager.createDirectory(at: downloads, withIntermediateDirectories: true)
         try Data(repeating: 1, count: 2 * 1024 * 1024 + 1).write(to: downloads.appendingPathComponent("local.bin"))
-        UserDefaults.standard.set(1, forKey: "settings.cleaning.largeFileThreshold")
-        UserDefaults.standard.removeObject(forKey: "settings.cleaning.largeFileExcludedFolders")
+        UserDefaults.standard.set(1, forKey: "awet.cleanup.largeFileThreshold")
+        UserDefaults.standard.removeObject(forKey: "awet.cleanup.largeFileExcludedFolders")
 
         for treat in [false, true] {
             UserDefaults.standard.set(treat, forKey: ScanEngine.treatICloudPlaceholdersAsFilesKey)

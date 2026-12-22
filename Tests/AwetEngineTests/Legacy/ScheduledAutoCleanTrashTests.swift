@@ -134,6 +134,7 @@ import Foundation
 
     private func makeEngine() -> CleaningEngine {
         CleaningEngine(
+            cleanupLog: .test,
             homeDirectory: home,
             isAppRunning: { _ in false },
             trashOperation: { [trash, fileManager] url in

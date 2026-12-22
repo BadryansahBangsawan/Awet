@@ -3,8 +3,8 @@ import Darwin
 import Foundation
 import Observation
 
-/// Public cleanup service on top of the existing Sift scan and clean engines.
-/// It maps the old categories into the eight `JunkKind` tiles, adds the newer
+/// Public cleanup service on top of the scan and clean engines.
+/// It maps the engine categories into the eight `JunkKind` tiles, adds the newer
 /// cache places, and keeps the engine's allow-list and protection checks.
 @MainActor
 @Observable
@@ -100,10 +100,10 @@ public final class LiveCleanupService: CleanupService {
             isAppRunning: isAppRunning
         )
         let cleaningEngine = CleaningEngine(
+            cleanupLog: cleanupLog,
             homeDirectory: canonicalHome,
             isAppRunning: isAppRunning,
             trashOperation: trashOperation,
-            cleanupLog: cleanupLog,
             varFolderRoots: roots,
             exclusions: { CleanupExclusions.paths(in: defaults) }
         )

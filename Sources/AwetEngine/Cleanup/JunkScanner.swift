@@ -57,7 +57,8 @@ struct JunkScanner {
 
     private func projects() async -> [FoundItem] {
         guard !projectRoots.isEmpty else { return [] }
-        let finder = ProjectJunkFinder(git: GitCommandLine(homeDirectory: home), excludedPaths: excludedPaths)
+        let finder = ProjectJunkFinder(
+            cleanupLog: cleanupLog, git: GitCommandLine(homeDirectory: home), excludedPaths: excludedPaths)
         guard let result = try? await finder.scan(roots: projectRoots) else { return [] }
         return result.artifacts.map { artifact in
             FoundItem(
@@ -73,7 +74,7 @@ struct JunkScanner {
 
     private func phoneBackups() async -> [FoundItem] {
         let excluded = excludedPaths
-        let service = DeviceBackupService(homeDirectory: home, exclusions: { excluded }, cleanupLog: cleanupLog)
+        let service = DeviceBackupService(cleanupLog: cleanupLog, homeDirectory: home, exclusions: { excluded })
         guard let scan = try? await service.scan() else { return [] }
         return await detached {
             scan.backups.map { backup in

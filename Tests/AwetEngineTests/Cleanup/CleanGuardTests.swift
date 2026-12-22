@@ -49,8 +49,8 @@ struct CleanGuardTests {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
         let engine = CleaningEngine(
-            homeDirectory: sandbox.home,
             cleanupLog: CleanupLog(fileURL: sandbox.root.appendingPathComponent("log")),
+            homeDirectory: sandbox.home,
             varFolderRoots: [],
             exclusions: { [] }
         )

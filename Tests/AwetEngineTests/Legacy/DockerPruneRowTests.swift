@@ -19,7 +19,7 @@ import Foundation
     }
 
     @Test func failedPruneKeepsTheRowSoItCanBeRetried() async throws {
-        let engine = CleaningEngine(dockerBinaryPaths: [try makeDockerScript(exitStatus: 7).path])
+        let engine = CleaningEngine(cleanupLog: .test, dockerBinaryPaths: [try makeDockerScript(exitStatus: 7).path])
         let item = dockerItem()
 
         let result = await engine.cleanItems([item])
@@ -37,7 +37,7 @@ import Foundation
         )
         let item = dockerItem()
 
-        let result = await CleaningEngine(dockerBinaryPaths: [script.path])
+        let result = await CleaningEngine(cleanupLog: .test, dockerBinaryPaths: [script.path])
             .cleanItems([item])
 
         #expect(result.errors.isEmpty)
@@ -54,7 +54,7 @@ import Foundation
         )
         let item = dockerItem()
 
-        let result = await CleaningEngine(dockerBinaryPaths: [script.path])
+        let result = await CleaningEngine(cleanupLog: .test, dockerBinaryPaths: [script.path])
             .cleanItems([item])
 
         #expect(result.errors.isEmpty)
@@ -67,7 +67,7 @@ import Foundation
         let missing = fixture.appendingPathComponent("missing-docker").path
         let item = dockerItem()
 
-        let result = await CleaningEngine(dockerBinaryPaths: [missing])
+        let result = await CleaningEngine(cleanupLog: .test, dockerBinaryPaths: [missing])
             .cleanItems([item])
 
         #expect(!(result.errors.isEmpty))

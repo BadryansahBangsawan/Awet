@@ -222,13 +222,13 @@ import Foundation
         let vmItem = try #require(scan.items.first { $0.path == vmPath })
         #expect((vmItem.isSelected) == (false))
 
-        let running = CleaningEngine(homeDirectory: home, isAppRunning: { _ in true })
+        let running = CleaningEngine(cleanupLog: .test, homeDirectory: home, isAppRunning: { _ in true })
         let skipped = await running.cleanItems([vmItem])
         #expect((skipped.itemsCleaned) == (0))
         #expect(fileManager.fileExists(atPath: vmPath))
         #expect(skipped.skippedPaths.values.contains { $0.contains("Claude is running") }, "\(skipped.skippedPaths)")
 
-        let idle = CleaningEngine(homeDirectory: home, isAppRunning: { _ in false })
+        let idle = CleaningEngine(cleanupLog: .test, homeDirectory: home, isAppRunning: { _ in false })
         let cleaned = await idle.cleanItems([vmItem])
         #expect((cleaned.itemsCleaned) == (1))
         #expect(!(fileManager.fileExists(atPath: vmPath)))
@@ -364,7 +364,7 @@ import Foundation
     }
 
     private func makeCleaner() -> CleaningEngine {
-        CleaningEngine(homeDirectory: home, isAppRunning: { _ in false })
+        CleaningEngine(cleanupLog: .test, homeDirectory: home, isAppRunning: { _ in false })
     }
 
     private func path(_ relative: String) -> String {

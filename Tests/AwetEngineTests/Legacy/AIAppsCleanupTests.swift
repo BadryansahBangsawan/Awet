@@ -37,7 +37,7 @@ import Foundation
         let scan = await ScanEngine(homeDirectory: fixtureHome).scanCategory(.aiApps)
         #expect((Set(scan.items.map(\.path))) == (Set(paths.map { fixtureHome.appendingPathComponent($0).path })))
 
-        let result = await CleaningEngine(homeDirectory: fixtureHome).cleanItems(scan.items)
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: fixtureHome).cleanItems(scan.items)
 
         #expect((result.itemsCleaned) == (paths.count))
         #expect(result.errors.isEmpty, "\(result.errors)")
@@ -58,7 +58,7 @@ import Foundation
         let requested = denied + [".ollama", ".lmstudio", "Library/Caches"]
         let items = requested.map { item(at: fixtureHome.appendingPathComponent($0).path) }
 
-        let result = await CleaningEngine(homeDirectory: fixtureHome).cleanItems(items)
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: fixtureHome).cleanItems(items)
 
         #expect((result.itemsCleaned) == (0))
         #expect((result.skippedPaths.count) == (requested.count))
@@ -81,7 +81,7 @@ import Foundation
         try fileManager.createSymbolicLink(at: lmstudio, withDestinationURL: fixtureHome.appendingPathComponent("foreign-studio"))
         let linkedLogs = lmstudio.appendingPathComponent("server-logs")
 
-        let result = await CleaningEngine(homeDirectory: fixtureHome)
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: fixtureHome)
             .cleanItems([item(at: logs.path), item(at: linkedLogs.path)])
 
         #expect((result.itemsCleaned) == (0))
@@ -98,7 +98,7 @@ import Foundation
             "", logs + "\0", fixtureHome.path + "/.ollama/../.ollama/logs",
         ]
 
-        let result = await CleaningEngine(homeDirectory: fixtureHome).cleanItems(paths.map { item(at: $0) })
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: fixtureHome).cleanItems(paths.map { item(at: $0) })
 
         #expect((result.itemsCleaned) == (0))
         #expect((result.skippedPaths.count) == (paths.count))
@@ -117,7 +117,7 @@ import Foundation
             }
         }
 
-        let result = await CleaningEngine(homeDirectory: fixtureHome)
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: fixtureHome)
             .cleanItems([item(at: logs.path)])
 
         #expect((result.itemsCleaned) == (0))
@@ -170,14 +170,14 @@ import Foundation
         let logURL = fileManager.temporaryDirectory
             .appendingPathComponent("ai-skip-log-\(UUID().uuidString)")
         let engine = CleaningEngine(
+            cleanupLog: CleanupLog(fileURL: logURL, version: "4.2.0", build: "1"),
             homeDirectory: fixtureHome,
             isAppRunning: { _ in false },
             trashOperation: { [trash, fileManager] url in
                 let destination = trash.appendingPathComponent(url.lastPathComponent)
                 try fileManager.moveItem(at: url, to: destination)
                 return destination.path
-            },
-            cleanupLog: CleanupLog(fileURL: logURL, version: "4.2.0", build: "1")
+            }
         )
 
         let result = await engine.cleanItems([sessionItem])

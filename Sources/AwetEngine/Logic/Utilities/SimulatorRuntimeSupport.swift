@@ -147,7 +147,7 @@ enum SimulatorRuntimeSupport {
         let outBox = LockedData()
         let errBox = LockedData()
         let readers = DispatchGroup()
-        let pipeQueue = DispatchQueue(label: "com.sift.xcrun.pipes", attributes: .concurrent)
+        let pipeQueue = DispatchQueue(label: "com.awet.xcrun.pipes", attributes: .concurrent)
         for (pipe, box) in [(stdoutPipe, outBox), (stderrPipe, errBox)] {
             readers.enter()
             pipeQueue.async {

@@ -77,7 +77,7 @@ import Foundation
     }
 
     private func makeCleaner() -> CleaningEngine {
-        CleaningEngine(homeDirectory: home, isAppRunning: { _ in false })
+        CleaningEngine(cleanupLog: .test, homeDirectory: home, isAppRunning: { _ in false })
     }
 
     private func path(_ relative: String) -> String {

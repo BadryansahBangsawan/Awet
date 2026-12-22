@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Detects whether Full Disk Access (FDA) has been granted to Sift.
+/// Detects whether Full Disk Access (FDA) has been granted to Awet.
 /// Without FDA, macOS TCC blocks access to ~/Library/Mail, ~/Library/Safari,
 /// /Library/Application Support/com.apple.TCC, and other protected locations.
 final class FullDiskAccessManager {
@@ -29,7 +29,7 @@ final class FullDiskAccessManager {
     }
 
     /// Real-read probe. Performs the syscall TCC actually evaluates, so
-    /// the OS records Sift as the requester and adds it to the FDA pane.
+    /// the OS records Awet as the requester and adds it to the FDA pane.
     /// Directories use contentsOfDirectory; files use FileHandle.
     @discardableResult
     private func canActuallyRead(path: String) -> Bool {

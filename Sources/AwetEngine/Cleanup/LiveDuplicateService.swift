@@ -62,9 +62,9 @@ public final class LiveDuplicateService: DuplicateService {
         self.fileManager = fileManager
         self.trashOperation = trash
         self.fileFinder = DuplicateFinder(
+            cleanupLog: log,
             fileManager: fileManager,
             trashHandler: { _ = try trash($0) },
-            cleanupLog: log,
             exclusions: { CleanupExclusions.paths(in: defaults) }
         )
         self.photoFinder = SimilarPhotoFinder(fileManager: fileManager, limits: photoLimits)

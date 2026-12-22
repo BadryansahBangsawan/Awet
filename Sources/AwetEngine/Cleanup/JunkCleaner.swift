@@ -83,7 +83,7 @@ struct JunkCleaner {
 
     private func remove(_ artifact: ProjectArtifact, of entry: FoundItem, _ outcome: inout Outcome) async {
         let finder = ProjectJunkFinder(
-            git: GitCommandLine(homeDirectory: home), excludedPaths: excludedPaths, cleanupLog: cleanupLog
+            cleanupLog: cleanupLog, git: GitCommandLine(homeDirectory: home), excludedPaths: excludedPaths
         )
         let roots = projectRoots
         let destination = LockedBox<String?>(nil)
@@ -109,13 +109,13 @@ struct JunkCleaner {
         let trash = trash
         let excluded = excludedPaths
         let service = DeviceBackupService(
+            cleanupLog: cleanupLog,
             homeDirectory: home,
             trashHandler: { url in
                 let path = try trash(url)
                 destination.withLock { $0 = path }
             },
-            exclusions: { excluded },
-            cleanupLog: cleanupLog
+            exclusions: { excluded }
         )
         let removal = try? await service.trash([backup])
         if removal?.removedPaths.contains(backup.url.path) == true {

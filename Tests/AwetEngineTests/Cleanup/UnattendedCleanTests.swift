@@ -103,8 +103,8 @@ import Testing
 
     private func engine(trash: @escaping (URL) throws -> String? = { _ in nil }) -> CleaningEngine {
         CleaningEngine(
-            homeDirectory: home, isAppRunning: { _ in false }, trashOperation: trash,
             cleanupLog: CleanupLog(fileURL: home.appendingPathComponent("cleanup.log")),
+            homeDirectory: home, isAppRunning: { _ in false }, trashOperation: trash,
             exclusions: { [] })
     }
 

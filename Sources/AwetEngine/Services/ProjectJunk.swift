@@ -4,15 +4,12 @@ import Foundation
 // Project junk: dependency folders and build output inside the user's project
 // folders (node_modules, .venv, target, .build, ...).
 //
-// The one rule: offer a folder only when Sift can prove it is generated
+// The one rule: offer a folder only when Awet can prove it is generated
 // output. Missing some junk is acceptable; offering a folder that holds code
 // or committed files is not. Every check runs at scan time AND again right
 // before a folder is moved, and folders go to the Trash, never unlinked.
-//
-// The artifact names match `cli/Sources/sift/Core/Purger.swift`; the app adds
-// the parent-marker, content-signature and git checks on top.
 
-/// A generated folder Sift can offer for removal.
+/// A generated folder Awet can offer for removal.
 struct ProjectArtifact: Identifiable, Hashable, Sendable {
     let url: URL
     let project: URL
@@ -54,21 +51,21 @@ enum ProjectArtifactRejection: Equatable, Sendable {
 
     var message: String {
         switch self {
-        case .notAnArtifact: return String(localized: "Not a known build or dependency folder")
-        case .outsideProjectFolders: return String(localized: "Outside your project folders")
-        case .scanRoot: return String(localized: "This is one of your project folders")
-        case .excludedByUser: return String(localized: "Excluded in Settings")
-        case .symlink: return String(localized: "Reached through a symbolic link")
-        case .notADirectory: return String(localized: "Not a folder")
-        case .insideAnotherArtifact: return String(localized: "Inside another dependency folder")
-        case .insideHiddenFolder: return String(localized: "Inside a hidden folder that a tool manages")
-        case .cloudPlaceholder: return String(localized: "Stored in iCloud, not on this Mac")
-        case .containsRepository: return String(localized: "Contains a git repository")
-        case .missingProjectMarker: return String(localized: "No matching project file next to it")
-        case .missingContentSignature: return String(localized: "Its contents don't look generated")
-        case .trackedByGit: return String(localized: "Git tracks files inside it")
-        case .notIgnoredByGit: return String(localized: "Git does not ignore it")
-        case .gitUnavailable: return String(localized: "Git could not confirm it is ignored")
+        case .notAnArtifact: return "Not a known build or dependency folder"
+        case .outsideProjectFolders: return "Outside your project folders"
+        case .scanRoot: return "This is one of your project folders"
+        case .excludedByUser: return "Excluded in Settings"
+        case .symlink: return "Reached through a symbolic link"
+        case .notADirectory: return "Not a folder"
+        case .insideAnotherArtifact: return "Inside another dependency folder"
+        case .insideHiddenFolder: return "Inside a hidden folder that a tool manages"
+        case .cloudPlaceholder: return "Stored in iCloud, not on this Mac"
+        case .containsRepository: return "Contains a git repository"
+        case .missingProjectMarker: return "No matching project file next to it"
+        case .missingContentSignature: return "Its contents don't look generated"
+        case .trackedByGit: return "Git tracks files inside it"
+        case .notIgnoredByGit: return "Git does not ignore it"
+        case .gitUnavailable: return "Git could not confirm it is ignored"
         }
     }
 }
@@ -340,9 +337,9 @@ struct ProjectJunkFinder: Sendable {
     var maxDepth = 8
 
     init(
+        cleanupLog: CleanupLog,
         git: ProjectGitInspecting = GitCommandLine(),
-        excludedPaths: [String] = CleanupExclusions.paths(),
-        cleanupLog: CleanupLog = .shared
+        excludedPaths: [String] = CleanupExclusions.paths()
     ) {
         self.git = git
         self.excludedPaths = excludedPaths
@@ -574,9 +571,9 @@ struct ProjectJunkFinder: Sendable {
 
 // MARK: - Project folders
 
-/// The folders Sift searches for project junk.
+/// The folders Awet searches for project junk.
 enum ProjectFolders {
-    static let defaultsKey = "Sift.ProjectFolders"
+    static let defaultsKey = "awet.cleanup.projectFolders"
     static let defaultNames = ["Projects", "Code", "dev", "Developer", "GitHub", "Workspace"]
 
     static func load(

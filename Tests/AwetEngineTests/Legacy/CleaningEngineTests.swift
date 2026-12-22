@@ -30,7 +30,7 @@ import Foundation
         let path = fixtureRoot.appendingPathComponent("already-gone").path
         let item = makeItem(path: path, size: 4096)
 
-        let result = await CleaningEngine().cleanItems([item])
+        let result = await CleaningEngine(cleanupLog: .test).cleanItems([item])
 
         #expect(result.cleanedPaths.contains(path))
         #expect((result.itemsCleaned) == (0))
@@ -44,7 +44,7 @@ import Foundation
         try Data(repeating: 2, count: 4096).write(to: target)
         try fileManager.createSymbolicLink(at: link, withDestinationURL: target)
 
-        let result = await CleaningEngine().cleanItems([makeItem(path: link.path, size: 4096)])
+        let result = await CleaningEngine(cleanupLog: .test).cleanItems([makeItem(path: link.path, size: 4096)])
 
         #expect(fileManager.fileExists(atPath: target.path))
         #expect((try fileManager.attributesOfItem(atPath: link.path)[.type] as? FileAttributeType) == (.typeSymbolicLink))
@@ -61,7 +61,7 @@ import Foundation
         try fileManager.createSymbolicLink(at: linkedDirectory, withDestinationURL: targetDirectory)
         let linkedTarget = linkedDirectory.appendingPathComponent("target.bin")
 
-        let result = await CleaningEngine().cleanItems([makeItem(path: linkedTarget.path, size: 4096)])
+        let result = await CleaningEngine(cleanupLog: .test).cleanItems([makeItem(path: linkedTarget.path, size: 4096)])
 
         #expect(fileManager.fileExists(atPath: target.path))
         #expect(!(result.cleanedPaths.contains(linkedTarget.path)))
@@ -73,7 +73,7 @@ import Foundation
         let link = fixtureRoot.appendingPathComponent("dangling.bin")
         try fileManager.createSymbolicLink(at: link, withDestinationURL: target)
 
-        let result = await CleaningEngine().cleanItems([makeItem(path: link.path, size: 4096)])
+        let result = await CleaningEngine(cleanupLog: .test).cleanItems([makeItem(path: link.path, size: 4096)])
 
         #expect((try fileManager.attributesOfItem(atPath: link.path)[.type] as? FileAttributeType) == (.typeSymbolicLink))
         #expect(!(result.cleanedPaths.contains(link.path)))
@@ -85,7 +85,7 @@ import Foundation
         try Data(repeating: 3, count: 4096).write(to: file)
         CleanupExclusions.add(file.path)
 
-        let result = await CleaningEngine().cleanItems([makeItem(path: file.path, size: 4096)])
+        let result = await CleaningEngine(cleanupLog: .test).cleanItems([makeItem(path: file.path, size: 4096)])
 
         #expect(fileManager.fileExists(atPath: file.path))
         #expect(!(result.cleanedPaths.contains(file.path)))
@@ -124,7 +124,7 @@ import Foundation
             lastModified: nil
         )
 
-        let result = await CleaningEngine(homeDirectory: home, trashOperation: { _ in nil })
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: home, trashOperation: { _ in nil })
             .cleanItems([item])
 
         #expect(fileManager.fileExists(atPath: folder.path), "A directory must not pass the single-file allowance")
@@ -153,7 +153,7 @@ import Foundation
             ))
         }
 
-        let result = await CleaningEngine(homeDirectory: home, trashOperation: { _ in nil })
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: home, trashOperation: { _ in nil })
             .cleanItems(items)
 
         #expect((result.freedSpace) == (12_288))
@@ -183,7 +183,7 @@ import Foundation
             ))
         }
 
-        let result = await CleaningEngine(homeDirectory: home, trashOperation: { _ in nil })
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: home, trashOperation: { _ in nil })
             .cleanItems(items)
 
         for item in items {
@@ -212,7 +212,7 @@ import Foundation
             isSelected: true,
             lastModified: nil
         )
-        let result = await CleaningEngine(homeDirectory: home, trashOperation: { _ in nil })
+        let result = await CleaningEngine(cleanupLog: .test, homeDirectory: home, trashOperation: { _ in nil })
             .cleanItems([item])
 
         #expect(fileManager.fileExists(atPath: target.path))

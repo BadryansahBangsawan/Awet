@@ -451,8 +451,8 @@ actor ScanEngine {
         // were previously surfaced in the UI but never read here, so the sliders
         // did nothing; defaults match the old hardcoded 100 MB / 12-month values.
         let defaults = UserDefaults.standard
-        let thresholdMB = defaults.object(forKey: "settings.cleaning.largeFileThreshold") as? Int ?? 100
-        let oldFileMonths = defaults.object(forKey: "settings.cleaning.oldFileMonths") as? Int ?? 12
+        let thresholdMB = defaults.object(forKey: "awet.cleanup.largeFileThreshold") as? Int ?? 100
+        let oldFileMonths = defaults.object(forKey: "awet.cleanup.oldFileMonths") as? Int ?? 12
         let minSize = Int64(max(1, thresholdMB)) * 1024 * 1024
         let oldCutoff = Calendar.current.date(byAdding: .month, value: -max(1, oldFileMonths), to: Date())
             ?? Date.distantPast
@@ -461,14 +461,14 @@ actor ScanEngine {
         // e.g. VM images, media libraries, project assets they never want
         // surfaced. Files anywhere inside an excluded folder are skipped, and
         // the directory subtree is pruned so we don't even walk it.
-        let excludedFolders = (defaults.stringArray(forKey: "settings.cleaning.largeFileExcludedFolders") ?? [])
+        let excludedFolders = (defaults.stringArray(forKey: "awet.cleanup.largeFileExcludedFolders") ?? [])
             .map(normalizePath)
             .filter { !$0.isEmpty }
 
         // Honor the "Skip hidden files during scan" toggle, which was a dead
         // control until now (no scanner read it). Default true preserves the
         // previous always-skip behavior.
-        let skipHidden = defaults.object(forKey: "settings.cleaning.skipHiddenFiles") as? Bool ?? true
+        let skipHidden = defaults.object(forKey: "awet.cleanup.skipHiddenFiles") as? Bool ?? true
         let treatPlaceholdersAsFiles = defaults.bool(forKey: Self.treatICloudPlaceholdersAsFilesKey)
         var enumerationOptions: FileManager.DirectoryEnumerationOptions = [.skipsPackageDescendants]
         if skipHidden { enumerationOptions.insert(.skipsHiddenFiles) }
@@ -553,10 +553,10 @@ actor ScanEngine {
         // Same folder exclusions and hidden-file toggle as the large-file
         // sweep: a folder the user opted out of must stay opted out no matter
         // which category is looking at it.
-        let excludedFolders = (defaults.stringArray(forKey: "settings.cleaning.largeFileExcludedFolders") ?? [])
+        let excludedFolders = (defaults.stringArray(forKey: "awet.cleanup.largeFileExcludedFolders") ?? [])
             .map(normalizePath)
             .filter { !$0.isEmpty }
-        let skipHidden = defaults.object(forKey: "settings.cleaning.skipHiddenFiles") as? Bool ?? true
+        let skipHidden = defaults.object(forKey: "awet.cleanup.skipHiddenFiles") as? Bool ?? true
         let treatPlaceholdersAsFiles = defaults.bool(forKey: Self.treatICloudPlaceholdersAsFilesKey)
 
         var enumerationOptions: FileManager.DirectoryEnumerationOptions = [.skipsPackageDescendants]
@@ -1197,7 +1197,7 @@ actor ScanEngine {
     /// Settings key for counting iCloud Drive files that are not downloaded.
     /// Default false: such a placeholder occupies no local space, and deleting
     /// it removes the file from iCloud on every device.
-    nonisolated static let treatICloudPlaceholdersAsFilesKey = "settings.cleaning.treatICloudPlaceholdersAsFiles"
+    nonisolated static let treatICloudPlaceholdersAsFilesKey = "awet.cleanup.treatICloudPlaceholdersAsFiles"
 
     /// Whether a file found by the large-file or installer sweep is listed.
     /// Only a not-downloaded iCloud item is a placeholder; local files and
