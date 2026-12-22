@@ -65,7 +65,10 @@ struct Resolver: Sendable {
     static func webAddress(_ text: String) -> URL? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
-        let whole = text.contains("://") ? text : "https://" + text
+        let hasScheme = text.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) != nil
+        // A page from this Mac itself has no certificate.
+        let isLocal = text.range(of: "^(localhost|127\\.0\\.0\\.1)([:/]|$)", options: .regularExpression) != nil
+        let whole = hasScheme ? text : (isLocal ? "http://" : "https://") + text
         guard let url = URL(string: whole), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host()?.isEmpty == false else { return nil }
         return url
     }

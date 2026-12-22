@@ -139,6 +139,25 @@ struct SwitchTests {
         #expect(mac.log.filter { $0 == "quit test.chat" }.count == 1, "asked once, never forced")
     }
 
+    @Test func `an app that quits slowly is reported as closed in the end`() async throws {
+        defer { bench.clean() }
+        mac.install("test.chat", running: true)
+        mac.cancelsQuit = ["test.chat"]
+        let mac = mac, setup = bench.save("Ngoding", [bench.app("test.editor")])
+        mac.duringLaunch = { mac.vanish("test.chat") }
+        #expect(await bench.open(setup)?.closes.map(\.outcome) == [.closed])
+    }
+
+    @Test(arguments: [
+        ("contoh.com", "https://contoh.com"), ("localhost:3000/a", "http://localhost:3000/a"), ("http://x.y", "http://x.y"),
+        ("contoh.com/?ke=http://lain.com", "https://contoh.com/?ke=http://lain.com"), ("localhost.contoh.com", "https://localhost.contoh.com"),
+        ("ssh://x.y", nil), ("javascript://x", nil), ("", nil), ("dua kata.com", nil),
+    ])
+    func `only web addresses open`(text: String, address: String?) {
+        defer { bench.clean() }
+        #expect(Resolver.webAddress(text)?.absoluteString == address)
+    }
+
     @Test func `an app the user unticked stays open, and a setup can switch closing off`() async throws {
         defer { bench.clean() }
         mac.install("test.chat", running: true)

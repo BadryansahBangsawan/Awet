@@ -44,17 +44,16 @@ extension LiveSetupService {
         switch event {
         case .willSleep:
             isAwake = false
-            sleepCount += 1
+            settling?.cancel()
         case .didWake:
             restartTimer()
-            let count = sleepCount
-            background.append(Task { [weak self] in
+            settling = Task { [weak self] in
                 // Displays, disks and Wi-Fi need a moment. Then only what was not there before the sleep is new.
                 await self?.outside.clock.sleep(10)
-                guard let self, !Task.isCancelled, self.sleepCount == count else { return }
+                guard let self, !Task.isCancelled else { return }
                 self.isAwake = true
                 for kind in [MacEvent.displays, .disks, .wifi] { await self.look(at: kind) }
-            })
+            }
         case .clockChanged: restartTimer()
         case .displays, .disks, .wifi: Task { [weak self] in await self?.look(at: event) }
         }
@@ -146,7 +145,7 @@ extension LiveSetupService {
         for call in calls where call.setup.id != activeID && run?.setup.id != call.setup.id {
             if call.trigger.start == .atOnce, !call.late, mayOpen {
                 mayOpen = false
-                background.append(Task { [weak self] in await self?.openByItself(call) })
+                Task { [weak self] in await self?.openByItself(call) }
             } else {
                 offer(call)
             }

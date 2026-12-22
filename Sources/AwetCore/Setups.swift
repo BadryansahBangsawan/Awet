@@ -36,7 +36,7 @@ public struct SetupItem: Codable, Sendable, Equatable, Identifiable {
         /// nil opens the file in its usual app.
         case file(path: String, app: AppReference?)
         case folder(path: String)
-        /// Only http and https. "contoh.com" counts as https. nil means the default browser.
+        /// Only http and https. "contoh.com" counts as https, "localhost:3000" as http. nil means the default browser.
         case website(address: String, browser: AppReference?)
         /// Runs exactly as typed, in the user's own shell. nil folder means home, nil terminal the default one.
         case command(text: String, folder: String?, terminal: AppReference?)

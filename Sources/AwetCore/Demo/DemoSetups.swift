@@ -56,7 +56,7 @@ public final class DemoSetups: SetupService {
         return [
             WorkSetup(name: "Ngoding", symbol: "chevron.left.forwardslash.chevron.right", items: [
                 SetupItem(.app(app("com.microsoft.VSCode", "Visual Studio Code"))),
-                SetupItem(.website(address: "https://localhost:3000", browser: browser)),
+                SetupItem(.website(address: "http://localhost:3000", browser: browser)),
                 SetupItem(.folder(path: "/Volumes/Arsip/toko-online")),
                 SetupItem(.command(text: "bun dev", folder: "~/Projects/toko-online", terminal: terminal)),
             ], mode: MacMode(chargeLimit: 80, keepAwake: true, islandPages: [.agent, .monitor, .battery]),

@@ -26,7 +26,7 @@ public final class LiveSetupService: SetupService {
     @ObservationIgnored var watch: ConnectionWatch?
     /// False between falling asleep and a moment after waking, while displays and disks come back.
     @ObservationIgnored var isAwake = true
-    @ObservationIgnored var sleepCount = 0
+    @ObservationIgnored var settling: Task<Void, Never>?
     @ObservationIgnored var background: [Task<Void, Never>] = []
     @ObservationIgnored var timer: Task<Void, Never>?
     @ObservationIgnored private let store: SetupStore
@@ -90,6 +90,7 @@ public final class LiveSetupService: SetupService {
         background.forEach { $0.cancel() }
         background = []
         timer?.cancel()
+        settling?.cancel()
         opening?.cancel()
     }
 
@@ -246,7 +247,8 @@ public final class LiveSetupService: SetupService {
         opening = nil
         remember()
         let report = SetupReport(
-            setupID: plan.setup.id, name: plan.setup.name, date: outside.clock.now, items: done.items, closes: done.closes,
+            setupID: plan.setup.id, name: plan.setup.name, date: outside.clock.now, items: done.items,
+            closes: await switcher.lookAgain(at: done.closes),
             windows: done.windows,
             modeProblems: modeProblems, automatic: automatic)
         lastReport = report

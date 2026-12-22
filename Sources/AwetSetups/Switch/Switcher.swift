@@ -52,6 +52,16 @@ struct Switcher: Sendable {
         return results
     }
 
+    /// Some apps need longer to quit than Awet waits. By the end of the switch they may be gone.
+    func lookAgain(at closes: [SetupReport.Closed]) async -> [SetupReport.Closed] {
+        guard closes.contains(where: { $0.outcome == .stayedOpen }) else { return closes }
+        let running = await outside.apps.running()
+        return closes.map { close in
+            guard close.outcome == .stayedOpen, !running.contains(where: { $0.app.isSameApp(as: close.app) }) else { return close }
+            return SetupReport.Closed(app: close.app, outcome: .closed)
+        }
+    }
+
     private func anyRunning(_ pids: [Int32]) async -> Bool {
         for pid in pids where await outside.apps.isRunning(pid) { return true }
         return false

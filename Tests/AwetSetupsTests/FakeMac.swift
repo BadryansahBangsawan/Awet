@@ -68,6 +68,7 @@ final class FakeMac: AppControl, FileLooking, PageReading, WindowControl, Survey
             if !cancelsQuit.contains(app.app.bundleID) { _apps.removeAll { $0.pid == pid } }
         }
     }
+    func vanish(_ id: String) { locked { _apps.removeAll { $0.app.bundleID == id } } }
     func open(_ items: [URL], with app: URL?) async throws {
         note("open \(items.map(\.absoluteString).joined(separator: " "))")
     }
