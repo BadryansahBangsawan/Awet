@@ -7,10 +7,10 @@ struct DemoTests {
     @Test func `each demo shows its state`() async throws {
         #expect(DemoSetups().setups.map(\.name) == ["Ngoding", "Kuliah", "Bengkel", "Meeting"])
         #expect(DemoSetups(.empty).setups.isEmpty)
-        #expect(DemoSetups(.active).active?.name == "Ngoding")
+        #expect(DemoSetups(.active).activeID == DemoSetups(.active).setups[0].id)
         #expect(await DemoSetups(.noAccessibility).record(asking: false).layout == nil)
         #expect(DemoSetups(.noLocation).surroundings.wifi == nil)
-        #expect(DemoSetups(.opening).run?.progress == 0.5)
+        #expect(DemoSetups(.opening).run != nil)
         #expect(DemoSetups(.missingItem).lastReport?.problems.count == 2)
         #expect(DemoSetups(.offer).offers.first?.text == "Jam 9. Buka Ngoding?")
         #expect(DemoSetups(.lateOffer).offers.first?.text == "Jam 9 tadi kelewat. Buka Ngoding sekarang?")
@@ -29,6 +29,6 @@ struct DemoTests {
         #expect(await demo.open(plan)?.isClean == true)
         #expect(demo.activeID == demo.setups[0].id)
         #expect(await demo.finish())
-        #expect(demo.active == nil)
+        #expect(demo.activeID == nil)
     }
 }

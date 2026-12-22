@@ -100,10 +100,9 @@ struct ListTests {
         ("{\"format\":\"awet-setup\",\"version\":1}", .unreadable), ("{\"format\":\"awet-setup\",\"version\":0}", .unreadable),
         ("{\"name\":\"x\"}", .notASetup), ("halo", .notASetup), ("", .notASetup),
     ])
-    func `other files are refused with a clear text`(content: String, error: SetupFileError) {
+    func `other files are refused with the reason`(content: String, error: SetupFileError) {
         #expect(throws: error) { try bench.service.importFile(Data(content.utf8)) }
         #expect(bench.service.setups.isEmpty)
-        #expect(!error.text.isEmpty)
     }
 
     // MARK: Recording and templates

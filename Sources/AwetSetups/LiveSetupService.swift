@@ -214,7 +214,7 @@ public final class LiveSetupService: SetupService {
     func open(_ plan: SwitchPlan, answers: SwitchAnswers, automatic: Bool) async -> SetupReport? {
         guard run == nil, !isChangingMode, setups.contains(where: { $0.id == plan.setup.id }) else { return nil }
         if let offer = plan.closeOffer { return await closeRest(plan, offer: offer, answers: answers) }
-        run = SetupRun(setup: plan.setup, items: plan.opens.map { SetupRun.Item(item: $0.item) }, closing: plan.closes)
+        run = SetupRun(setup: plan.setup, items: plan.opens.map { SetupRun.Item(item: $0.item) })
         defer { run = nil }
         waitingOffers.removeAll { $0.setupID == plan.setup.id }
         dropCloseOffers()
@@ -263,7 +263,7 @@ public final class LiveSetupService: SetupService {
     private func closeRest(_ plan: SwitchPlan, offer: SetupOffer.ID, answers: SwitchAnswers) async -> SetupReport? {
         guard accepted?.id == offer, activeID == plan.setup.id else { return nil }
         dropCloseOffers()
-        run = SetupRun(setup: plan.setup, items: [], closing: plan.closes)
+        run = SetupRun(setup: plan.setup, items: [])
         defer { run = nil }
         // The setup or the kept apps may have changed while the question was on the screen.
         guard let now = await self.plan(for: plan.setup.id, only: nil) else { return nil }

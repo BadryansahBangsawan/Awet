@@ -328,16 +328,10 @@ public struct SetupRun: Sendable, Equatable {
     public var setup: WorkSetup
     public var phase: Phase
     public var items: [Item]
-    public var closing: [AppReference]
-    public init(setup: WorkSetup, phase: Phase = .closing, items: [Item], closing: [AppReference] = []) {
+    public init(setup: WorkSetup, phase: Phase = .closing, items: [Item]) {
         self.setup = setup
         self.phase = phase
         self.items = items
-        self.closing = closing
-    }
-    public var progress: Double {
-        let done = items.filter { if case .done = $0.state { true } else { false } }.count
-        return items.isEmpty ? 1 : Double(done) / Double(items.count)
     }
 }
 
@@ -535,7 +529,6 @@ public protocol SetupService: AnyObject, Observable {
 extension SetupService {
     public func plan(for id: UUID) async -> SwitchPlan? { await plan(for: id, only: nil) }
     @discardableResult public func open(_ plan: SwitchPlan) async -> SetupReport? { await open(plan, answers: SwitchAnswers()) }
-    public var active: WorkSetup? { activeID.flatMap { id in setups.first { $0.id == id } } }
 }
 
 // MARK: - Mac mode
@@ -591,16 +584,6 @@ extension SetupOffer {
     private static func hour(_ minute: Int) -> String { minute % 60 == 0 ? "\(minute / 60 % 24)" : Fmt.clock(minute: minute) }
 }
 
-extension SwitchPlan.Question {
-    public var text: String {
-        switch self {
-        case .runningWork(let app, let jobs) where jobs.isEmpty: t("%@ mungkin masih jalanin sesuatu. Tetap tutup?", app.name)
-        case .runningWork(let app, let jobs): t("%@ masih jalanin %d kerjaan. Kalau ditutup, semuanya berhenti.", app.name, jobs.count)
-        case .runsCode: t("Setup ini dari file. Cek dulu perintahnya sebelum dijalanin.")
-        }
-    }
-}
-
 extension MissingReason {
     public var text: String {
         switch self {
@@ -623,26 +606,6 @@ extension ItemOutcome {
         case .failed(.refused): t("macOS nggak bisa ngebukanya")
         case .waitsForApproval: t("Nunggu izin kamu dulu")
         case .cancelled: t("Dibatalin")
-        }
-    }
-}
-
-extension CloseOutcome {
-    public var text: String {
-        switch self {
-        case .closed: t("Ditutup")
-        case .stayedOpen: t("Masih kebuka, mungkin ada yang belum disimpan")
-        case .runningWork: t("Dibiarin kebuka, masih ada kerjaan jalan")
-        }
-    }
-}
-
-extension SetupFileError {
-    public var text: String {
-        switch self {
-        case .notASetup: t("Ini bukan file setup Awet.")
-        case .newerVersion: t("File ini dari Awet yang lebih baru. Perbarui Awet dulu, terus coba lagi.")
-        case .unreadable: t("File setup-nya rusak, nggak bisa dibaca.")
         }
     }
 }
