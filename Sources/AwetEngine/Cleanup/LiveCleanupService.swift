@@ -34,7 +34,7 @@ public final class LiveCleanupService: CleanupService {
     private let projectFoldersProvider: () -> [URL]
     private let runningIdentifiersProvider: () -> Set<String>
     private let cleanupLog: CleanupLog
-    private let legacyCategories: Set<CleaningCategory>
+    private let engineCategories: Set<CleaningCategory>
     private let beforeGroup: (@Sendable (JunkKind) async -> Void)?
     private let trashOperation: (URL) throws -> String?
     private let schedulePollInterval: Duration
@@ -51,7 +51,7 @@ public final class LiveCleanupService: CleanupService {
     private let scheduleStore: CleanScheduleStore
     private var scheduleTask: Task<Void, Never>?
 
-    private static let defaultLegacyCategories: Set<CleaningCategory> = [
+    private static let defaultCategories: Set<CleaningCategory> = [
         .systemJunk, .userCache, .aiApps, .mailAttachments, .largeFiles,
         .installers, .xcodeJunk, .brewCache, .nodeCache, .dockerCache,
     ]
@@ -69,7 +69,7 @@ public final class LiveCleanupService: CleanupService {
         varFolderRoots: [URL]? = nil,
         systemScanPaths: [String]? = nil,
         tmpRoots: [String]? = nil,
-        legacyCategories: Set<CleaningCategory>? = nil,
+        engineCategories: Set<CleaningCategory>? = nil,
         projectFolders: [URL]? = nil,
         historyFileURL: URL? = nil,
         hasDiskAccess: @escaping () -> Bool = { FullDiskAccessManager.shared.hasFullDiskAccess },
@@ -118,7 +118,7 @@ public final class LiveCleanupService: CleanupService {
         self.scanEngine = scanEngine
         self.cleaningEngine = cleaningEngine
         self.varFolderRoots = roots
-        self.legacyCategories = legacyCategories ?? Self.defaultLegacyCategories
+        self.engineCategories = engineCategories ?? Self.defaultCategories
         self.runningIdentifiersProvider = runningIdentifiers
         self.beforeGroup = beforeGroup
         self.trashOperation = trashOperation
@@ -191,7 +191,7 @@ public final class LiveCleanupService: CleanupService {
             return
         }
         let scanner = JunkScanner(
-            home: home, engine: scanEngine, legacyCategories: legacyCategories, varFolderRoots: varFolderRoots,
+            home: home, engine: scanEngine, engineCategories: engineCategories, varFolderRoots: varFolderRoots,
             projectRoots: projectFoldersProvider(), excludedPaths: excludedPaths, cleanupLog: cleanupLog, now: now()
         )
         for (index, kind) in JunkKind.allCases.enumerated() {

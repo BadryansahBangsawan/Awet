@@ -53,68 +53,10 @@ final class FullDiskAccessManager {
         }
     }
 
-    /// Force Sift to appear in the Full Disk Access list.
-    ///
-    /// The OS only registers an app in the FDA pane after that app itself
-    /// makes a TCC-gated syscall. Metadata lookups (fileExists, isReadableFile)
-    /// don't qualify, and delegating to Finder via AppleScript registers
-    /// *Finder* — not Sift. So at launch we touch a small set of paths
-    /// gated specifically by the SystemPolicyAllFiles (FDA) service. The reads
-    /// will fail until the user grants access — that's fine, the failed
-    /// attempts are what register us.
-    ///
-    /// We intentionally do NOT probe Messages, Contacts, Calendars, or other
-    /// paths gated by separate TCC services. Touching those would register
-    /// Sift in unrelated permission lists ("Messages", "Contacts", etc.)
-    /// even though we never use them — confusing and a privacy regression.
-    func triggerRegistration() {
-        DispatchQueue.global(qos: .utility).async {
-            let home = FileManager.default.homeDirectoryForCurrentUser.path
-            // FDA-only probes. Each path here is read-gated by
-            // SystemPolicyAllFiles, nothing else.
-            let probePaths = [
-                "/Library/Application Support/com.apple.TCC/TCC.db",
-                "\(home)/Library/Mail",
-                "\(home)/Library/Safari/CloudTabs.db",
-                "\(home)/Library/Safari/Bookmarks.plist",
-                "\(home)/Library/Cookies",
-                "\(home)/Library/HTTPStorages",
-                "\(home)/Library/Application Support/com.apple.TCC",
-            ]
-            for path in probePaths {
-                _ = self.canActuallyRead(path: path)
-            }
-        }
-    }
-
     /// Opens System Settings to the Full Disk Access pane.
     func openFullDiskAccessSettings() {
         let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
         NSWorkspace.shared.open(url)
     }
 
-    /// Reveal the running Sift.app bundle in Finder so the user can drag
-    /// it into the Full Disk Access list when the OS hasn't auto-registered
-    /// it (common with Homebrew installs that strip the quarantine attribute).
-    func revealAppInFinder() {
-        let bundleURL = Bundle.main.bundleURL
-        NSWorkspace.shared.activateFileViewerSelecting([bundleURL])
-    }
-
-    /// Reset Sift's TCC entries so the OS can re-register the bundle.
-    /// Useful when the bundle was replaced (Homebrew upgrade, manual move)
-    /// and the existing TCC row points at a stale code-signing identity.
-    /// Returns true if the reset command exited cleanly.
-    @discardableResult
-    func resetFullDiskAccess(timeout: TimeInterval = 5) async -> Bool {
-        let bundleID = Bundle.main.bundleIdentifier ?? "com.sift.app"
-        let result = await Task.detached(priority: .userInitiated) {
-            ProcessRunner.run(
-                executable: URL(fileURLWithPath: "/usr/bin/tccutil"),
-                arguments: ["reset", "SystemPolicyAllFiles", bundleID],
-                timeout: timeout
-            )
-        }.value
-        return !result.timedOut && result.status == 0
-    }
 }

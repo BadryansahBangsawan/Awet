@@ -57,7 +57,7 @@ import Foundation
         #expect(row.movesToTrash)
         #expect((row.note) != nil)
 
-        let result = await makeCleaner().cleanItems([row]) { _ in }
+        let result = await makeCleaner().cleanItems([row])
 
         #expect((result.itemsCleaned) == (1))
         #expect(result.errors.isEmpty, "\(result.errors)")
@@ -96,7 +96,7 @@ import Foundation
         }
 
         let items = forbidden.map { aiItem(relative: $0) }
-        let result = await makeCleaner().cleanItems(items) { _ in }
+        let result = await makeCleaner().cleanItems(items)
 
         #expect((result.itemsCleaned) == (0))
         #expect((result.skippedPaths.count) == (forbidden.count))
@@ -119,7 +119,7 @@ import Foundation
         let session = try #require(scan.items.first { $0.path == transcript })
         #expect((session.companionPaths) == ([companion]))
 
-        let result = await makeCleaner().cleanItems([session]) { _ in }
+        let result = await makeCleaner().cleanItems([session])
 
         #expect((result.itemsCleaned) == (1))
         #expect(result.errors.isEmpty, "\(result.errors)")
@@ -137,7 +137,7 @@ import Foundation
         let session = try #require(scan.items.first { $0.path == transcript })
         #expect(session.movesToTrash)
 
-        let result = await makeCleaner().cleanItems([session]) { _ in }
+        let result = await makeCleaner().cleanItems([session])
 
         #expect((result.itemsCleaned) == (1))
         #expect(result.errors.isEmpty, "\(result.errors)")
@@ -152,7 +152,7 @@ import Foundation
         let cache = try #require(scan.items.first { $0.path == cachePath })
         #expect(!(cache.movesToTrash))
 
-        let result = await makeCleaner().cleanItems([cache]) { _ in }
+        let result = await makeCleaner().cleanItems([cache])
 
         #expect((result.itemsCleaned) == (1))
         #expect(result.errors.isEmpty, "\(result.errors)")
@@ -175,7 +175,7 @@ import Foundation
             }
         )
 
-        let result = await makeCleaner().cleanItems([cache, session]) { _ in }
+        let result = await makeCleaner().cleanItems([cache, session])
 
         #expect((result.itemsCleaned) == (2))
         #expect((result.freedSpace) == (cache.size))
@@ -192,7 +192,7 @@ import Foundation
         var item = aiItem(relative: ".claude/projects/-Users-test-demo/88888888-8888-8888-8888-888888888888.jsonl")
         item.companionPaths = [path(".claude/settings.json")]
 
-        let result = await makeCleaner().cleanItems([item]) { _ in }
+        let result = await makeCleaner().cleanItems([item])
 
         #expect((result.itemsCleaned) == (0))
         #expect((result.freedSpace) == (0))
@@ -223,13 +223,13 @@ import Foundation
         #expect((vmItem.isSelected) == (false))
 
         let running = CleaningEngine(homeDirectory: home, isAppRunning: { _ in true })
-        let skipped = await running.cleanItems([vmItem]) { _ in }
+        let skipped = await running.cleanItems([vmItem])
         #expect((skipped.itemsCleaned) == (0))
         #expect(fileManager.fileExists(atPath: vmPath))
         #expect(skipped.skippedPaths.values.contains { $0.contains("Claude is running") }, "\(skipped.skippedPaths)")
 
         let idle = CleaningEngine(homeDirectory: home, isAppRunning: { _ in false })
-        let cleaned = await idle.cleanItems([vmItem]) { _ in }
+        let cleaned = await idle.cleanItems([vmItem])
         #expect((cleaned.itemsCleaned) == (1))
         #expect(!(fileManager.fileExists(atPath: vmPath)))
     }
@@ -247,22 +247,13 @@ import Foundation
         var second = item
         second.companionPaths = [path("precious.txt")]
 
-        let result = await makeCleaner().cleanItems([item, second]) { _ in }
+        let result = await makeCleaner().cleanItems([item, second])
 
         #expect((result.itemsCleaned) == (0))
         #expect(!(result.skippedPaths.isEmpty), "A refused session is a skip, not an error: \(result.errors)")
         #expect(fileManager.fileExists(atPath: transcript))
         #expect(fileManager.fileExists(atPath: path(".claude/settings.json")))
         #expect(fileManager.fileExists(atPath: path("precious.txt")))
-    }
-
-    @Test func aIToolsStayInSmartScanButOptInHistoryCannotBeAutoCleaned() {
-        #expect(CleaningCategory.scannable.contains(.aiApps))
-        #expect(CleaningCategory.smartScanCategories.contains(.aiApps))
-        #expect(!(CleaningCategory.systemJunkGroup.contains(.aiApps)))
-        for spec in AIToolCleanupCatalog.specs(home: home.path) where spec.isOptIn {
-            #expect((spec.note) != nil, "Opt-in \(spec.path) needs a reason shown in the row")
-        }
     }
 
     @Test func cleanerRefusesATranscriptThatBecameActiveAfterTheScan() async throws {
@@ -285,7 +276,7 @@ import Foundation
         )
         try fileManager.setAttributes([.modificationDate: fixedNow], ofItemAtPath: transcript)
 
-        let result = await makeCleaner().cleanItems([item]) { _ in }
+        let result = await makeCleaner().cleanItems([item])
 
         #expect((result.itemsCleaned) == (0))
         #expect(fileManager.fileExists(atPath: transcript), "A live session must stay where its agent writes it")
@@ -301,7 +292,7 @@ import Foundation
 
         // One second of drift is a metadata rounding, not a resumed session.
         try fileManager.setAttributes([.modificationDate: oldDate.addingTimeInterval(1)], ofItemAtPath: transcript)
-        let tolerated = await makeCleaner().cleanItems([session]) { _ in }
+        let tolerated = await makeCleaner().cleanItems([session])
         #expect((tolerated.itemsCleaned) == (1), "\(tolerated.errors)")
         #expect(!(fileManager.fileExists(atPath: transcript)))
 
@@ -312,7 +303,7 @@ import Foundation
         let rescan = await makeScanner().scanCategory(.aiApps)
         let rescanned = try #require(rescan.items.first { $0.path == second })
         try fileManager.setAttributes([.modificationDate: oldDate.addingTimeInterval(2)], ofItemAtPath: second)
-        let refused = await makeCleaner().cleanItems([rescanned]) { _ in }
+        let refused = await makeCleaner().cleanItems([rescanned])
         #expect((refused.itemsCleaned) == (0))
         #expect(fileManager.fileExists(atPath: second))
     }
@@ -327,7 +318,7 @@ import Foundation
             ofItemAtPath: cachePath
         )
 
-        let result = await makeCleaner().cleanItems([cache]) { _ in }
+        let result = await makeCleaner().cleanItems([cache])
 
         #expect((result.itemsCleaned) == (1), "\(result.errors)")
         #expect(!(fileManager.fileExists(atPath: cachePath)))

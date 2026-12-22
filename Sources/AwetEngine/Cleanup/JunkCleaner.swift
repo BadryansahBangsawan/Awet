@@ -58,7 +58,7 @@ struct JunkCleaner {
         }
         let result = await engine.cleanItems(
             files, unattended: isUnattended, logSource: isUnattended ? "scheduled" : "manual"
-        ) { _ in }
+        )
         outcome.result.freedBytes = outcome.result.freedBytes.saturatedSum(result.freedSpace)
         outcome.result.trashedBytes = outcome.result.trashedBytes.saturatedSum(result.trashedSpace)
         let bytes = result.freedSpace.saturatedSum(result.trashedSpace)

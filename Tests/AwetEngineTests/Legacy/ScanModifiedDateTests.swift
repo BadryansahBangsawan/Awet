@@ -43,16 +43,6 @@ import Testing
         #expect((nodeRow.lastModified) != nil)
     }
 
-    @Test func virtualActionRowsKeepNoModifiedDate() async throws {
-        _ = try makeFolder("Library/Developer/Xcode/DerivedData/App-hash", modified: Date())
-        let engine = ScanEngine(homeDirectory: homeDirectory, tmpRoots: [], isAppRunning: { _ in false })
-
-        let purgeable = await engine.scanCategory(.purgeableSpace)
-
-        #expect(purgeable.items.allSatisfy { $0.isActionItem })
-        #expect(purgeable.items.allSatisfy { $0.lastModified == nil }, "Nothing on disk to date")
-    }
-
     @Test func theDateIsTheFolderOwnNotItsParents() async throws {
         let appStamp = Date(timeIntervalSince1970: 1_700_000_000)
         let parentStamp = Date(timeIntervalSince1970: 1_600_000_000)

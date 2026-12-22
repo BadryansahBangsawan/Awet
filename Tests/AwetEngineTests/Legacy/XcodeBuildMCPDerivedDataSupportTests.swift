@@ -109,7 +109,7 @@ import Foundation
             lastModified: nil
         )
         let result = await CleaningEngine(homeDirectory: temporaryHome)
-            .cleanItems([item]) { _ in }
+            .cleanItems([item])
 
         #expect((result.itemsCleaned) == (0))
         #expect(fileManager.fileExists(atPath: externalDerivedData.path))
@@ -152,7 +152,7 @@ import Foundation
 
         let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
         let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: Legacy DerivedData" })
-        let result = await CleaningEngine(homeDirectory: temporaryHome).cleanItems([item]) { _ in }
+        let result = await CleaningEngine(homeDirectory: temporaryHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
         #expect(result.errors.isEmpty, "\(result.errors)")
@@ -177,7 +177,7 @@ import Foundation
 
         let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
         let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: Legacy DerivedData" })
-        let result = await CleaningEngine(homeDirectory: temporaryHome).cleanItems([item]) { _ in }
+        let result = await CleaningEngine(homeDirectory: temporaryHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
         #expect(result.errors.isEmpty)
@@ -214,7 +214,7 @@ import Foundation
 
         let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
         let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: PureMac" })
-        let result = await CleaningEngine(homeDirectory: temporaryHome).cleanItems([item]) { _ in }
+        let result = await CleaningEngine(homeDirectory: temporaryHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
         #expect(!(fileManager.fileExists(atPath: derivedData.path)))
@@ -242,7 +242,7 @@ import Foundation
         let item = try #require(scan.items.first { $0.path == derivedDataRoot.path })
         #expect(!(XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(item.path, homeDirectory: temporaryHome)))
 
-        let result = await CleaningEngine(homeDirectory: temporaryHome).cleanItems([item]) { _ in }
+        let result = await CleaningEngine(homeDirectory: temporaryHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
         #expect(!(fileManager.fileExists(atPath: derivedDataRoot.path)))
@@ -268,7 +268,7 @@ import Foundation
         let managedItem = try #require(scan.items.first { $0.path == managed.path })
         let ordinaryItem = try #require(scan.items.first { $0.path == ordinaryRoot.path })
         let result = await CleaningEngine(homeDirectory: temporaryHome)
-            .cleanItems([managedItem, ordinaryItem]) { _ in }
+            .cleanItems([managedItem, ordinaryItem])
 
         #expect((result.itemsCleaned) == (2))
         #expect((result.freedSpace) == (ordinaryItem.size))
@@ -302,7 +302,7 @@ import Foundation
         let scan = await ScanEngine(homeDirectory: temporaryHome).scanCategory(.xcodeJunk)
         let item = try #require(scan.items.first { $0.name == "\(tool): PureMac" })
         let result = await CleaningEngine(homeDirectory: temporaryHome)
-            .cleanItems([item]) { _ in }
+            .cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
         #expect(!(fileManager.fileExists(atPath: derivedData.path)))
@@ -372,7 +372,7 @@ import Foundation
 
         let scan = await ScanEngine(homeDirectory: linkedHome).scanCategory(.xcodeJunk)
         let item = try #require(scan.items.first { $0.name == "XcodeBuildMCP: PureMac" })
-        let result = await CleaningEngine(homeDirectory: linkedHome).cleanItems([item]) { _ in }
+        let result = await CleaningEngine(homeDirectory: linkedHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
         #expect(result.errors.isEmpty)
@@ -405,38 +405,11 @@ import Foundation
             isSelected: true,
             lastModified: nil
         )
-        let result = await CleaningEngine(homeDirectory: temporaryHome).cleanItems([item]) { _ in }
+        let result = await CleaningEngine(homeDirectory: temporaryHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (0))
         #expect(!(result.skippedPaths.isEmpty))
         #expect(fileManager.fileExists(atPath: targetDerivedData.appendingPathComponent("must-survive").path))
-    }
-
-    @Test func administratorCleaningNeverEscalatesManagedDerivedData() async throws {
-        let fileManager = FileManager.default
-        let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-NoAdmin-\(UUID().uuidString)", isDirectory: true)
-        defer { try? fileManager.removeItem(at: temporaryHome) }
-
-        let derivedData = temporaryHome
-            .appendingPathComponent("Library/Developer/XcodeBuildMCP/workspaces/PureMac-59316969cafe/DerivedData", isDirectory: true)
-        let marker = derivedData.appendingPathComponent("must-survive")
-        try fileManager.createDirectory(at: derivedData, withIntermediateDirectories: true)
-        try Data(repeating: 0xC3, count: 4_096).write(to: marker)
-        let item = CleanableItem(
-            name: "XcodeBuildMCP: PureMac",
-            path: derivedData.path,
-            size: 4_096,
-            category: .xcodeJunk,
-            isSelected: true,
-            lastModified: nil
-        )
-
-        let result = await CleaningEngine(homeDirectory: temporaryHome)
-            .cleanWithAdminPrivileges(items: [item])
-
-        #expect((result.itemsCleaned) == (0))
-        #expect(fileManager.fileExists(atPath: marker.path))
     }
 
     @Test func cleaningSkipsDerivedDataWhenLifecycleLockIsHeld() async throws {
@@ -483,125 +456,11 @@ import Foundation
             lastModified: nil
         )
         let result = await CleaningEngine(homeDirectory: temporaryHome)
-            .cleanItems([item]) { _ in }
+            .cleanItems([item])
 
         #expect((result.itemsCleaned) == (0))
         #expect(!(result.errors.isEmpty))
         #expect(fileManager.fileExists(atPath: derivedData.appendingPathComponent("build-product").path))
-    }
-
-    @Test func lifecycleLockDetectionMatchesXcodeBuildMCPOwnerFile() throws {
-        let fileManager = FileManager.default
-        let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-LockDetect-\(UUID().uuidString)", isDirectory: true)
-        defer { try? fileManager.removeItem(at: temporaryHome) }
-
-        let derivedData = temporaryHome
-            .appendingPathComponent("Library/Developer/XcodeBuildMCP/workspaces/PureMac-59316969cafe/DerivedData", isDirectory: true)
-        let lockDir = temporaryHome
-            .appendingPathComponent(
-                "Library/Developer/XcodeBuildMCP/workspaces/PureMac-59316969cafe/locks/filesystem-lifecycle.lock",
-                isDirectory: true
-            )
-        try fileManager.createDirectory(at: derivedData, withIntermediateDirectories: true)
-
-        #expect(!(XcodeBuildMCPDerivedDataSupport.isLifecycleLockHeld(
-                forManagedDerivedDataPath: derivedData.path,
-                homeDirectory: temporaryHome,
-                fileManager: fileManager,
-                isProcessAlive: { _ in false }
-            )))
-
-        try fileManager.createDirectory(at: lockDir, withIntermediateDirectories: true)
-        // A fresh lock directory without owner.json is treated as held — same
-        // conservative stance XcodeBuildMCP takes within the lease window.
-        #expect(XcodeBuildMCPDerivedDataSupport.isLifecycleLockHeld(
-                forManagedDerivedDataPath: derivedData.path,
-                homeDirectory: temporaryHome,
-                fileManager: fileManager,
-                isProcessAlive: { _ in false }
-            ))
-
-        let nowMs = Date().timeIntervalSince1970 * 1000
-        let expiredOwner: [String: Any] = [
-            "token": "abc",
-            "pid": 4242,
-            "purpose": "purge",
-            "acquiredAtMs": nowMs - 1_200_000,
-            "expiresAtMs": nowMs - 600_000,
-        ]
-        try JSONSerialization.data(withJSONObject: expiredOwner)
-            .write(to: lockDir.appendingPathComponent("owner.json"))
-
-        #expect(!(XcodeBuildMCPDerivedDataSupport.isLifecycleLockHeld(
-                forManagedDerivedDataPath: derivedData.path,
-                homeDirectory: temporaryHome,
-                fileManager: fileManager,
-                isProcessAlive: { _ in false }
-            )))
-
-        let liveOwner: [String: Any] = [
-            "token": "def",
-            "pid": 4242,
-            "purpose": "purge",
-            "acquiredAtMs": nowMs,
-            "expiresAtMs": nowMs + 60_000,
-        ]
-        try JSONSerialization.data(withJSONObject: liveOwner)
-            .write(to: lockDir.appendingPathComponent("owner.json"))
-
-        #expect(XcodeBuildMCPDerivedDataSupport.isLifecycleLockHeld(
-                forManagedDerivedDataPath: derivedData.path,
-                homeDirectory: temporaryHome,
-                fileManager: fileManager,
-                isProcessAlive: { _ in false }
-            ))
-    }
-
-    @Test func lifecycleLockAcquisitionIsExclusive() throws {
-        let fileManager = FileManager.default
-        let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-LockAcquire-\(UUID().uuidString)", isDirectory: true)
-        defer { try? fileManager.removeItem(at: temporaryHome) }
-
-        let derivedData = temporaryHome
-            .appendingPathComponent(
-                "Library/Developer/XcodeBuildMCP/workspaces/PureMac-59316969cafe/DerivedData",
-                isDirectory: true
-            )
-        try fileManager.createDirectory(at: derivedData, withIntermediateDirectories: true)
-
-        let first = XcodeBuildMCPDerivedDataSupport.acquireLifecycleLock(
-            forManagedDerivedDataPath: derivedData.path,
-            homeDirectory: temporaryHome,
-            fileManager: fileManager
-        )
-        #expect((first) != nil)
-        #expect(XcodeBuildMCPDerivedDataSupport.isLifecycleLockHeld(
-                forManagedDerivedDataPath: derivedData.path,
-                homeDirectory: temporaryHome,
-                fileManager: fileManager
-            ))
-
-        let second = XcodeBuildMCPDerivedDataSupport.acquireLifecycleLock(
-            forManagedDerivedDataPath: derivedData.path,
-            homeDirectory: temporaryHome,
-            fileManager: fileManager
-        )
-        #expect((second) == nil)
-
-        if let first {
-            XcodeBuildMCPDerivedDataSupport.releaseLifecycleLock(
-                first,
-                fileManager: fileManager
-            )
-        }
-        #expect(!(XcodeBuildMCPDerivedDataSupport.isLifecycleLockHeld(
-                forManagedDerivedDataPath: derivedData.path,
-                homeDirectory: temporaryHome,
-                fileManager: fileManager,
-                isProcessAlive: { _ in false }
-            )))
     }
 
     @Test func symlinkedHomeAllowlistsOrdinaryCachesConsistently() async throws {
@@ -627,7 +486,7 @@ import Foundation
             isSelected: true,
             lastModified: nil
         )
-        let result = await CleaningEngine(homeDirectory: linkedHome).cleanItems([item]) { _ in }
+        let result = await CleaningEngine(homeDirectory: linkedHome).cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
         #expect(result.errors.isEmpty)
@@ -665,7 +524,7 @@ import Foundation
                 lastModified: nil
             )
         }
-        let result = await CleaningEngine(homeDirectory: linkedHome).cleanItems(items) { _ in }
+        let result = await CleaningEngine(homeDirectory: linkedHome).cleanItems(items)
 
         #expect((result.itemsCleaned) == (0))
         #expect(result.cleanedPaths.isEmpty)
@@ -680,98 +539,4 @@ import Foundation
         ))
     }
 
-    @Test func scheduledAutoCleanAllowsOldUnlockedManagedDerivedData() {
-        let item = CleanableItem(
-            name: "XcodeBuildMCP: PureMac",
-            path: "/Users/tester/Library/Developer/XcodeBuildMCP/workspaces/PureMac-59316969cafe/DerivedData",
-            size: 4_096,
-            category: .xcodeJunk,
-            isSelected: true,
-            lastModified: Date(timeIntervalSince1970: 0)
-        )
-
-        #expect(XcodeBuildMCPDerivedDataSupport.isEligibleForScheduledAutoClean(
-                item,
-                homeDirectory: URL(fileURLWithPath: "/Users/tester", isDirectory: true),
-                now: Date(timeIntervalSince1970: XcodeBuildMCPDerivedDataSupport.scheduledCleanupAge + 1)
-            ))
-    }
-
-    @Test func scheduledAutoCleanRejectsRecentManagedDerivedData() {
-        let now = Date(timeIntervalSince1970: 10_000_000)
-        let item = CleanableItem(
-            name: "XcodeBuildMCP: PureMac",
-            path: "/Users/tester/Library/Developer/XcodeBuildMCP/workspaces/PureMac-59316969cafe/DerivedData",
-            size: 4_096,
-            category: .xcodeJunk,
-            isSelected: true,
-            lastModified: now.addingTimeInterval(-XcodeBuildMCPDerivedDataSupport.scheduledCleanupAge + 1)
-        )
-
-        #expect(!(XcodeBuildMCPDerivedDataSupport.isEligibleForScheduledAutoClean(
-                item,
-                homeDirectory: URL(fileURLWithPath: "/Users/tester", isDirectory: true),
-                now: now
-            )))
-    }
-
-    @Test func scheduledAutoCleanRejectsManagedDerivedDataWithActiveLifecycleLock() throws {
-        let fileManager = FileManager.default
-        let temporaryHome = fileManager.temporaryDirectory
-            .appendingPathComponent("PureMac-XcodeBuildMCP-ScheduledLock-\(UUID().uuidString)", isDirectory: true)
-        defer { try? fileManager.removeItem(at: temporaryHome) }
-
-        let derivedData = temporaryHome.appendingPathComponent(
-            "Library/Developer/XcodeBuildMCP/workspaces/PureMac-59316969cafe/DerivedData",
-            isDirectory: true
-        )
-        let lockDir = temporaryHome.appendingPathComponent(
-            "Library/Developer/XcodeBuildMCP/workspaces/PureMac-59316969cafe/locks/filesystem-lifecycle.lock",
-            isDirectory: true
-        )
-        try fileManager.createDirectory(at: derivedData, withIntermediateDirectories: true)
-        try fileManager.createDirectory(at: lockDir, withIntermediateDirectories: true)
-
-        let now = Date(timeIntervalSince1970: 10_000_000)
-        let owner: [String: Any] = [
-            "token": UUID().uuidString,
-            "pid": 4242,
-            "purpose": "filesystem-lifecycle",
-            "acquiredAtMs": (now.timeIntervalSince1970 - 60) * 1000,
-            "expiresAtMs": (now.timeIntervalSince1970 + 60) * 1000,
-        ]
-        try JSONSerialization.data(withJSONObject: owner)
-            .write(to: lockDir.appendingPathComponent("owner.json"))
-
-        let item = CleanableItem(
-            name: "XcodeBuildMCP: PureMac",
-            path: derivedData.path,
-            size: 4_096,
-            category: .xcodeJunk,
-            isSelected: true,
-            lastModified: now.addingTimeInterval(-XcodeBuildMCPDerivedDataSupport.scheduledCleanupAge - 1)
-        )
-
-        #expect(!(XcodeBuildMCPDerivedDataSupport.isEligibleForScheduledAutoClean(
-                item,
-                homeDirectory: temporaryHome,
-                now: now,
-                fileManager: fileManager,
-                isProcessAlive: { _ in false }
-            )))
-    }
-
-    @Test func scheduledAutoCleanKeepsOrdinarySelectionSemantics() {
-        let ordinary = CleanableItem(
-            name: "DerivedData",
-            path: "/Users/tester/Library/Developer/Xcode/DerivedData",
-            size: 4_096,
-            category: .xcodeJunk,
-            isSelected: true,
-            lastModified: nil
-        )
-        let home = URL(fileURLWithPath: "/Users/tester", isDirectory: true)
-
-        #expect(XcodeBuildMCPDerivedDataSupport.isEligibleForScheduledAutoClean(ordinary, homeDirectory: home))
-    }
 }

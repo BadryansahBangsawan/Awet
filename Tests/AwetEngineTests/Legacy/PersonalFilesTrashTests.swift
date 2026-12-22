@@ -67,7 +67,7 @@ import Foundation
         var item = try #require(scanned.items.first { $0.name == file.lastPathComponent })
         item.isSelected = true
 
-        let result = await makeCleaner().cleanItems([item]) { _ in }
+        let result = await makeCleaner().cleanItems([item])
         trashedPaths.append(contentsOf: result.trashedPaths)
 
         #expect((result.itemsCleaned) == (1), "\(result.errors)")
@@ -105,7 +105,7 @@ import Foundation
         var fileItem = try #require(fileScan.items.first { $0.name == video.lastPathComponent })
         fileItem.isSelected = true
 
-        let result = await makeCleaner().cleanItems([junkItem, fileItem]) { _ in }
+        let result = await makeCleaner().cleanItems([junkItem, fileItem])
         trashedPaths.append(contentsOf: result.trashedPaths)
 
         #expect((result.itemsCleaned) == (2), "\(result.errors)")
@@ -130,7 +130,7 @@ import Foundation
             lastModified: Date(),
             movesToTrash: true
         )
-        let result = await makeCleaner().cleanItems([item]) { _ in }
+        let result = await makeCleaner().cleanItems([item])
 
         #expect((result.itemsCleaned) == (0))
         #expect(fileManager.fileExists(atPath: file.path), "A refused Trash move must leave the file alone")

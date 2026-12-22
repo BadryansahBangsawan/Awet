@@ -186,7 +186,7 @@ struct AppEnvironment {
                 let appPath = app.url.standardizedFileURL.path
                 func isStillRunning() -> Bool { isRunning(app.bundleID, app.url) }
                 guard isStillRunning() else { return true }
-                _ = RunningAppGuard(bundleIdentifier: app.bundleID, appURL: app.url).requestQuit()
+                RunningAppGuard.requestQuit(bundleIdentifier: app.bundleID, appURL: app.url)
                 for helper in running(inside: appPath) { _ = helper.terminate() }
                 let deadline = Date().addingTimeInterval(10)
                 while Date() < deadline {

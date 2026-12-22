@@ -19,7 +19,7 @@ import Testing
         try write("same payload", to: folder.appendingPathComponent("B.txt"))
         try write("different!!!", to: folder.appendingPathComponent("C.txt"))
 
-        let result = try await DuplicateFinder().scan(folder: folder)
+        let result = try await DuplicateFinder().scan(folders: [folder])
 
         #expect((result.groups.count) == (1))
         #expect((Set(result.groups[0].files.map(\.url.lastPathComponent))) == (["A.txt", "B.txt"]))
@@ -36,7 +36,7 @@ import Testing
         try FileManager.default.linkItem(at: original, to: hardLink)
         try write("identical hard-link payload", to: independentCopy)
 
-        let result = try await DuplicateFinder().scan(folder: folder)
+        let result = try await DuplicateFinder().scan(folders: [folder])
 
         #expect((result.groups.count) == (1))
         #expect((result.groups[0].files.count) == (2))
@@ -57,7 +57,7 @@ import Testing
         try write("duplicate", to: package.appendingPathComponent("hidden.data"))
         try write("duplicate", to: folder.appendingPathComponent("pending.icloud"))
 
-        let result = try await DuplicateFinder().scan(folder: folder)
+        let result = try await DuplicateFinder().scan(folders: [folder])
 
         #expect((result.groups.count) == (1))
         #expect((Set(result.groups[0].files.map(\.url.lastPathComponent))) == (["source.data", "copy.data"]))
@@ -79,7 +79,7 @@ import Testing
         let second = folder.appendingPathComponent("second.txt")
         try write("same bytes", to: first)
         try write("same bytes", to: second)
-        let result = try await DuplicateFinder().scan(folder: folder)
+        let result = try await DuplicateFinder().scan(folders: [folder])
         let group = try #require(result.groups.first)
         let selected = try #require(group.files.first { $0.url != group.keeper.url })
         try write("new content", to: selected.url)
@@ -104,7 +104,7 @@ import Testing
         let folder = try makeTemporaryFolder()
         try write("keeper bytes", to: folder.appendingPathComponent("first.txt"))
         try write("keeper bytes", to: folder.appendingPathComponent("second.txt"))
-        let result = try await DuplicateFinder().scan(folder: folder)
+        let result = try await DuplicateFinder().scan(folders: [folder])
         let group = try #require(result.groups.first)
         let selected = try #require(group.files.first { $0.url != group.keeper.url })
         try write("keeper moved", to: group.keeper.url)
@@ -129,7 +129,7 @@ import Testing
         let folder = try makeTemporaryFolder()
         try write("protected", to: folder.appendingPathComponent("first.txt"))
         try write("protected", to: folder.appendingPathComponent("second.txt"))
-        let result = try await DuplicateFinder().scan(folder: folder)
+        let result = try await DuplicateFinder().scan(folders: [folder])
         let group = try #require(result.groups.first)
         let finder = DuplicateFinder(trashHandler: { _ in
             Issue.record("Trash must not be called for the protected copy")
@@ -152,7 +152,7 @@ import Testing
         let folder = try makeTemporaryFolder()
         try write("race-safe", to: folder.appendingPathComponent("first.txt"))
         try write("race-safe", to: folder.appendingPathComponent("second.txt"))
-        let result = try await DuplicateFinder().scan(folder: folder)
+        let result = try await DuplicateFinder().scan(folders: [folder])
         let group = try #require(result.groups.first)
         let selected = try #require(group.files.first { $0.url != group.keeper.url })
         let finder = DuplicateFinder(
@@ -172,7 +172,7 @@ import Testing
         let folder = try makeTemporaryFolder()
         try write("safe copy", to: folder.appendingPathComponent("first.txt"))
         try write("safe copy", to: folder.appendingPathComponent("second.txt"))
-        let result = try await DuplicateFinder().scan(folder: folder)
+        let result = try await DuplicateFinder().scan(folders: [folder])
         let group = try #require(result.groups.first)
         let selected = try #require(group.files.first { $0.url != group.keeper.url })
         let recorder = URLRecorder()
@@ -202,7 +202,7 @@ import Testing
         }
         CleanupExclusions.add(selected.path)
 
-        let result = try await DuplicateFinder().scan(folder: folder)
+        let result = try await DuplicateFinder().scan(folders: [folder])
 
         #expect(result.groups.isEmpty, "with one of two copies excluded there is nothing left to offer")
     }
@@ -211,7 +211,7 @@ import Testing
         let folder = try makeTemporaryFolder()
         try write("excluded duplicate payload", to: folder.appendingPathComponent("first.txt"))
         try write("excluded duplicate payload", to: folder.appendingPathComponent("second.txt"))
-        let result = try await DuplicateFinder().scan(folder: folder)
+        let result = try await DuplicateFinder().scan(folders: [folder])
         let group = try #require(result.groups.first)
         let selected = try #require(group.files.first { $0.url != group.keeper.url })
 

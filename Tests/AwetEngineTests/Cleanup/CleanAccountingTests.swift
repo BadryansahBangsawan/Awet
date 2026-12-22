@@ -18,7 +18,7 @@ struct CleanAccountingTests {
         defer { sandbox.cleanUp() }
         let defaults = MemoryDefaults()
         try makeSlackCaches(sandbox)
-        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [])
+        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, engineCategories: [])
         await service.scan()
         let item = try #require(service.items(.cache).first)
         #expect(item.paths.count == 3)
@@ -37,7 +37,7 @@ struct CleanAccountingTests {
         defer { sandbox.cleanUp() }
         let defaults = MemoryDefaults()
         try makeSlackCaches(sandbox)
-        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [])
+        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, engineCategories: [])
         await service.scan()
         let item = try #require(service.items(.cache).first)
         let kept = try #require(item.paths.first { $0.lastPathComponent == "Code Cache" })
@@ -62,7 +62,7 @@ struct CleanAccountingTests {
         defer { sandbox.cleanUp() }
         let defaults = MemoryDefaults()
         let file = try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Caches/App/data.bin"), size: 409_600)
-        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [.userCache])
+        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, engineCategories: [.userCache])
         await service.scan()
         let item = try #require(service.items(.cache).first)
         try FileManager.default.removeItem(at: file.deletingLastPathComponent())
@@ -82,7 +82,7 @@ struct CleanAccountingTests {
         try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Caches/App/data.bin"))
         let free = LockedBox<Int64>(100)
         let service = makeCleanupService(
-            sandbox: sandbox, defaults: defaults, legacyCategories: [.userCache],
+            sandbox: sandbox, defaults: defaults, engineCategories: [.userCache],
             diskProvider: { DiskSpace(totalBytes: 1000, freeBytes: free.withLock { $0 }) }
         )
         await service.scan()
@@ -109,7 +109,7 @@ struct CleanAccountingTests {
         try FileManager.default.linkItem(at: store, to: cache.deletingLastPathComponent().appendingPathComponent("pkg.js"))
         let service = makeCleanupService(
             sandbox: sandbox, defaults: defaults, projectFolders: [project],
-            legacyCategories: [.largeFiles, .installers, .userCache]
+            engineCategories: [.largeFiles, .installers, .userCache]
         )
 
         await service.scan()
@@ -136,7 +136,7 @@ struct CleanAccountingTests {
         for index in 0..<100 {
             try makeFixtureFile(sandbox.home.appendingPathComponent("Library/Caches/App\(index)/data.bin"))
         }
-        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [.userCache])
+        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, engineCategories: [.userCache])
         await service.scan()
         let items = service.items(.cache)
         #expect(items.count == 100)
@@ -163,7 +163,7 @@ struct CleanAccountingTests {
         let file = try makeFixtureFile(
             sandbox.home.appendingPathComponent("Library/Mail Downloads/recover.bin"), size: 8192, fill: 9
         )
-        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, legacyCategories: [.mailAttachments])
+        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, engineCategories: [.mailAttachments])
         await service.scan()
         let cleaned = await service.clean(service.items(.mail))
         let trashed = try #require(trashedDestination(in: cleaned, for: file))

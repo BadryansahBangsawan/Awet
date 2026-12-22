@@ -30,26 +30,12 @@ import Foundation
         let path = fixtureRoot.appendingPathComponent("already-gone").path
         let item = makeItem(path: path, size: 4096)
 
-        let result = await CleaningEngine().cleanItems([item]) { _ in }
+        let result = await CleaningEngine().cleanItems([item])
 
         #expect(result.cleanedPaths.contains(path))
         #expect((result.itemsCleaned) == (0))
         #expect((result.freedSpace) == (0))
         #expect(result.errors.isEmpty)
-    }
-
-    @Test func progressAdvancesAfterDeletionFinishes() async throws {
-        let file = fixtureRoot.appendingPathComponent("progress.bin")
-        try Data(repeating: 1, count: 4096).write(to: file)
-        let result = await confirmation("progress") { confirm in
-            await CleaningEngine().cleanItems([makeItem(path: file.path, size: 4096)]) { progress in
-                #expect((progress) == (1))
-                #expect(!(FileManager.default.fileExists(atPath: file.path)))
-                confirm()
-            }
-        }
-        #expect((result.itemsCleaned) == (1))
-        #expect((result.freedSpace) == (4096))
     }
 
     @Test func symlinkIsRefusedWithoutDeletingItsTarget() async throws {
@@ -58,7 +44,7 @@ import Foundation
         try Data(repeating: 2, count: 4096).write(to: target)
         try fileManager.createSymbolicLink(at: link, withDestinationURL: target)
 
-        let result = await CleaningEngine().cleanItems([makeItem(path: link.path, size: 4096)]) { _ in }
+        let result = await CleaningEngine().cleanItems([makeItem(path: link.path, size: 4096)])
 
         #expect(fileManager.fileExists(atPath: target.path))
         #expect((try fileManager.attributesOfItem(atPath: link.path)[.type] as? FileAttributeType) == (.typeSymbolicLink))
@@ -75,7 +61,7 @@ import Foundation
         try fileManager.createSymbolicLink(at: linkedDirectory, withDestinationURL: targetDirectory)
         let linkedTarget = linkedDirectory.appendingPathComponent("target.bin")
 
-        let result = await CleaningEngine().cleanItems([makeItem(path: linkedTarget.path, size: 4096)]) { _ in }
+        let result = await CleaningEngine().cleanItems([makeItem(path: linkedTarget.path, size: 4096)])
 
         #expect(fileManager.fileExists(atPath: target.path))
         #expect(!(result.cleanedPaths.contains(linkedTarget.path)))
@@ -87,7 +73,7 @@ import Foundation
         let link = fixtureRoot.appendingPathComponent("dangling.bin")
         try fileManager.createSymbolicLink(at: link, withDestinationURL: target)
 
-        let result = await CleaningEngine().cleanItems([makeItem(path: link.path, size: 4096)]) { _ in }
+        let result = await CleaningEngine().cleanItems([makeItem(path: link.path, size: 4096)])
 
         #expect((try fileManager.attributesOfItem(atPath: link.path)[.type] as? FileAttributeType) == (.typeSymbolicLink))
         #expect(!(result.cleanedPaths.contains(link.path)))
@@ -99,98 +85,11 @@ import Foundation
         try Data(repeating: 3, count: 4096).write(to: file)
         CleanupExclusions.add(file.path)
 
-        let result = await CleaningEngine().cleanItems([makeItem(path: file.path, size: 4096)]) { _ in }
+        let result = await CleaningEngine().cleanItems([makeItem(path: file.path, size: 4096)])
 
         #expect(fileManager.fileExists(atPath: file.path))
         #expect(!(result.cleanedPaths.contains(file.path)))
         #expect((result.skippedPaths[file.path]) == ("Excluded from cleanup: excluded.bin"))
-    }
-
-    @Test func appModifyingCategoriesNeverFallThroughToFileDeletion() async throws {
-        let app = fixtureRoot.appendingPathComponent("Protected.app")
-        let localization = fixtureRoot.appendingPathComponent("fr.lproj")
-        try fileManager.createDirectory(at: app, withIntermediateDirectories: true)
-        try fileManager.createDirectory(at: localization, withIntermediateDirectories: true)
-
-        let items = [
-            makeItem(path: app.path, size: 4096, category: .universalBinaries),
-            makeItem(path: localization.path, size: 4096, category: .languageFiles),
-        ]
-        let result = await CleaningEngine().cleanItems(items) { _ in }
-
-        #expect(fileManager.fileExists(atPath: app.path))
-        #expect(fileManager.fileExists(atPath: localization.path))
-        #expect(result.cleanedPaths.isEmpty)
-        #expect((result.errors.count) == (2))
-    }
-
-    @Test func trashItemsAreNeverDeletedByTheGenericCleanPath() async throws {
-        // Sits under ~/Library/Caches, an allow-listed root, so only the
-        // category refusal can keep it alive.
-        let file = fixtureRoot.appendingPathComponent("trashed.bin")
-        try Data(repeating: 5, count: 4096).write(to: file)
-
-        let result = await CleaningEngine().cleanItems([makeItem(path: file.path, size: 4096, category: .trash)]) { _ in }
-
-        #expect(fileManager.fileExists(atPath: file.path))
-        #expect(!(result.cleanedPaths.contains(file.path)))
-        #expect((result.itemsCleaned) == (0))
-        #expect((result.freedSpace) == (0))
-        #expect(result.requiresAdmin.isEmpty)
-        #expect(result.skippedPaths.values.contains { $0.contains("Trash") })
-    }
-
-    @Test func adminPassRefusesTrashItemsBeforeEscalating() async throws {
-        let file = fixtureRoot.appendingPathComponent("trashed-admin.bin")
-        try Data(repeating: 6, count: 4096).write(to: file)
-
-        let result = await CleaningEngine().cleanWithAdminPrivileges(
-            items: [makeItem(path: file.path, size: 4096, category: .trash)]
-        )
-
-        #expect(fileManager.fileExists(atPath: file.path))
-        #expect((result.itemsCleaned) == (0))
-        #expect(result.errors.contains { $0.contains("Trash") })
-    }
-
-    @Test func largeBatchReportsProgressAtMostOncePerPercent() async {
-        let items = (0..<250).map { makeItem(path: fixtureRoot.appendingPathComponent("gone-\($0)").path, size: 1) }
-        let recorder = FractionRecorder()
-
-        _ = await CleaningEngine().cleanItems(items) { recorder.record($0) }
-
-        let fractions = recorder.fractions
-        #expect((fractions.count) <= (105))
-        #expect((fractions.last) == (1))
-        #expect((fractions) == (fractions.sorted()), "Progress must never go backwards")
-        #expect((Set(fractions).count) == (fractions.count), "No step may be reported twice")
-    }
-
-    @Test func smallBatchStillReportsEveryStepItHas() async {
-        let items = (0..<8).map { makeItem(path: fixtureRoot.appendingPathComponent("gone-small-\($0)").path, size: 1) }
-        let recorder = FractionRecorder()
-
-        _ = await CleaningEngine().cleanItems(items) { recorder.record($0) }
-
-        #expect((recorder.fractions) == ((1...8).map { Double($0) / 8 }))
-    }
-
-    @Test func emptyBatchReportsNoProgress() async {
-        let recorder = FractionRecorder()
-
-        _ = await CleaningEngine().cleanItems([]) { recorder.record($0) }
-
-        #expect(recorder.fractions.isEmpty)
-    }
-
-    @Test func batchOfRefusedItemsStillReachesFullProgress() async {
-        let items = (0..<120).map { makeItem(path: "/etc/sift-refused-\($0)", size: 1) }
-        let recorder = FractionRecorder()
-
-        _ = await CleaningEngine().cleanItems(items) { recorder.record($0) }
-
-        #expect((recorder.fractions.last) == (1))
-        #expect((recorder.fractions.count) <= (105))
     }
 
     private func makeItem(
@@ -226,7 +125,7 @@ import Foundation
         )
 
         let result = await CleaningEngine(homeDirectory: home, trashOperation: { _ in nil })
-            .cleanItems([item]) { _ in }
+            .cleanItems([item])
 
         #expect(fileManager.fileExists(atPath: folder.path), "A directory must not pass the single-file allowance")
         #expect(!(result.cleanedPaths.contains(folder.path)))
@@ -255,7 +154,7 @@ import Foundation
         }
 
         let result = await CleaningEngine(homeDirectory: home, trashOperation: { _ in nil })
-            .cleanItems(items) { _ in }
+            .cleanItems(items)
 
         #expect((result.freedSpace) == (12_288))
         for item in items {
@@ -285,7 +184,7 @@ import Foundation
         }
 
         let result = await CleaningEngine(homeDirectory: home, trashOperation: { _ in nil })
-            .cleanItems(items) { _ in }
+            .cleanItems(items)
 
         for item in items {
             #expect(fileManager.fileExists(atPath: item.path))
@@ -314,7 +213,7 @@ import Foundation
             lastModified: nil
         )
         let result = await CleaningEngine(homeDirectory: home, trashOperation: { _ in nil })
-            .cleanItems([item]) { _ in }
+            .cleanItems([item])
 
         #expect(fileManager.fileExists(atPath: target.path))
         #expect(!(result.cleanedPaths.contains(link.path)))

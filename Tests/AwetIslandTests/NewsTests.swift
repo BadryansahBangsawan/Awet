@@ -31,11 +31,13 @@ final class FakeClock {
 }
 
 private let notice = StorageNotice(kind: .lowSpace, subject: "internal", title: "Ruang tinggal dikit", body: "Sisa 9 GB.")
-private let setup = DemoSetups.four[0]
+@MainActor private let setup = DemoSetups.four[0]
+@MainActor
 private func offer(_ reason: SetupOffer.Reason = .schedule(minute: 540, late: false)) -> SetupOffer {
     SetupOffer(setupID: setup.id, name: setup.name, reason: reason, expires: Demo.now + 3600)
 }
 
+@MainActor
 private func asking(_ offer: SetupOffer) -> CompanionFacts {
     var facts = CompanionFacts()
     facts.offers = [.init(offer: offer, symbol: setup.symbol)]
@@ -158,6 +160,7 @@ struct NewsDetectionTests {
         #expect(News.ejected(disk: "d", name: "SSD Kerja").title == t("%@ aman dicabut", "SSD Kerja"))
     }
 
+    @MainActor
     @Test func beresCountsFromTheLastTask() {
         func facts(_ state: AgentSession.State, asked: Date) -> CompanionFacts {
             var facts = CompanionFacts()

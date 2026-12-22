@@ -21,8 +21,6 @@ struct StorageEntry: Identifiable, Hashable, Sendable {
     var name: String { url.lastPathComponent }
     var isDirectory: Bool { kind == .directory }
     var isPackage: Bool { kind == .package }
-    var isPartial: Bool { inaccessibleCount > 0 || skippedCount > 0 }
-    var itemCount: Int { fileCount + directoryCount }
 }
 
 struct StorageScanProgress: Sendable {
@@ -43,8 +41,6 @@ struct StorageScanResult: Sendable {
     let inaccessibleCount: Int
     let skippedCount: Int
 
-    var scannedItemCount: Int { fileCount + directoryCount }
-    var isPartial: Bool { inaccessibleCount > 0 || skippedCount > 0 }
 }
 
 enum StorageExplorerError: LocalizedError, Equatable {

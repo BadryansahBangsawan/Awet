@@ -10,7 +10,6 @@ final class CleanupLog: @unchecked Sendable {
     enum Action: String {
         case trashed
         case removed
-        case removedWithAdmin
         case skipped
         case failed
     }

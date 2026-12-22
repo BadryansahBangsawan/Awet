@@ -54,17 +54,6 @@ enum DuplicateSkipReason: String, Hashable, Sendable {
     case changedDuringScan
     case unreadable
 
-    var label: String {
-        switch self {
-        case .symbolicLink: return t("Tautan simbolik")
-        case .package: return t("Isi paket")
-        case .cloudPlaceholder: return t("File yang cuma ada di cloud")
-        case .hardLink: return t("Salinan hard link")
-        case .inaccessible: return t("Nggak diizinkan")
-        case .changedDuringScan: return t("Berubah pas dicek")
-        case .unreadable: return t("Nggak kebaca")
-        }
-    }
 }
 
 struct DuplicateSkippedFile: Identifiable, Hashable, Sendable {
@@ -82,8 +71,6 @@ struct DuplicateScanResult: Hashable, Sendable {
     let filesInspected: Int
     let bytesHashed: Int64
 
-    var duplicateFileCount: Int { groups.reduce(0) { $0 + $1.files.count } }
-    var reclaimableSize: Int64 { groups.reduce(0) { $0 + $1.reclaimableSize } }
 }
 
 struct DuplicateScanProgress: Hashable, Sendable {
@@ -178,13 +165,6 @@ actor DuplicateFinder {
             var resultingURL: NSURL?
             try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
         }
-    }
-
-    func scan(
-        folder: URL,
-        progress: @escaping ProgressHandler = { _ in }
-    ) async throws -> DuplicateScanResult {
-        try await scan(folders: [folder], progress: progress)
     }
 
     /// Several folders are compared as one, so a copy in Downloads and a copy

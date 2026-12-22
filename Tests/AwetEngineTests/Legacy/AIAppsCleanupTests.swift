@@ -37,34 +37,13 @@ import Foundation
         let scan = await ScanEngine(homeDirectory: fixtureHome).scanCategory(.aiApps)
         #expect((Set(scan.items.map(\.path))) == (Set(paths.map { fixtureHome.appendingPathComponent($0).path })))
 
-        let result = await CleaningEngine(homeDirectory: fixtureHome).cleanItems(scan.items) { _ in }
+        let result = await CleaningEngine(homeDirectory: fixtureHome).cleanItems(scan.items)
 
         #expect((result.itemsCleaned) == (paths.count))
         #expect(result.errors.isEmpty, "\(result.errors)")
         #expect(result.requiresAdmin.isEmpty)
         for path in paths {
             #expect(!(fileManager.fileExists(atPath: fixtureHome.appendingPathComponent(path).path)))
-        }
-    }
-
-    @Test func defaultSelectionPreservesHistoryConversationsAndModels() async throws {
-        let retained = [".ollama/history", ".lmstudio/conversations", ".ollama/models", ".lmstudio/models", ".ollama/id_ed25519"]
-        for path in retained + [".ollama/logs", ".lmstudio/server-logs"] {
-            try createData(at: path, directory: path != ".ollama/history" && path != ".ollama/id_ed25519")
-        }
-
-        let scan = await ScanEngine(homeDirectory: fixtureHome).scanCategory(.aiApps)
-        let history = try #require(scan.items.first { $0.path.hasSuffix("/.ollama/history") })
-        let conversations = try #require(scan.items.first { $0.path.hasSuffix("/.lmstudio/conversations") })
-        #expect(!(history.isSelected))
-        #expect(!(conversations.isSelected))
-
-        let result = await CleaningEngine(homeDirectory: fixtureHome).cleanCategory(scan) { _ in }
-
-        #expect((result.itemsCleaned) == (2))
-        #expect(result.errors.isEmpty)
-        for path in retained {
-            #expect(fileManager.fileExists(atPath: fixtureHome.appendingPathComponent(path).path))
         }
     }
 
@@ -79,7 +58,7 @@ import Foundation
         let requested = denied + [".ollama", ".lmstudio", "Library/Caches"]
         let items = requested.map { item(at: fixtureHome.appendingPathComponent($0).path) }
 
-        let result = await CleaningEngine(homeDirectory: fixtureHome).cleanItems(items) { _ in }
+        let result = await CleaningEngine(homeDirectory: fixtureHome).cleanItems(items)
 
         #expect((result.itemsCleaned) == (0))
         #expect((result.skippedPaths.count) == (requested.count))
@@ -103,7 +82,7 @@ import Foundation
         let linkedLogs = lmstudio.appendingPathComponent("server-logs")
 
         let result = await CleaningEngine(homeDirectory: fixtureHome)
-            .cleanItems([item(at: logs.path), item(at: linkedLogs.path)]) { _ in }
+            .cleanItems([item(at: logs.path), item(at: linkedLogs.path)])
 
         #expect((result.itemsCleaned) == (0))
         #expect((result.skippedPaths.count) == (2))
@@ -119,23 +98,10 @@ import Foundation
             "", logs + "\0", fixtureHome.path + "/.ollama/../.ollama/logs",
         ]
 
-        let result = await CleaningEngine(homeDirectory: fixtureHome).cleanItems(paths.map { item(at: $0) }) { _ in }
+        let result = await CleaningEngine(homeDirectory: fixtureHome).cleanItems(paths.map { item(at: $0) })
 
         #expect((result.itemsCleaned) == (0))
         #expect((result.skippedPaths.count) == (paths.count))
-        #expect(fileManager.fileExists(atPath: logs))
-    }
-
-    @Test func aIAppCleanupNeverUsesAdministratorRemoval() async throws {
-        try createData(at: ".ollama/logs")
-        let logs = fixtureHome.appendingPathComponent(".ollama/logs").path
-
-        let result = await CleaningEngine(homeDirectory: fixtureHome)
-            .cleanWithAdminPrivileges(items: [item(at: logs)])
-
-        #expect((result.itemsCleaned) == (0))
-        #expect((result.errors.count) == (1))
-        #expect(result.requiresAdmin.isEmpty)
         #expect(fileManager.fileExists(atPath: logs))
     }
 
@@ -152,7 +118,7 @@ import Foundation
         }
 
         let result = await CleaningEngine(homeDirectory: fixtureHome)
-            .cleanItems([item(at: logs.path)]) { _ in }
+            .cleanItems([item(at: logs.path)])
 
         #expect((result.itemsCleaned) == (0))
         #expect((result.freedSpace) == (0))
@@ -207,14 +173,14 @@ import Foundation
             homeDirectory: fixtureHome,
             isAppRunning: { _ in false },
             trashOperation: { [trash, fileManager] url in
-                let destination = try #require(trash).appendingPathComponent(url.lastPathComponent)
+                let destination = trash.appendingPathComponent(url.lastPathComponent)
                 try fileManager.moveItem(at: url, to: destination)
                 return destination.path
             },
             cleanupLog: CleanupLog(fileURL: logURL, version: "4.2.0", build: "1")
         )
 
-        let result = await engine.cleanItems([sessionItem]) { _ in }
+        let result = await engine.cleanItems([sessionItem])
 
         #expect((result.skippedPaths[companion.path]) != nil, "the excluded companion is reported as skipped")
         let logged = try String(contentsOf: logURL, encoding: .utf8)

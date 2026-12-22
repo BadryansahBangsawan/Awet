@@ -179,7 +179,7 @@ struct DuplicateGuardTests {
 
         #expect(await service.trash([files[1]]).trashedBytes == 8192)
 
-        let cleanup = makeCleanupService(sandbox: desk.sandbox, defaults: desk.defaults, legacyCategories: [])
+        let cleanup = makeCleanupService(sandbox: desk.sandbox, defaults: desk.defaults, engineCategories: [])
         #expect(cleanup.history.map(\.trashedBytes) == [8192])
         let log = desk.sandbox.home.appendingPathComponent("Library/Logs/Awet/cleanup.log")
         #expect(try String(contentsOf: log, encoding: .utf8).contains("b.txt"))

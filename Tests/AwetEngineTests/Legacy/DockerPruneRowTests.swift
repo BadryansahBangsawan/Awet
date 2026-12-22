@@ -22,7 +22,7 @@ import Foundation
         let engine = CleaningEngine(dockerBinaryPaths: [try makeDockerScript(exitStatus: 7).path])
         let item = dockerItem()
 
-        let result = await engine.cleanItems([item]) { _ in }
+        let result = await engine.cleanItems([item])
 
         #expect(!(result.errors.isEmpty), "A failed prune has to be reported")
         #expect(!(result.cleanedPaths.contains(item.path)), "A failed prune must leave the Docker row in place for a retry")
@@ -38,7 +38,7 @@ import Foundation
         let item = dockerItem()
 
         let result = await CleaningEngine(dockerBinaryPaths: [script.path])
-            .cleanItems([item]) { _ in }
+            .cleanItems([item])
 
         #expect(result.errors.isEmpty)
         #expect(result.cleanedPaths.contains(item.path))
@@ -55,7 +55,7 @@ import Foundation
         let item = dockerItem()
 
         let result = await CleaningEngine(dockerBinaryPaths: [script.path])
-            .cleanItems([item]) { _ in }
+            .cleanItems([item])
 
         #expect(result.errors.isEmpty)
         #expect(result.cleanedPaths.contains(item.path), "There is nothing left to retry")
@@ -68,7 +68,7 @@ import Foundation
         let item = dockerItem()
 
         let result = await CleaningEngine(dockerBinaryPaths: [missing])
-            .cleanItems([item]) { _ in }
+            .cleanItems([item])
 
         #expect(!(result.errors.isEmpty))
         #expect(!(result.cleanedPaths.contains(item.path)))

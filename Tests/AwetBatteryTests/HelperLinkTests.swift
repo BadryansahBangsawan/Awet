@@ -31,7 +31,7 @@ import Testing
     }
 
     private func link(to server: Server, requirement: CallerRequirement) -> XPCHelperLink {
-        nonisolated(unsafe) let endpoint = server.listener.endpoint
+        let endpoint = server.listener.endpoint
         return XPCHelperLink(requirement: requirement) { NSXPCConnection(listenerEndpoint: endpoint) }
     }
 

@@ -35,7 +35,6 @@ import Foundation
         #expect((result.entries.map(\.name)) == (["Nested", "small.bin"]))
         #expect((result.entries.reduce(Int64(0)) { $0 + $1.allocatedSize }) == (result.totalAllocatedSize))
         #expect((result.totalAllocatedSize) > (0))
-        #expect(!(result.isPartial))
     }
 
     @Test func scanMeasuresPackagesAndSkipsSymbolicLinksAndDuplicateHardLinks() async throws {
@@ -74,7 +73,6 @@ import Foundation
         #expect((packageEntry.allocatedSize) > (0))
         #expect(!(packageEntry.isDirectory))
         #expect(packageEntry.isPackage)
-        #expect(result.isPartial)
     }
 
     @Test func scanReportsAllocatedSizeInsteadOfLogicalSizeForSparseFile() async throws {
@@ -103,7 +101,6 @@ import Foundation
         let result = try await StorageExplorer().scan(at: temporaryRoot)
 
         #expect((result.inaccessibleCount) == (1))
-        #expect(result.isPartial)
         #expect((result.entries.first?.inaccessibleCount) == (1))
     }
 

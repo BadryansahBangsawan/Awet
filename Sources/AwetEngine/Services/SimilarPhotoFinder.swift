@@ -51,8 +51,6 @@ struct SimilarPhotoScanResult: Sendable {
     let photoLimitReached: Bool
     let entryLimitReached: Bool
 
-    var matchedPhotoCount: Int { groups.reduce(0) { $0 + $1.photos.count } }
-    var matchedPhotoSize: Int64 { groups.reduce(0) { $0.saturatedSum($1.totalSize) } }
     var isPartial: Bool { photoLimitReached || entryLimitReached }
 }
 

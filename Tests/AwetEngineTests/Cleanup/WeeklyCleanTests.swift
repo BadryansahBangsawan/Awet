@@ -28,7 +28,7 @@ struct WeeklyCleanTests {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? calendar.timeZone
             return makeCleanupService(
-                sandbox: sandbox, defaults: defaults, projectFolders: projects, legacyCategories: categories,
+                sandbox: sandbox, defaults: defaults, projectFolders: projects, engineCategories: categories,
                 runningIdentifiers: running, hasDiskAccess: hasDiskAccess, now: { [clock] in clock.withLock { $0 } },
                 calendar: calendar, beforeGroup: beforeGroup
             )

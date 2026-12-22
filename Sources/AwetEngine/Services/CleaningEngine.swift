@@ -14,7 +14,6 @@ actor CleaningEngine {
     /// Always symlink-resolved so allow-listed roots agree with ScanEngine and
     /// XcodeBuildMCPDerivedDataSupport path checks on symlinked homes.
     private let homeDirectory: URL
-    private let binaryThinner = BinaryThinner()
     /// Whether an app with this bundle identifier is running. The Claude VM
     /// bundle is refused while Claude runs; injectable for tests.
     private let isAppRunning: (String) -> Bool
@@ -74,7 +73,6 @@ actor CleaningEngine {
         // recorded here — not in errors — and must never trigger the
         // "Couldn't clean everything" alert.
         var protectedPaths: Set<String> = []
-        var skippedProtected: Int { protectedPaths.count }
         /// Paths the cleaner left alone on purpose, with the reason: a temp
         /// entry that turned live, Claude running, a session the user resumed,
         /// an excluded or unsafe path. None of these are permission failures,
@@ -93,30 +91,14 @@ actor CleaningEngine {
     func cleanItems(
         _ items: [CleanableItem],
         unattended: Bool = false,
-        logSource: String = "manual",
-        progressHandler: @Sendable (Double) -> Void
+        logSource: String = "manual"
     ) async -> CleaningResult {
         var result = CleaningResult()
-        let total = items.count
         let exclusions = self.exclusions()
-        // Report at most once per percent, plus the final item. Every report
-        // wakes the main thread and republishes the cleanup state, and each
-        // publication redraws the window: one per item turned a few-thousand
-        // item clean into thousands of full redraws, which the user sees as
-        // the app freezing for seconds while it deletes.
-        var lastReportedStep = -1
 
-        for (index, item) in items.enumerated() {
-            let progress = Double(index + 1) / Double(total)
-            defer {
-                let step = Int(progress * 100)
-                if step != lastReportedStep || index == items.count - 1 {
-                    lastReportedStep = step
-                    progressHandler(progress)
-                }
-            }
+        for item in items {
             if unattended && item.isActionItem {
-                // Docker prune, the purgeable-space entry, a simulator
+                // Docker prune, a simulator
                 // runtime: nothing on disk to move to the Trash.
                 let reason = String(
                     localized: "Left for a manual clean: it can only be removed by hand."
@@ -131,16 +113,6 @@ actor CleaningEngine {
                     item.name
                 )
                 result.refusals[item.path] = .excluded
-                result.skippedPaths[item.path] = reason
-                recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
-                continue
-            }
-
-            // The user empties the Trash in Finder. Unlinking its contents here
-            // would make them unrecoverable with no Finder confirmation at all.
-            if item.category == .trash {
-                let reason = String(localized: "The Trash is emptied through Finder.")
-                result.refusals[item.path] = .notCleanable
                 result.skippedPaths[item.path] = reason
                 recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
                 continue
@@ -189,65 +161,8 @@ actor CleaningEngine {
                 }
             }
 
-            if item.category == .purgeableSpace {
-                let purged = await purgePurgeableSpace()
-                result.freedSpace += purged
-                if purged > 0 { result.itemsCleaned += 1 }
-                // Purgeable space is a one-shot reclaim action, not a file
-                // unlink. Mark it handled so it isn't later mistaken for an
-                // item that "couldn't be removed" (the purge ran regardless of
-                // how much APFS chose to release). See issue #112.
-                result.cleanedPaths.insert(item.path)
-                continue
-            }
-
-            if item.category == .universalBinaries {
-                // Thinning is a lipo rewrite plus re-sign, not a file unlink,
-                // so it bypasses the delete path entirely. The item path is
-                // the app bundle; the per-binary work list is re-derived here
-                // so a stale scan can't strip slices that no longer exist.
-                let thinOutcome = await thinUniversalBinaryItem(item)
-                result.freedSpace += thinOutcome.freed
-                if thinOutcome.cleaned {
-                    result.itemsCleaned += 1
-                    result.cleanedPaths.insert(item.path)
-                }
-                if let error = thinOutcome.error {
-                    result.errors.append(error)
-                }
-                if thinOutcome.cleaned {
-                    recordCleanupLog(item, action: .removed, source: logSource, bytes: thinOutcome.freed)
-                } else if let error = thinOutcome.error {
-                    recordCleanupLog(item, action: .failed, source: logSource, reason: error)
-                }
-                continue
-            }
-
-            if item.category == .languageFiles {
-                // Localizations are sealed into the bundle's CodeResources; a
-                // plain unlink would break the app's code signature, so the
-                // folder is removed through BinaryThinner's staged re-sign
-                // flow instead of the delete path.
-                let lprojOutcome = await removeLanguageFileItem(item)
-                result.freedSpace += lprojOutcome.freed
-                if lprojOutcome.cleaned {
-                    result.itemsCleaned += 1
-                    result.cleanedPaths.insert(item.path)
-                }
-                if let error = lprojOutcome.error {
-                    result.errors.append(error)
-                }
-                if lprojOutcome.cleaned {
-                    recordCleanupLog(item, action: .removed, source: logSource, bytes: lprojOutcome.freed)
-                } else if let error = lprojOutcome.error {
-                    recordCleanupLog(item, action: .failed, source: logSource, reason: error)
-                }
-                continue
-            }
-
             if item.category == .dockerCache && item.path.isEmpty {
-                // The virtual "Docker prune" entry (empty path, like
-                // purgeableSpace) reclaims space inside the Docker/OrbStack VM
+                // The virtual "Docker prune" entry (empty path) reclaims space inside the Docker/OrbStack VM
                 // via `docker system prune -f` — there is no file to unlink.
                 let pruneOutcome = await pruneDockerSystem()
                 result.freedSpace += pruneOutcome.freed
@@ -351,8 +266,6 @@ actor CleaningEngine {
                 // Large files surfaced by scanLargeFiles are per-file items
                 // under Downloads/Documents/Desktop; those get a narrower check
                 // instead of the whole-subtree allow-list.
-                // languageFiles never reaches here — it is handled above via
-                // the staged re-sign flow, not the delete path.
                 let pathAccepted = isSafeToDelete(item: item, resolvedPath: resolved)
                 guard pathAccepted else {
                     Logger.shared.log("Skipped symlink or unsafe path: \(item.path) -> \(resolved)", level: .warning)
@@ -624,11 +537,6 @@ actor CleaningEngine {
         return result
     }
 
-    func cleanCategory(_ result: CategoryResult, progressHandler: @Sendable (Double) -> Void) async -> CleaningResult {
-        let selectedItems = result.items.filter { $0.isSelected }
-        return await cleanItems(selectedItems, progressHandler: progressHandler)
-    }
-
     private func recordCleanupLog(
         _ item: CleanableItem,
         action: CleanupLog.Action,
@@ -645,186 +553,6 @@ actor CleaningEngine {
             bytes: bytes,
             reason: reason
         )
-    }
-
-    /// Re-runs the deletion of the supplied items as root via NSAppleScript's
-    /// "with administrator privileges" clause. Triggers exactly one auth
-    /// prompt for the whole batch (macOS caches the credential for ~5 min).
-    ///
-    /// Every path is re-validated against the same allow-list as the user-
-    /// level pass (isSafeToDelete / isExplicitSingleFileDeletable) before it
-    /// gets handed off to /bin/rm. Paths are passed via a NUL-separated
-    /// temp file consumed by xargs -0, so no shell-quoting pitfalls.
-    func cleanWithAdminPrivileges(items: [CleanableItem], logSource: String = "manual") async -> CleaningResult {
-        var result = CleaningResult()
-
-        Logger.shared.log("Admin pass starting with \(items.count) item(s)", level: .info)
-
-        // Re-validate. Don't trust the caller — anything not on the allow-list
-        // refuses to escalate.
-        let exclusions = CleanupExclusions.paths()
-        let validated: [(item: CleanableItem, resolved: String)] = items.compactMap { item in
-            guard item.category != .trash else {
-                let reason = "Trash items are emptied through Finder, not deleted: \(item.name)"
-                result.errors.append(reason)
-                recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
-                return nil
-            }
-            guard item.category != .aiApps else {
-                let reason = "Administrator cleanup is unavailable for AI app data: \(item.name)"
-                result.errors.append(reason)
-                recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
-                return nil
-            }
-            guard !CleanupExclusions.excludes(item.path, paths: exclusions) else {
-                recordCleanupLog(item, action: .skipped, source: logSource, reason: "Excluded from cleanup.")
-                return nil
-            }
-            guard !hasUnexpectedSymlink(in: item.path) else {
-                Logger.shared.log("Refusing admin escalation for symlinked path: \(item.path)", level: .warning)
-                recordCleanupLog(item, action: .skipped, source: logSource, reason: "Unsafe path: a symlink points elsewhere.")
-                return nil
-            }
-            let resolved = URL(fileURLWithPath: item.path).resolvingSymlinksInPath().path
-            let isManaged = XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
-                item.path,
-                homeDirectory: homeDirectory
-            ) || XcodeBuildMCPDerivedDataSupport.isManagedDerivedDataPath(
-                resolved,
-                homeDirectory: homeDirectory
-            )
-            guard !isManaged else {
-                Logger.shared.log(
-                    "Refusing administrator escalation for XcodeBuildMCP DerivedData: \(item.path)",
-                    level: .warning
-                )
-                recordCleanupLog(
-                    item,
-                    action: .skipped,
-                    source: logSource,
-                    reason: "Refusing administrator escalation for XcodeBuildMCP DerivedData."
-                )
-                return nil
-            }
-            // languageFiles is deliberately absent: an admin rm -rf of an
-            // .lproj would break the bundle's signature seal with no re-sign,
-            // so those items never escalate.
-            let accepted = isSafeToDelete(
-                item: item,
-                resolvedPath: resolved,
-                includeUninstallPaths: true
-            )
-            if !accepted {
-                Logger.shared.log("Refusing admin escalation for unsafe path: \(item.path)", level: .warning)
-                recordCleanupLog(item, action: .skipped, source: logSource, reason: "Outside the folders Sift cleans.")
-            }
-            return accepted ? (item, resolved) : nil
-        }
-        guard !validated.isEmpty else {
-            Logger.shared.log("Admin pass: no items survived validation", level: .warning)
-            return result
-        }
-
-        // Stage paths NUL-separated so newlines/spaces in paths don't matter.
-        let staged = validated.map(\.resolved).joined(separator: "\u{0}")
-        guard let payload = staged.data(using: .utf8) else { return result }
-
-        // Live daemon logs (e.g. /private/var/log/wifi.log) are recreated by
-        // their writer the instant root rm unlinks them. A bare re-stat then
-        // misreads the fresh file as "survived admin removal" and raises a
-        // bogus "Couldn't clean everything" alert. Capture each path's inode
-        // before the delete so the survivor check can tell a recreated file
-        // from an untouched one.
-        var preDeleteInodes: [String: UInt64] = [:]
-        for (_, resolved) in validated {
-            if let attrs = try? fileManager.attributesOfItem(atPath: resolved),
-               let inode = (attrs[.systemFileNumber] as? NSNumber)?.uint64Value {
-                preDeleteInodes[resolved] = inode
-            }
-        }
-
-        let tempFile = FileManager.default.temporaryDirectory
-            .appendingPathComponent("sift-rm-\(UUID().uuidString)")
-        do {
-            try payload.write(to: tempFile, options: [.atomic])
-        } catch {
-            Logger.shared.log("Couldn't stage admin path list: \(error.localizedDescription)", level: .error)
-            return result
-        }
-        defer { try? FileManager.default.removeItem(at: tempFile) }
-
-        let script = ShellQuoting.appleScript(
-            running: "/usr/bin/xargs -0 /bin/rm -rf -- < \(ShellQuoting.singleQuoted(tempFile.path))"
-        ) + " with administrator privileges"
-
-        let runError: String? = await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let appleScript = NSAppleScript(source: script)
-                var errorInfo: NSDictionary?
-                appleScript?.executeAndReturnError(&errorInfo)
-                if let errorInfo {
-                    continuation.resume(returning: "\(errorInfo)")
-                } else {
-                    continuation.resume(returning: nil)
-                }
-            }
-        }
-
-        if let runError, runError.contains("-128") {
-            for (item, _) in validated {
-                recordCleanupLog(
-                    item,
-                    action: .skipped,
-                    source: logSource,
-                    reason: "Administrator authorization was cancelled."
-                )
-            }
-            return result
-        }
-        if let runError {
-            Logger.shared.log("Admin clean incomplete: \(runError)", level: .error)
-        }
-
-        // Verify which items actually disappeared. xargs may have reported a
-        // partial failure even when the AppleScript exited cleanly, so we
-        // re-stat every path rather than trust the script's exit status.
-        for (item, resolved) in validated {
-            if !FileManager.default.fileExists(atPath: resolved) {
-                result.cleanedPaths.insert(item.path)
-                result.itemsCleaned += 1
-                result.freedSpace += item.size
-                recordCleanupLog(item, action: .removedWithAdmin, source: logSource, bytes: item.size)
-            } else if FileProtection.isProtectedFromDeletion(path: resolved) {
-                // SIP-protected survivors are expected — root rm can't touch
-                // them either. Record quietly instead of raising an error.
-                result.protectedPaths.insert(item.path)
-                Logger.shared.log("Admin pass skipped SIP-protected path: \(item.path)", level: .info)
-                recordCleanupLog(
-                    item,
-                    action: .skipped,
-                    source: logSource,
-                    reason: "Protected by macOS (SIP)."
-                )
-            } else if let preInode = preDeleteInodes[resolved],
-                      let nowInode = ((try? fileManager.attributesOfItem(atPath: resolved))?[.systemFileNumber] as? NSNumber)?.uint64Value,
-                      nowInode != preInode {
-                // Different inode: the original WAS deleted and the owning
-                // daemon immediately recreated the file. The old bytes are
-                // gone, so count it as cleaned rather than a survivor.
-                result.cleanedPaths.insert(item.path)
-                result.itemsCleaned += 1
-                result.freedSpace += item.size
-                Logger.shared.log("Deleted and recreated by its daemon (live log): \(item.path)", level: .info)
-                recordCleanupLog(item, action: .removedWithAdmin, source: logSource, bytes: item.size)
-            } else {
-                let detail = "\(item.name) at \(item.path) survived admin removal"
-                result.errors.append(detail)
-                Logger.shared.log("Admin pass survivor: \(detail)", level: .error)
-                recordCleanupLog(item, action: .failed, source: logSource, reason: detail)
-            }
-        }
-        Logger.shared.log("Admin pass complete: \(result.itemsCleaned) deleted, \(result.errors.count) survived, \(result.skippedProtected) protected", level: .info)
-        return result
     }
 
     // MARK: - Docker
@@ -934,33 +662,7 @@ actor CleaningEngine {
         return nil
     }
 
-    // MARK: - Purgeable Space
-
-    func purgePurgeableSpace() async -> Int64 {
-        // Get current purgeable space first
-        let beforeFree = getCurrentFreeSpace()
-
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/usr/sbin/diskutil")
-        task.arguments = ["apfs", "purgePurgeable", "/"]
-        let pipe = Pipe()
-        task.standardOutput = pipe
-        task.standardError = Pipe()
-
-        do {
-            try task.run()
-            task.waitUntilExit()
-
-            let afterFree = getCurrentFreeSpace()
-            let freedSpace = afterFree - beforeFree
-            return max(0, freedSpace)
-        } catch {
-            Logger.shared.log("diskutil purge failed: \(error.localizedDescription)", level: .error)
-            return 0
-        }
-    }
-
-    // MARK: - Helpers
+        // MARK: - Helpers
 
     private func isSafeToDelete(
         item: CleanableItem,
@@ -1101,150 +803,11 @@ actor CleaningEngine {
         }
     }
 
-    /// A removable localization folder inside an installed app bundle:
-    /// /Applications/.../<App>.app/Contents/Resources/<lang>.lproj (or the
-    /// same shape under ~/Applications), where <lang> is neither in the
-    /// scanner's keep-set (user-preferred languages plus en/English/Base)
-    /// nor the bundle's development region. Everything else — including any
-    /// other path inside an app bundle — stays blocked.
-    private func isRemovableLprojPath(_ path: String) -> Bool {
-        let normalized = (path as NSString).standardizingPath
-        guard (normalized as NSString).pathExtension.lowercased() == "lproj" else { return false }
-
-        let home = fileManager.homeDirectoryForCurrentUser.path
-        guard isInside(normalized, root: "/Applications") || isInside(normalized, root: "\(home)/Applications") else {
-            return false
-        }
-
-        // Must sit exactly at <bundle>.app/Contents/Resources/<lang>.lproj.
-        let resources = (normalized as NSString).deletingLastPathComponent
-        let contents = (resources as NSString).deletingLastPathComponent
-        let bundle = (contents as NSString).deletingLastPathComponent
-        guard (resources as NSString).lastPathComponent == "Resources",
-              (contents as NSString).lastPathComponent == "Contents",
-              (bundle as NSString).lastPathComponent.lowercased().hasSuffix(".app") else {
-            return false
-        }
-
-        let language = ((normalized as NSString).lastPathComponent as NSString)
-            .deletingPathExtension
-            .lowercased()
-            .replacingOccurrences(of: "_", with: "-")
-        // Same keep-set as the scanner (user-preferred languages plus the
-        // en/English/Base fallbacks), so a stale or replayed item list can
-        // never delete a localization the user's current settings depend on.
-        if LanguageFilesScanner().keepLanguages.contains(language) { return false }
-        // The bundle's development region is its last-resort fallback
-        // localization — often the only complete one. Deleting it leaves
-        // NSLocalizedString returning raw keys or breaks nib loading.
-        if let plist = NSDictionary(contentsOfFile: bundle + "/Contents/Info.plist"),
-           let region = plist["CFBundleDevelopmentRegion"] as? String {
-            let normalizedRegion = region.lowercased().replacingOccurrences(of: "_", with: "-")
-            if language == normalizedRegion { return false }
-            if let base = normalizedRegion.split(separator: "-").first, language == String(base) {
-                return false
-            }
-        }
-        return true
-    }
-
-    /// Runs BinaryThinner for one .universalBinaries item (path = app
-    /// bundle). Re-scans the bundle first so the lipo work list reflects the
-    /// bundle's current state, not the possibly stale scan result.
-    private func thinUniversalBinaryItem(_ item: CleanableItem) async -> (freed: Int64, cleaned: Bool, error: String?) {
-        let resolved = URL(fileURLWithPath: item.path).resolvingSymlinksInPath().path
-        guard isAppBundlePath((resolved as NSString).standardizingPath, rootedAt: "/Applications")
-            || isAppBundlePath((resolved as NSString).standardizingPath, rootedAt: "\(fileManager.homeDirectoryForCurrentUser.path)/Applications") else {
-            let msg = "Skipped unsafe path for thinning: \(item.path) -> \(resolved)"
-            Logger.shared.log(msg, level: .warning)
-            return (0, false, msg)
-        }
-
-        guard let finding = UniversalBinaryScanner().finding(forAppAt: resolved) else {
-            // Nothing fat left — the app was thinned or replaced since the
-            // scan. Count it handled so it doesn't surface as a failure.
-            Logger.shared.log("No removable slices left in \(item.path); marking handled", level: .info)
-            return (0, true, nil)
-        }
-
-        switch await binaryThinner.thin(finding) {
-        case .success(let freed):
-            return (freed, true, nil)
-        case .failure(let error):
-            if case BinaryThinner.ThinningError.needsAdmin = error {
-                let msg = "\(item.name): needs administrator access to thin; skipped"
-                Logger.shared.log(msg, level: .warning)
-                return (0, false, msg)
-            }
-            let msg = "Couldn't thin \(item.name): \(error.localizedDescription)"
-            Logger.shared.log(msg, level: .error)
-            return (0, false, msg)
-        }
-    }
-
-    /// Routes one .languageFiles item (path = .lproj folder) through
-    /// BinaryThinner's staged clone / re-sign / verify / swap flow. The
-    /// folder is validated against the same .lproj predicate as before,
-    /// then removed from a staged copy of the bundle so the signature seal
-    /// stays consistent with the bundle's contents.
-    private func removeLanguageFileItem(_ item: CleanableItem) async -> (freed: Int64, cleaned: Bool, error: String?) {
-        let resolved = URL(fileURLWithPath: item.path).resolvingSymlinksInPath().path
-        let normalized = (resolved as NSString).standardizingPath
-        guard isRemovableLprojPath(normalized) else {
-            let msg = "Skipped symlink or unsafe path: \(item.path) -> \(resolved)"
-            Logger.shared.log(msg, level: .warning)
-            return (0, false, msg)
-        }
-
-        guard fileManager.fileExists(atPath: normalized) else {
-            // Already gone (app updated or reinstalled since the scan) —
-            // count it handled so it doesn't surface as a failure.
-            return (0, true, nil)
-        }
-
-        // <lang>.lproj -> Resources -> Contents -> bundle; the shape was
-        // just validated by isRemovableLprojPath.
-        let bundle = (((normalized as NSString).deletingLastPathComponent as NSString)
-            .deletingLastPathComponent as NSString).deletingLastPathComponent
-
-        switch await binaryThinner.removeLproj(at: normalized, fromAppAt: bundle) {
-        case .success:
-            return (item.size, true, nil)
-        case .failure(let error):
-            if case BinaryThinner.ThinningError.needsAdmin = error {
-                let msg = "\(item.name): needs administrator access to modify the app; skipped"
-                Logger.shared.log(msg, level: .warning)
-                return (0, false, msg)
-            }
-            let msg = "Couldn't remove localization \(item.name): \(error.localizedDescription)"
-            Logger.shared.log(msg, level: .error)
-            return (0, false, msg)
-        }
-    }
-
     /// Allows the app uninstaller to escalate only the protected roots it
     /// owns, and only their direct children. The shape rules live in
     /// `UninstallEscalationPolicy` so they can be tested without the cleaner.
     private func isSafeUninstallEscalationPath(_ path: String) -> Bool {
         UninstallEscalationPolicy.allows(path, home: homeDirectory.path)
-    }
-
-    private func isAppBundlePath(_ path: String, rootedAt root: String) -> Bool {
-        guard isInside(path, root: root) else { return false }
-        let normalizedRoot = (root as NSString).standardizingPath
-        guard path != normalizedRoot else { return false }
-        let rootWithSeparator = normalizedRoot.hasSuffix("/") ? normalizedRoot : normalizedRoot + "/"
-        let relative = String(path.dropFirst(rootWithSeparator.count))
-        return relative.split(separator: "/").contains { component in
-            component.lowercased().hasSuffix(".app")
-        }
-    }
-
-    private func isInside(_ path: String, root: String) -> Bool {
-        let normalizedRoot = (root as NSString).standardizingPath
-        if path == normalizedRoot { return true }
-        let rootWithSeparator = normalizedRoot.hasSuffix("/") ? normalizedRoot : normalizedRoot + "/"
-        return path.hasPrefix(rootWithSeparator)
     }
 
     private func hasUnexpectedSymlink(in path: String) -> Bool {
@@ -1283,13 +846,4 @@ actor CleaningEngine {
         return perFileRoots.contains { normalized.hasPrefix($0) }
     }
 
-    private func getCurrentFreeSpace() -> Int64 {
-        do {
-            let attrs = try fileManager.attributesOfFileSystem(forPath: "/")
-            return (attrs[.systemFreeSize] as? Int64) ?? 0
-        } catch {
-            Logger.shared.log("Cannot read filesystem attributes: \(error.localizedDescription)", level: .warning)
-            return 0
-        }
-    }
 }

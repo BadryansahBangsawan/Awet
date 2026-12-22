@@ -12,9 +12,6 @@ actor ScanEngine {
     /// Whether an app with this bundle identifier is running. Injected so the
     /// Claude VM bundle guard can be tested without Claude installed.
     private let isAppRunning: (String) -> Bool
-    /// Disk capacity and purgeable space. Injected so the Purgeable Space
-    /// category can be tested without a disk that reports purgeable space.
-    private let diskInfoProvider: @Sendable () -> DiskInfo
     /// System roots scanned as System Junk. Injected by tests so they never walk
     /// the host's /Library/Caches or /private/var/log.
     private let systemRoots: [String]
@@ -26,31 +23,13 @@ actor ScanEngine {
         now: @escaping () -> Date = Date.init,
         isAppRunning: @escaping (String) -> Bool = { bundleID in
             RunningAppGuard.systemIsRunning(bundleIdentifier: bundleID, appURL: nil)
-        },
-        diskInfoProvider: @escaping @Sendable () -> DiskInfo = { ScanEngine.readDiskInfo() }
+        }
     ) {
         home = XcodeBuildMCPDerivedDataSupport.canonicalHomeDirectory(homeDirectory).path
         self.tmpRoots = tmpRoots
         self.systemRoots = systemRoots ?? ["/Library/Caches", "/Library/Logs", "/private/var/log"]
         self.now = now
         self.isAppRunning = isAppRunning
-        self.diskInfoProvider = diskInfoProvider
-    }
-
-    /// Live path reporter for the dashboard's scanning ticker. Throttled so
-    /// a directory with thousands of entries doesn't flood the main actor.
-    private var onPath: (@Sendable (String) -> Void)?
-    private var lastReport = Date.distantPast
-
-    /// `path` is an autoclosure so the String is only materialized after the
-    /// throttle gate passes — a deep home-directory walk enumerates hundreds
-    /// of thousands of entries and only ~12/sec are ever displayed.
-    private func report(_ path: @autoclosure () -> String) {
-        guard let onPath else { return }
-        let now = Date()
-        guard now.timeIntervalSince(lastReport) > 0.1 else { return }
-        lastReport = now
-        onPath(path())
     }
 
     enum NodeCacheManager: String, CaseIterable {
@@ -61,15 +40,8 @@ actor ScanEngine {
 
     // MARK: - Public API
 
-    func scanCategory(
-        _ category: CleaningCategory,
-        onPath: (@Sendable (String) -> Void)? = nil
-    ) async -> CategoryResult {
-        self.onPath = onPath
-        defer { self.onPath = nil }
+    func scanCategory(_ category: CleaningCategory) async -> CategoryResult {
         switch category {
-        case .smartScan:
-            return CategoryResult(category: category, items: [], totalSize: 0)
         case .systemJunk:
             return scanSystemJunk()
         case .userCache:
@@ -82,10 +54,6 @@ actor ScanEngine {
             return scanLargeFiles()
         case .installers:
             return scanInstallers()
-        case .trash:
-            return scanTrash()
-        case .purgeableSpace:
-            return scanPurgeableSpace()
         case .xcodeJunk:
             return scanXcodeJunk()
         case .brewCache:
@@ -94,59 +62,19 @@ actor ScanEngine {
             return await scanNodeCache()
         case .dockerCache:
             return await scanDockerCache()
-        case .universalBinaries:
-            return scanUniversalBinaries()
-        case .languageFiles:
-            return scanLanguageFiles()
         }
     }
 
-    /// Total allocated size of ~/Library/Containers, for the dashboard's
-    /// "Containers" figure. Informational only: nothing here becomes a
-    /// cleanup item. Unreadable containers are skipped, and the walk stops
-    /// early when the calling task is cancelled.
-    func containersSize(onPath: (@Sendable (String) -> Void)? = nil) -> Int64 {
-        self.onPath = onPath
-        defer { self.onPath = nil }
-        return directorySize(path: "\(home)/Library/Containers")
-    }
-
-    func getDiskInfo() -> DiskInfo {
-        diskInfoProvider()
-    }
-
-    /// Reads capacity and APFS purgeable space from the startup volume.
-    ///
-    /// Purgeable is `volumeAvailableCapacityForImportantUsage` minus the plain
-    /// free capacity: the extra space macOS can reclaim when something
-    /// important needs it. That figure already counts local Time Machine
-    /// snapshots, so snapshot sizes must never be added on top.
+    /// Capacity and free space of the startup volume.
     nonisolated static func readDiskInfo() -> DiskInfo {
         var info = DiskInfo()
-        let fileManager = FileManager.default
         do {
-            let attrs = try fileManager.attributesOfFileSystem(forPath: "/")
+            let attrs = try FileManager.default.attributesOfFileSystem(forPath: "/")
             if let total = attrs[.systemSize] as? Int64 {
                 info.totalSpace = total
             }
             if let free = attrs[.systemFreeSize] as? Int64 {
                 info.freeSpace = free
-            }
-            info.usedSpace = info.totalSpace - info.freeSpace
-
-            // Use URLResourceValues for accurate purgeable space detection
-            let rootURL = URL(fileURLWithPath: "/")
-            let values = try rootURL.resourceValues(forKeys: [
-                .volumeAvailableCapacityForImportantUsageKey,
-                .volumeAvailableCapacityKey
-            ])
-            if let importantCapacity = values.volumeAvailableCapacityForImportantUsage,
-               let freeCapacity = values.volumeAvailableCapacity {
-                // Purgeable = important capacity (free + purgeable) minus actual free
-                let purgeable = importantCapacity - Int64(freeCapacity)
-                if purgeable > 10 * 1024 * 1024 { // Only report if > 10 MB
-                    info.purgeableSpace = purgeable
-                }
             }
         } catch {
             Logger.shared.log("Disk info unavailable: \(error.localizedDescription)", level: .warning)
@@ -201,7 +129,6 @@ actor ScanEngine {
         for name in entries {
             if Task.isCancelled { break }
             let path = (root as NSString).appendingPathComponent(name)
-            report(path)
             let inspection = TmpJunkPolicy.inspect(path: path, now: clock, fileManager: fileManager)
             let privateSize = FileSizeCalculator.privateSize(of: URL(fileURLWithPath: path)) ?? inspection.size
             guard inspection.isOfferable, privateSize > 1024 else { continue }
@@ -576,7 +503,6 @@ actor ScanEngine {
                     enumerator.skipDescendants()
                     continue
                 }
-                report(fileURL.path)
                 guard let resourceValues = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]),
                       let isFile = resourceValues.isRegularFile, isFile,
                       let fileSize = resourceValues.fileSize
@@ -660,7 +586,6 @@ actor ScanEngine {
                     enumerator.skipDescendants()
                     continue
                 }
-                report(fileURL.path)
                 guard let resourceValues = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]),
                       let isFile = resourceValues.isRegularFile, isFile,
                       let fileSize = resourceValues.fileSize
@@ -688,84 +613,6 @@ actor ScanEngine {
         items.sort { $0.size > $1.size }
         let totalSize = items.reduce(0) { $0 + $1.size }
         return CategoryResult(category: .installers, items: items, totalSize: totalSize)
-    }
-
-    /// Measures ~/.Trash only: one row per top-level entry, none selected.
-    ///
-    /// These rows are for display. Nothing here is ever unlinked — the user
-    /// empties the Trash in Finder, and CleaningEngine refuses `.trash` items
-    /// outright. Reading ~/.Trash needs
-    /// Full Disk Access; without it the listing fails and the category reads
-    /// as empty, like any other unreadable location.
-    private func scanTrash() -> CategoryResult {
-        let trashURL = URL(fileURLWithPath: "\(home)/.Trash", isDirectory: true)
-        let keys: [URLResourceKey] = [
-            .isDirectoryKey, .isSymbolicLinkKey, .totalFileAllocatedSizeKey,
-            .fileSizeKey, .contentModificationDateKey,
-        ]
-        let entries: [URL]
-        do {
-            entries = try fileManager.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: keys)
-        } catch {
-            Logger.shared.log("Cannot read Trash: \(error.localizedDescription)", level: .warning)
-            return CategoryResult(category: .trash, items: [], totalSize: 0)
-        }
-
-        var items: [CleanableItem] = []
-        for entry in entries where entry.lastPathComponent != ".DS_Store" {
-            if Task.isCancelled { break }
-            report(entry.path)
-            let values = try? entry.resourceValues(forKeys: Set(keys))
-            let isDirectory = values?.isDirectory == true && values?.isSymbolicLink != true
-            let size = isDirectory
-                ? directorySize(path: entry.path)
-                : Int64(values?.totalFileAllocatedSize ?? values?.fileSize ?? 0)
-            items.append(CleanableItem(
-                name: entry.lastPathComponent,
-                path: entry.path,
-                size: size,
-                category: .trash,
-                isSelected: false,
-                lastModified: values?.contentModificationDate
-            ))
-        }
-
-        items.sort { $0.size > $1.size }
-        let totalSize = items.reduce(Int64(0)) { $0.saturatedSum($1.size) }
-        return CategoryResult(category: .trash, items: items, totalSize: totalSize)
-    }
-
-    private func scanPurgeableSpace() -> CategoryResult {
-        var items: [CleanableItem] = []
-        var totalSize: Int64 = 0
-
-        // Detect APFS purgeable space via URLResourceValues (no admin needed)
-        let diskInfo = getDiskInfo()
-        if diskInfo.purgeableSpace > 0 {
-            // Purgeable space is reclaimed via `diskutil apfs purgePurgeable /`
-            // (see CleaningEngine.purgePurgeableSpace), it is NOT a file that
-            // gets unlinked. Using "/" as the path made the UI render the root
-            // directory as the deletion target and triggered a bogus
-            // "couldn't remove /" error after cleaning. Use an empty path so
-            // the row shows no misleading filesystem location and the reveal-
-            // in-Finder action stays disabled for this entry. (See issue #112.)
-            items.append(CleanableItem(
-                name: "APFS Purgeable Space",
-                path: "",
-                size: diskInfo.purgeableSpace,
-                category: .purgeableSpace,
-                isSelected: true,
-                lastModified: nil
-            ))
-            totalSize = diskInfo.purgeableSpace
-        }
-
-        // Local Time Machine snapshots are not listed here. APFS purgeable
-        // space already counts them, so a snapshot row would either repeat
-        // bytes the purge row claims or make the category total disagree with
-        // the rows on screen. The Performance page lists snapshots with their
-        // own delete action.
-        return CategoryResult(category: .purgeableSpace, items: items, totalSize: totalSize)
     }
 
     private func scanXcodeJunk() -> CategoryResult {
@@ -860,9 +707,6 @@ actor ScanEngine {
         }
         guard let runtimes = listSimulatorRuntimes() else { return [] }
         let items = SimulatorRuntimeSupport.makeCleanableItems(from: runtimes)
-        for item in items {
-            report(item.name)
-        }
         return items
     }
 
@@ -1295,56 +1139,6 @@ actor ScanEngine {
         return CategoryResult(category: .dockerCache, items: items, totalSize: totalSize)
     }
 
-    private func scanUniversalBinaries() -> CategoryResult {
-        var items: [CleanableItem] = []
-
-        // One item per app bundle. The item path is the BUNDLE path (not the
-        // executable) so reveal-in-Finder works; CleaningEngine re-derives
-        // the per-binary lipo work list from that path via BinaryThinner.
-        // Every finding starts unselected: thinning replaces the app's
-        // Developer ID signature with an ad-hoc one (auto-update and
-        // keychain impact), so it is per-app opt-in, never part of a
-        // default Clean All.
-        let findings = UniversalBinaryScanner().scan()
-        for finding in findings {
-            report(finding.appPath)
-            items.append(CleanableItem(
-                name: "\(finding.appName) (\(finding.removableArchs.joined(separator: ", ")))",
-                path: finding.appPath,
-                size: finding.reclaimableBytes,
-                category: .universalBinaries,
-                isSelected: false,
-                lastModified: fileModDate(path: finding.appPath)
-            ))
-        }
-
-        let totalSize = items.reduce(0) { $0 + $1.size }
-        return CategoryResult(category: .universalBinaries, items: items, totalSize: totalSize)
-    }
-
-    private func scanLanguageFiles() -> CategoryResult {
-        // One item per removable .lproj so the user can keep individual
-        // languages. Every finding starts unselected: removal re-signs the
-        // bundle ad-hoc (see BinaryThinner), so stripping localizations is
-        // per-app opt-in, never part of a default Clean All.
-        let scanner = LanguageFilesScanner()
-        let findings = scanner.scan(applicationDirs: ["/Applications", "\(home)/Applications"])
-        let items = scanner.flatten(findings).map { entry in
-            report(entry.path)
-            return CleanableItem(
-                name: entry.name,
-                path: entry.path,
-                size: entry.size,
-                category: .languageFiles,
-                isSelected: false,
-                lastModified: fileModDate(path: entry.path)
-            )
-        }
-
-        let totalSize = items.reduce(0) { $0 + $1.size }
-        return CategoryResult(category: .languageFiles, items: items, totalSize: totalSize)
-    }
-
     /// Sum the reclaimable bytes reported by `docker system df --format json`.
     /// Returns nil when Docker isn't running or the command fails — callers
     /// should treat that as "no reclaimable info available", not as an error.
@@ -1447,7 +1241,6 @@ actor ScanEngine {
             for item in contents {
                 if Task.isCancelled { break }
                 let fullPath = (path as NSString).appendingPathComponent(item)
-                report(fullPath)
                 if excludedPaths.contains(normalizePath(fullPath)) {
                     continue
                 }
@@ -1513,7 +1306,6 @@ actor ScanEngine {
         note: String? = nil,
         movesToTrash: Bool = false
     ) -> CleanableItem? {
-        report(path)
         var isDirectory: ObjCBool = false
         guard fileManager.fileExists(atPath: path, isDirectory: &isDirectory),
               fileManager.isReadableFile(atPath: path) else { return nil }
@@ -1571,7 +1363,7 @@ actor ScanEngine {
     }
 
     private func directorySize(path: String) -> Int64 {
-        FileSizeCalculator.directorySize(of: URL(fileURLWithPath: path)) { report($0) }
+        FileSizeCalculator.directorySize(of: URL(fileURLWithPath: path))
     }
 
     private func fileModDate(path: String) -> Date? {

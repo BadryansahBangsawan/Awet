@@ -76,19 +76,19 @@ final class FakeHTTP: UpdateHTTPClient, @unchecked Sendable {
     }
 
     func data(from url: URL) async throws -> Data {
-        lock.lock()
-        requests.append(url.absoluteString)
-        let value = dataByURL[url.absoluteString]
-        lock.unlock()
+        let value = lock.withLock {
+            requests.append(url.absoluteString)
+            return dataByURL[url.absoluteString]
+        }
         guard let value else { throw URLError(.fileDoesNotExist) }
         return value
     }
 
     func download(from url: URL) async throws -> URL {
-        lock.lock()
-        requests.append(url.absoluteString)
-        let value = downloadByURL[url.absoluteString]
-        lock.unlock()
+        let value = lock.withLock {
+            requests.append(url.absoluteString)
+            return downloadByURL[url.absoluteString]
+        }
         guard let value else { throw URLError(.fileDoesNotExist) }
         return value
     }

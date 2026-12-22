@@ -24,85 +24,7 @@ import Foundation
         }
     }
 
-    @Test func openSessionSkipIsNotReportedAsNeedingFullDiskAccess() async throws {
-        let transcript = try makeTranscript()
-        let scan = await makeScanner().scanCategory(.aiApps)
-        let session = try #require(scan.items.first { $0.path == transcript })
-        // The user resumes the session between the scan and the click.
-        let fresh = (try? fileManager.attributesOfItem(atPath: transcript)[.modificationDate] as? Date)
-            ?? Date()
-        try fileManager.setAttributes(
-            [.modificationDate: fresh.addingTimeInterval(120)],
-            ofItemAtPath: transcript
-        )
-
-        let state = makeState()
-        state.categoryResults[.aiApps] = CategoryResult(
-            category: .aiApps,
-            items: [session],
-            totalSize: session.size
-        )
-        // AI history is opt-in: the user ticked this row, then resumed it.
-        state.selectedCleanupItems.insert(session.id)
-
-        state.cleanAll()
-        await waitForClean(state)
-
-        #expect(state.pendingPermissionRetryItems.isEmpty, "An open session is not an item Full Disk Access could remove")
-        #expect(!(state.cleanErrorIsFDAFixable))
-        #expect((state.cleanError) == (String(localized: "Skipped: this session is open. Quit the session and scan again.")), "The user must see the real reason, not a permission prompt")
-        #expect(!(state.lastCleanupHadFailures), "A deliberate skip is not a failed cleanup")
-    }
-
-    @Test func temporaryEntryThatTurnedLiveIsReportedAsSkipped() async throws {
-        // A temp entry holding a git repository is deliberately skipped: it is
-        // live work, not a permission problem.
-        // TmpJunkPolicy only covers the real temp roots, so the fixture lives in
-        // /private/tmp like a temp entry the scan offered.
-        let folder = URL(fileURLWithPath: "/private/tmp")
-            .appendingPathComponent("PureMac-PolicySkip-tmp-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
-        try fileManager.createDirectory(
-            at: folder.appendingPathComponent(".git"),
-            withIntermediateDirectories: true
-        )
-        try Data(repeating: 0x41, count: 8192).write(to: folder.appendingPathComponent("blob.bin"))
-        defer { try? fileManager.removeItem(at: folder) }
-
-        let item = CleanableItem(
-            name: folder.lastPathComponent,
-            path: folder.path,
-            size: 8192,
-            category: .systemJunk,
-            isSelected: true,
-            lastModified: nil
-        )
-
-        let state = makeState()
-        state.categoryResults[.systemJunk] = CategoryResult(category: .systemJunk, items: [item], totalSize: 8192)
-
-        state.cleanAll()
-        await waitForClean(state)
-
-        #expect(state.pendingPermissionRetryItems.isEmpty, "A policy skip cannot be fixed by granting Full Disk Access")
-        #expect(!(state.cleanErrorIsFDAFixable))
-        #expect((state.cleanError ?? "").localizedCaseInsensitiveContains("in use"), "\(("The user must see the real reason, got: \(state.cleanError ?? "nil")"))")
-        #expect(fileManager.fileExists(atPath: folder.path))
-    }
-
     // MARK: - Fixtures
-
-    private func makeState() -> AppState {
-        AppState(
-            performStartupTasks: false,
-            scanEngine: makeScanner(),
-            cleaningEngine: makeCleaner(),
-            historyStore: CleanupHistoryStore(
-                fileURL: home.appendingPathComponent("history.json")
-            )
-        )
-    }
 
     private func makeScanner() -> ScanEngine {
         ScanEngine(homeDirectory: home, tmpRoots: [], isAppRunning: { _ in false })
@@ -128,12 +50,4 @@ import Foundation
         return transcript.path
     }
 
-    private func waitForClean(_ state: AppState, timeout: TimeInterval = 8) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if !state.scanState.isActive { return }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        Issue.record("Cleanup did not finish")
-    }
 }

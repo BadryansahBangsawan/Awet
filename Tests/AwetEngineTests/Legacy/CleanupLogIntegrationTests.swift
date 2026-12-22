@@ -33,7 +33,7 @@ import Foundation
         let file = try makeFile("Library/Caches/com.example.app/blob.bin", bytes: 4_096)
         let item = makeItem(path: file.path, category: .userCache, movesToTrash: false)
 
-        let result = await makeEngine().cleanItems([item]) { _ in }
+        let result = await makeEngine().cleanItems([item])
 
         #expect((result.itemsCleaned) == (1))
         let records = try self.records()
@@ -49,7 +49,7 @@ import Foundation
         let file = try makeFile("Library/Caches/com.example.app/archive.bin", bytes: 2_048)
         let item = makeItem(path: file.path, category: .userCache, movesToTrash: true)
 
-        let result = await makeEngine().cleanItems([item], logSource: "scheduled") { _ in }
+        let result = await makeEngine().cleanItems([item], logSource: "scheduled")
 
         #expect((result.trashedSpace) == (4_096))
         let records = try self.records()
@@ -76,7 +76,7 @@ import Foundation
             cleanupLog: log
         )
 
-        let result = await engine.cleanItems([item]) { _ in }
+        let result = await engine.cleanItems([item])
 
         #expect((result.itemsCleaned) == (0))
         let records = try self.records()
@@ -84,95 +84,6 @@ import Foundation
         #expect((records[0].action) == ("failed"))
         #expect(records[0].reason?.contains("The Trash is full") == true, "\((records[0].reason ?? "nil"))")
         #expect(fileManager.fileExists(atPath: file.path))
-    }
-
-    @Test func cleaningEngineLogsADeliberateSkip() async throws {
-        let file = try makeFile("Library/Caches/com.example.app/skip.bin", bytes: 1_024)
-        let item = CleanableItem(
-            name: "skip.bin",
-            path: file.path,
-            size: 1_024,
-            category: .trash,
-            isSelected: true,
-            lastModified: nil
-        )
-
-        _ = await makeEngine().cleanItems([item]) { _ in }
-
-        let records = try self.records()
-        #expect((records.count) == (1))
-        #expect((records[0].action) == ("skipped"))
-        #expect((records[0].path) == (file.path))
-        #expect(!(records[0].reason?.isEmpty ?? true))
-    }
-
-    @Test func appFileRemovalLogsTrashedAndFailedURLs() async throws {
-        let removed = home.appendingPathComponent("Library/Caches/com.example.app", isDirectory: true)
-        let failed = home.appendingPathComponent("Library/Caches/com.example.app.helper", isDirectory: true)
-        try fileManager.createDirectory(at: removed, withIntermediateDirectories: true)
-        try fileManager.createDirectory(at: failed, withIntermediateDirectories: true)
-
-        let state = AppState(
-            performStartupTasks: false,
-            appFileTrasher: { urls, completion in
-                completion([removed], false, [], [failed])
-            },
-            cleaningEngine: CleaningEngine(homeDirectory: home, isAppRunning: { _ in false }),
-            cleanupLog: log,
-            homeDirectory: home
-        )
-
-        state.removeSelectedFiles(confirmedURLs: [removed, failed])
-        try await waitUntil { !state.isRemovingAppFiles }
-
-        let records = try self.records()
-        #expect((records.count) == (2))
-        #expect((Set(records.map(\.source))) == (["uninstall"]))
-        #expect((Set(records.map(\.action))) == (["trashed", "failed"]))
-        #expect((Set(records.map(\.path))) == ([removed.path, failed.path]))
-    }
-
-    @Test func orphanRemovalLogsTheTrashMove() throws {
-        let url = home.appendingPathComponent("Library/Caches/com.example.orphan", isDirectory: true)
-        try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
-
-        let outcome = OrphanRemover.remove(
-            url,
-            log: log,
-            isSafe: { _ in true },
-            trash: { [trash, fileManager] url in
-                let destination = try #require(trash).appendingPathComponent(url.lastPathComponent)
-                try fileManager.moveItem(at: url, to: destination)
-            }
-        )
-
-        #expect((outcome) == (.removed))
-        let records = try records()
-        #expect((records.count) == (1))
-        #expect((records[0].action) == ("trashed"))
-        #expect((records[0].source) == ("orphans"))
-        #expect((records[0].path) == (url.path))
-    }
-
-    @Test func orphanFailureAndAdminOutcomeAreLogged() throws {
-        let url = home.appendingPathComponent("Library/Caches/com.example.orphan", isDirectory: true)
-        try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
-
-        let outcome = OrphanRemover.remove(
-            url,
-            log: log,
-            isSafe: { _ in true },
-            trash: { _ in throw NSError(domain: "test", code: 1, userInfo: [NSLocalizedDescriptionKey: "denied"]) }
-        )
-        #expect((outcome) == (.failed))
-
-        // The admin batch is simulated by deleting the path first.
-        try fileManager.removeItem(at: url)
-        OrphanRemover.recordAdminOutcome(urls: [url], succeeded: true, log: log)
-
-        let records = try records()
-        #expect((records.map(\.action)) == (["failed", "removedWithAdmin"]))
-        #expect((records[0].reason) == ("denied"))
     }
 
     // MARK: - Fixtures

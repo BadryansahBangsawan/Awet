@@ -45,7 +45,7 @@ import Foundation
         var selected = archives
         selected.isSelected = true
 
-        let result = await makeCleaner().cleanItems([selected]) { _ in }
+        let result = await makeCleaner().cleanItems([selected])
 
         #expect((result.itemsCleaned) == (1), "\(result.errors)")
         #expect(!(fileManager.fileExists(atPath: archives.path)), "The archive folder leaves ~/Library/Developer/Xcode")
@@ -56,24 +56,13 @@ import Foundation
         }
     }
 
-    @Test func scheduledCleanSkipsArchivesUnlessTheUserOptedIn() async throws {
-        let state = AppState(performStartupTasks: false)
-        let scan = await makeScanner().scanCategory(.xcodeJunk)
-        state.categoryResults[.xcodeJunk] = scan
-
-        let selected = state.categoryResults[.xcodeJunk]?.items.filter { state.isItemSelected($0) } ?? []
-
-        #expect(!(selected.contains { $0.path == path("Library/Developer/Xcode/Archives") }), "An unattended clean must never include Archives unless the user selected them")
-        #expect(selected.contains { $0.path == path("Library/Developer/Xcode/DerivedData") })
-    }
-
     @Test func otherXcodeRowsStillUnlinkAndCountAsFreed() async throws {
         let scan = await makeScanner().scanCategory(.xcodeJunk)
         let deviceSupport = try #require(
             scan.items.first { $0.path == path("Library/Developer/Xcode/iOS DeviceSupport") }
         )
 
-        let result = await makeCleaner().cleanItems([deviceSupport]) { _ in }
+        let result = await makeCleaner().cleanItems([deviceSupport])
 
         #expect((result.itemsCleaned) == (1), "\(result.errors)")
         #expect(result.trashedPaths.isEmpty, "Regenerable caches are unlinked, not recycled")

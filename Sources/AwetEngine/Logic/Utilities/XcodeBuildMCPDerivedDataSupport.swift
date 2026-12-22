@@ -12,9 +12,6 @@ enum XcodeBuildMCPDerivedDataSupport {
     static let lifecycleLockOwnerFileName = "owner.json"
     /// Same lease window XcodeBuildMCP uses for filesystem-lifecycle locks.
     static let lifecycleLockLease: TimeInterval = 10 * 60
-    /// Scheduled cleanup only considers build data that has been unused for a
-    /// full week. Manual cleanup remains available for any discovered item.
-    static let scheduledCleanupAge: TimeInterval = 7 * 24 * 60 * 60
     /// XcodeBuildMCP 2.7.1 was renamed MobileBuildMCP and moved its state
     /// directory without migrating the old one. Both roots share one layout.
     static let managedDirectoryNames = ["XcodeBuildMCP", "MobileBuildMCP"]
@@ -63,32 +60,6 @@ enum XcodeBuildMCPDerivedDataSupport {
         return workspaceKey(forManagedDerivedDataPath: path, homeDirectory: homeDirectory) != nil
     }
 
-    /// Returns whether a managed DerivedData item may participate in scheduled
-    /// cleanup. Ordinary Sift items remain governed by their selection flag;
-    /// XcodeBuildMCP items additionally need to be old and unlocked.
-    static func isEligibleForScheduledAutoClean(
-        _ item: CleanableItem,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
-        now: Date = Date(),
-        fileManager: FileManager = .default,
-        isProcessAlive: @escaping (Int32) -> Bool = isProcessAlive
-    ) -> Bool {
-        guard isManagedDerivedDataPath(item.path, homeDirectory: homeDirectory) else {
-            return true
-        }
-        guard let lastModified = item.lastModified,
-              now.timeIntervalSince(lastModified) >= scheduledCleanupAge else {
-            return false
-        }
-        return !isLifecycleLockHeld(
-            forManagedDerivedDataPath: item.path,
-            homeDirectory: homeDirectory,
-            fileManager: fileManager,
-            now: now,
-            isProcessAlive: isProcessAlive
-        )
-    }
-
     static func workspaceKey(
         forManagedDerivedDataPath path: String,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
@@ -105,51 +76,6 @@ enum XcodeBuildMCPDerivedDataSupport {
             return nil
         }
         return String(components[0])
-    }
-
-    /// True when XcodeBuildMCP's workspace filesystem lifecycle lock is held
-    /// (or cannot be proven free). Legacy shared DerivedData has no per-workspace
-    /// lock and always returns false here.
-    static func isLifecycleLockHeld(
-        forManagedDerivedDataPath path: String,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
-        fileManager: FileManager = .default,
-        now: Date = Date(),
-        isProcessAlive: (Int32) -> Bool = isProcessAlive
-    ) -> Bool {
-        guard let lockDir = lifecycleLockDirectory(
-            forManagedDerivedDataPath: path,
-            homeDirectory: homeDirectory
-        ) else {
-            return false
-        }
-
-        var isDirectory: ObjCBool = false
-        guard fileManager.fileExists(atPath: lockDir.path, isDirectory: &isDirectory),
-              isDirectory.boolValue else {
-            return false
-        }
-
-        let ownerURL = lockDir.appendingPathComponent(lifecycleLockOwnerFileName)
-        if let owner = readLockOwner(at: ownerURL) {
-            if owner.expiresAtMs > now.timeIntervalSince1970 * 1000 {
-                return true
-            }
-            if isProcessAlive(Int32(owner.pid)) {
-                return true
-            }
-            // Expired owner whose process is dead — treat as free (matches
-            // XcodeBuildMCP's recoverable-stale-lock policy).
-            return false
-        }
-
-        // No owner.json: if the lock directory is still within the lease window,
-        // assume an active holder rather than racing a live build.
-        guard let attributes = try? fileManager.attributesOfItem(atPath: lockDir.path),
-              let modified = attributes[.modificationDate] as? Date else {
-            return true
-        }
-        return now.timeIntervalSince(modified) <= lifecycleLockLease
     }
 
     /// Atomically claims a workspace lifecycle lock for a short, local
@@ -291,12 +217,6 @@ enum XcodeBuildMCPDerivedDataSupport {
             return nil
         }
         return owner
-    }
-
-    private static func isProcessAlive(_ pid: Int32) -> Bool {
-        if pid <= 1 { return false }
-        if kill(pid, 0) == 0 { return true }
-        return errno == EPERM
     }
 
     private static func lifecycleLockDirectory(

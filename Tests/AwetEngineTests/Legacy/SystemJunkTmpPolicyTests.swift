@@ -108,7 +108,7 @@ import Darwin
             lastModified: nil
         )
 
-        let result = await CleaningEngine().cleanItems([item]) { _ in }
+        let result = await CleaningEngine().cleanItems([item])
 
         #expect((result.itemsCleaned) == (0))
         #expect(result.cleanedPaths.isEmpty)

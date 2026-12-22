@@ -1,15 +1,7 @@
 import Foundation
 import os
 
-struct LogEntry: Identifiable, Sendable {
-    let id = UUID()
-    let timestamp = Date()
-    let message: String
-    let level: LogLevel
-    let source: String
-}
-
-enum LogLevel: String, Sendable, CaseIterable {
+enum LogLevel {
     case debug
     case info
     case warning
@@ -25,35 +17,13 @@ enum LogLevel: String, Sendable, CaseIterable {
     }
 }
 
-final class Logger: ObservableObject {
-
+/// The engine's lines in the system log.
+struct Logger: Sendable {
     static let shared = Logger()
 
-    @MainActor @Published private(set) var entries: [LogEntry] = []
+    private let osLogger = os.Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.awet.app", category: "engine")
 
-    private static let maxEntries = 1000
-
-    private let osLogger: os.Logger
-
-    private init() {
-        let subsystem = Bundle.main.bundleIdentifier ?? "com.sift.app"
-        self.osLogger = os.Logger(subsystem: subsystem, category: "general")
-    }
-
-    nonisolated func log(_ message: String, level: LogLevel = .info, source: String = #function) {
+    func log(_ message: String, level: LogLevel = .info) {
         osLogger.log(level: level.osLogType, "\(message, privacy: .public)")
-
-        let entry = LogEntry(message: message, level: level, source: source)
-        Task { @MainActor [weak self] in
-            self?.append(entry)
-        }
-    }
-
-    @MainActor
-    private func append(_ entry: LogEntry) {
-        entries.append(entry)
-        if entries.count > Self.maxEntries {
-            entries.removeFirst(entries.count - Self.maxEntries)
-        }
     }
 }

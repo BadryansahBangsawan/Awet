@@ -35,18 +35,11 @@ extension Int64 {
 /// freed if the item were deleted. A clone whose blocks are still referenced
 /// by another file reports zero, so Awet never promises space it cannot free.
 enum FileSizeCalculator {
-    private static let fileManager = FileManager.default
 
     /// `ATTR_CMNEXT_PRIVATESIZE` from `<sys/attr.h>`; requested in `forkattr`
     /// together with `FSOPT_ATTR_CMN_EXTENDED`.
     private static let cmnExtPrivateSize: attrgroup_t = 0x0000_0008
     private static let fsOptAttrCMNExtended: UInt32 = 0x0000_0020
-
-    /// On-disk allocated size of `url`. Recurses into directories.
-    /// Returns `nil` if the item can't be read at all.
-    static func size(of url: URL) -> Int64? {
-        privateSize(of: url, fileManager: fileManager)
-    }
 
     /// Bytes that would really be freed when `url` is deleted. Directories are
     /// walked recursively; symlinks are never followed.

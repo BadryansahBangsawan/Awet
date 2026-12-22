@@ -50,7 +50,7 @@ import Foundation
         try fileManager.createSymbolicLink(at: watched, withDestinationURL: precious)
 
         let result = await CleaningEngine(homeDirectory: home, isAppRunning: { _ in false })
-            .cleanItems([item]) { _ in }
+            .cleanItems([item])
 
         #expect(fileManager.fileExists(atPath: sentinel.path), "a symlink swapped in after the scan must not redirect the delete")
         #expect(!(result.cleanedPaths.contains(item.path)), "the swapped path is not cleaned")

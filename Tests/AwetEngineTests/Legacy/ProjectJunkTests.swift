@@ -222,7 +222,7 @@ import Foundation
         let handTarget = try folder(docs, "target", files: ["notes.md": "mine"])
         _ = try folder(web, "dist", files: ["app.js": ""])
 
-        let result = try await finder().scan(roots: [root]) { _ in }
+        let result = try await finder().scan(roots: [root])
 
         #expect((Set(result.artifacts.map(\.url.path))) == ([webModules.path, target.path]))
         #expect((result.skipped.map(\.url.path)) == ([handTarget.path]))
@@ -235,7 +235,7 @@ import Foundation
     @Test func moveToTrashChecksEveryFolderAgain() async throws {
         let app = try project("app", files: ["package.json": "{}"])
         let modules = try npmModules(in: app)
-        let result = try await finder().scan(roots: [root]) { _ in }
+        let result = try await finder().scan(roots: [root])
         #expect((result.artifacts.map(\.url.path)) == ([modules.path]))
 
         try fileManager.removeItem(at: app.appendingPathComponent("package.json"))
@@ -250,7 +250,7 @@ import Foundation
     @Test func moveToTrashUsesTheTrashForAcceptedFolders() async throws {
         let app = try project("app", files: ["package.json": "{}"])
         let modules = try npmModules(in: app)
-        let result = try await finder().scan(roots: [root]) { _ in }
+        let result = try await finder().scan(roots: [root])
 
         var trashed: [URL] = []
         let report = finder().moveToTrash(result.artifacts, roots: [root]) { trashed.append($0) }
@@ -261,18 +261,6 @@ import Foundation
     }
 
     // MARK: - Project folders
-
-    @Test func projectFoldersDefaultToExistingCandidatesAndCollapseNesting() throws {
-        let defaults = MemoryDefaults()
-        let home = try project("home", files: [:])
-        try fileManager.createDirectory(at: home.appendingPathComponent("Code/app"), withIntermediateDirectories: true)
-        try fileManager.createDirectory(at: home.appendingPathComponent("Developer"), withIntermediateDirectories: true)
-
-        #expect((ProjectFolders.load(defaults: defaults, home: home).map(\.lastPathComponent)) == (["Code", "Developer"]))
-
-        ProjectFolders.save([home.appendingPathComponent("Code/app"), home.appendingPathComponent("Code"), URL(fileURLWithPath: "/")], defaults: defaults)
-        #expect((ProjectFolders.load(defaults: defaults, home: home).map(\.path)) == ([home.appendingPathComponent("Code").path]))
-    }
 
     // MARK: - Fixtures
 
@@ -321,7 +309,7 @@ import Foundation
 
     private func git(_ arguments: [String], in directory: URL) throws {
         let process = Process()
-        process.executableURL = try #require(GitCommandLine.locateExecutable())
+        process.executableURL = GitCommandLine.locateExecutable()
         process.arguments = ["-C", directory.path] + arguments
         process.environment = ["HOME": root.path, "GIT_CONFIG_NOSYSTEM": "1"]
         try process.run()
