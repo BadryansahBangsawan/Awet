@@ -1,6 +1,6 @@
 # Spec: complete uninstall and deeper junk scan (Awet)
 
-Status: draft, 2026-12-22. Research and diagnosis only; nothing in `stif/` was changed. Part of `app-gabungan.md`.
+Status: built 2026-12-22, proven on fixtures only. The real password step, `tccutil`, `launchctl bootout` and `pkgutil --forget` have not run on a real app yet. Part of `app-gabungan.md`.
 
 ## What was measured
 
@@ -76,11 +76,24 @@ Sizes must use the private size (`getattrlist`, `ATTR_CMNEXT_PRIVATESIZE`), or A
   user's own files, unticked with the reason), and unclear matches (unticked).
 - A name match counts as evidence only for an exact folder name that no other installed app also claims.
 - Chat and login data is part of the app, is named on screen, and goes to the Trash.
-- Order: quit the app, stop its jobs, move files to the Trash, scan again, report what is left.
+- Order: scan again, quit the app, ask for the password once, stop its jobs, reset permissions, move files to the Trash, forget
+  receipts, scan again, report what is left. No password: nothing is touched.
+- Root only moves, never deletes and never changes an owner. It works only in folders no other program can swap, and puts back
+  only the very same file. Such items stay owned by root in the Trash, so Finder may ask for the password when it is emptied.
+- Root-owned apps in a subfolder of `/Applications` are refused, with the advice to use Finder.
+- "Hapus cache" takes caches only, never cookies or web data, and only while the app is closed.
+- "Balikin" brings back files. Permissions, services and receipts do not come back.
+- Leftovers of a maker that still has another app here are shown unticked.
 - Leftovers uses the same evidence and may offer Application Support, containers, preferences and jobs whose program is gone.
 
 Simulated on the same 24 apps, these rules tick 58 more items, 18.4 GB. Two apps share the name "Claude", so that
 12.6 GB stays unticked until the user decides.
+
+## Rules for updating other apps
+
+An update is installed only when the app is closed and the download has the same app id, a newer version, a macOS it runs on, and a
+certificate from Apple for the same team. The swap is one step (`renamex_np`), so a power cut leaves the old or the new app.
+App Store apps are only listed.
 
 ## Junk the app does not scan today
 
