@@ -99,7 +99,7 @@ struct TankDrawing {
         case .fixed(let y): baseline = y
         case .waterline:
             let lowest = size.height - (status.isEmpty ? 14 : 52)
-            baseline = min(lowest, max(number.size * 0.72 + 12, line + number.size * 0.35))
+            baseline = min(lowest, max(number.size * 0.72 + 12, line + number.size * 0.344))
         }
         let origin = CGPoint(x: (size.width - measured.width) / 2, y: baseline - resolved.firstBaseline(in: measured))
         context.draw(resolved, at: origin, anchor: .topLeading)

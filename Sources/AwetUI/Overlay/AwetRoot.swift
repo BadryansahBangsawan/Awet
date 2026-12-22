@@ -9,6 +9,8 @@ public struct AwetRoot<Content: View>: View {
     @State private var isVisible = true
     @State private var hasModal = false
     @State private var showsFocus = false
+    /// True when the caller already asked for stillness, as snapshots do.
+    @Environment(\.isStill) private var outerStill: Bool
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion: Bool
 
     /// `reduceMotion` overrides the system setting, for snapshots.
@@ -18,7 +20,7 @@ public struct AwetRoot<Content: View>: View {
     }
 
     public var body: some View {
-        let still: Bool = (reduceMotion ?? systemReduceMotion) || !isVisible
+        let still: Bool = (reduceMotion ?? (systemReduceMotion || outerStill)) || !isVisible
         GeometryReader { proxy in
             content
                 .frame(width: proxy.size.width, height: proxy.size.height)
@@ -33,6 +35,7 @@ public struct AwetRoot<Content: View>: View {
         .coordinateSpace(name: AwetRoot<EmptyView>.space)
         .environment(\.tipCenter, tips)
         .environment(\.isStill, still)
+        .environment(\.isWindowVisible, isVisible)
         .environment(\.showsFocus, showsFocus)
         .background(WindowProbe(isVisible: $isVisible, usesKeyboard: $showsFocus))
     }

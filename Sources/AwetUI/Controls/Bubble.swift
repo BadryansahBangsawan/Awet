@@ -26,10 +26,19 @@ public struct Bubble: View {
     }
 
     public var body: some View {
-        Button { action?() } label: { BubblePicture(kind: kind, color: color, radius: radius, value: value, name: name, opensOutside: opensOutside) }
-            .buttonStyle(AwetPress(radius: radius, hoverScale: 1.05))
-            .allowsHitTesting(true)
-            .tip(value.isEmpty ? name : "\(name) \(value)", hint)
+        let picture = BubblePicture(kind: kind, color: color, radius: radius, value: value, name: name, opensOutside: opensOutside)
+        let title: String = value.isEmpty ? name : "\(name) \(value)"
+        if let action {
+            Button(action: action) { picture }
+                .buttonStyle(AwetPress(radius: radius, hoverScale: 1.05))
+                .tip(title, hint)
+        } else {
+            picture
+                .tip(title, hint)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+                .accessibilityAddTraits(.isImage)
+        }
     }
 }
 
