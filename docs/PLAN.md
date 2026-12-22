@@ -36,8 +36,12 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 - [x] App wired with real services, menu bar, Finder service, notifications
 - [x] English strings
 - [x] Every screen clicked through, light and dark, Reduce Motion, VoiceOver labels
-- [ ] Performance pass over the whole app, last of all: memory first (80 MB target, measured with `footprint` over 24 hours), then energy, start time and own disk writes
+- [x] Performance pass with sample data (Apple silicon, 2026-12-23): a minute after the window closes `footprint` says 36 MB, or 54 MB after
+  every room was opened, the same after a second round (target 80 MB); open window 107 to 164 MB; about 0.2 s of CPU in five minutes; window on screen
+  after 0.3 to 0.8 s. Tried and dropped: `malloc_zone_pressure_relief` after closing, no difference
+- [ ] The same with the real services: memory over 24 hours, energy, own disk writes (together with the 72-hour log)
 - [x] Island pages of order 2 and 3, except lyrics, equalizer, mixer, lock screen and accessories (`specs/island-maskot.md`)
 - [ ] Hard cutoff tested on the owner's Mac (BatFi off, needs the owner), then the 72-hour log
 - [x] Legacy folder removed, README, CHANGELOG, LICENSE notices rewritten for Awet
-- [ ] Code review, security review, release 1.0.0
+- [x] Code review, security review of the helper, audits of deletion, battery, setups and storage; every finding fixed or written down
+- [ ] Release 1.0.0 (real certificate, Sparkle keys, update server; after the hardware test)
