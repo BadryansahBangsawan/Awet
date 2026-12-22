@@ -40,7 +40,8 @@ final class FakeCleanup: CleanupService {
     }
     func putBack(_ result: CleanResult) async -> CleanResult {
         putBackRequests.append(result)
-        return CleanResult(failures: putBackFailures)
+        let failed = Set(putBackFailures.map(\.path))
+        return CleanResult(failures: putBackFailures, trashed: result.trashed.filter { failed.contains($0.key.path) })
     }
     func exclude(_ path: String) {}
     func include(_ path: String) {}

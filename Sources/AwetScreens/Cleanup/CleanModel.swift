@@ -41,6 +41,19 @@ struct CleanReport {
         failedItems = asked.flatMap(\.1).filter(failedOn)
     }
 
+    /// After a restore that worked only partly: `left` is what is still in the Trash.
+    mutating func keepOnly(_ left: [URL: URL], of part: CleanResult, _ kind: JunkKind) {
+        guard let i = outcomes.firstIndex(where: { $0.kind == kind }) else { return }
+        for original in part.trashed.keys { result.trashed[original] = left[original] }
+        let back = outcomes[i].trashed.filter { item in
+            !left.keys.contains { original in
+                item.paths.contains { original.path == $0.path || original.path.hasPrefix($0.path + "/") }
+            }
+        }
+        outcomes[i].items.removeAll { back.contains($0) }
+        result.trashedBytes = max(0, result.trashedBytes - back.bytes)
+    }
+
     /// The part of the result that belongs to one kind, for putting it back.
     func restorable(_ kind: JunkKind) -> CleanResult? {
         guard let outcome = outcomes.first(where: { $0.kind == kind }), !outcome.restored, !outcome.trashed.isEmpty else { return nil }
@@ -237,6 +250,7 @@ final class CleanModel {
         restoring.remove(kind)
         if !answer.failures.isEmpty {
             failures = answer.failures
+            report?.keepOnly(answer.trashed, of: part, kind)
         } else if let i = report?.outcomes.firstIndex(where: { $0.kind == kind }) {
             report?.outcomes[i].restored = true
         }
