@@ -8,6 +8,9 @@ struct PowerFlow: View {
     let width: CGFloat
     var compact = false
     let setMode: @MainActor (PowerMode) async -> Void
+    /// The chosen watt cap, and the way to it: with `openCap` the watts into the battery become a button.
+    var cap: Double? = nil
+    var openCap: (@MainActor () -> Void)? = nil
 
     @State private var motion = FlowMotion()
     @State private var isBusy = false
@@ -22,7 +25,7 @@ struct PowerFlow: View {
             FlowPipes(geometry: g, motion: motion)
             if !compact {
                 watts(face.adapterWatts, pipe: 0, on: face.adapterOpen)
-                watts(face.batteryWatts, pipe: 1, on: face.batteryOpen)
+                batteryWatts
             }
             Group {
                 adapter
@@ -75,6 +78,16 @@ struct PowerFlow: View {
             .motion(Motion.snap, value: text)
             .position(x: g.valveCentre(i).x, y: g.pipeY - g.valve / 2 - 18)
             .accessibilityLabel(i == 0 ? t("Dari colokan %@", text) : t("Ke baterai %@", text))
+    }
+
+    @ViewBuilder private var batteryWatts: some View {
+        if let openCap {
+            CapButton(text: face.batteryWatts, on: face.batteryOpen, cap: cap, action: openCap)
+                .position(x: g.valveCentre(1).x, y: g.pipeY - g.valve / 2 - 18)
+                .disabled(!canControl)
+        } else {
+            watts(face.batteryWatts, pipe: 1, on: face.batteryOpen)
+        }
     }
 
     // MARK: Objects
@@ -152,6 +165,47 @@ struct PowerFlow: View {
         .tip(t("Penuhi sampai 100%"), t("Sekali aja, habis itu balik ke batas"))
         .offset(x: box.minX, y: box.minY)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The watts into the battery. A gauge appears beside them while a cap is on, or under the pointer.
+private struct CapButton: View {
+    let text: String
+    let on: Bool
+    let cap: Double?
+    let action: @MainActor () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            CapLabel(text: text, on: on, capped: cap != nil)
+        }
+        .buttonStyle(AwetPress(radius: 12, hoverScale: 1.06))
+        .tip(t("Batas watt"), cap.map { t("Dibatasi %@. Klik buat ngubah", Fmt.watts($0)) } ?? t("Klik buat ngebatesin watt ke baterai"))
+        .accessibilityLabel(t("Ke baterai %@, batas watt", text))
+        .accessibilityValue(cap.map { Fmt.watts($0) } ?? t("Bebas"))
+    }
+}
+
+private struct CapLabel: View {
+    let text: String
+    let on: Bool
+    let capped: Bool
+    @Environment(\.isHovered) private var isHovered: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if capped || isHovered { Icon(.gauge, size: 13, color: capped ? .floatText : .ink2) }
+            Text(text)
+                .font(.value)
+                .foregroundStyle(on ? Color.ink : .ink2)
+                .contentTransition(.numericText())
+        }
+        .fixedSize()
+        .padding(.horizontal, 8)
+        .frame(height: 24)
+        .contentShape(Rectangle())
+        .motion(Motion.snap, value: text)
+        .motion(Motion.snap, value: isHovered)
     }
 }
 

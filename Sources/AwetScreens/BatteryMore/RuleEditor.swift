@@ -13,6 +13,7 @@ struct RuleEditor: View {
     @State private var rule: ChargeRule
     @State private var isBusy = false
     @State private var asksDelete = false
+    @FocusState private var cardFocused: Bool
 
     init(battery: any BatteryService, rule: ChargeRule, isNew: Bool, close: @escaping () -> Void) {
         self.battery = battery
@@ -36,6 +37,11 @@ struct RuleEditor: View {
             if asksDelete { deleteRow } else { buttonRow }
         }
         .frame(width: Self.width - 36)
+        // The page under the card stays enabled; without this, Return would act on what it left focused.
+        .focusable()
+        .focused($cardFocused)
+        .focusEffectDisabled()
+        .onAppear { cardFocused = true }
     }
 
     private var places: some View {
@@ -65,7 +71,7 @@ struct RuleEditor: View {
             level: Double(rule.limit), label: t("Batas aturan"), number: TankNumber("\(rule.limit)", unit: "%", size: 80),
             floats: [
                 TankFloat(id: "limit", value: Double(rule.limit), range: 50...100, label: t("Batas ngecas")) { value in
-                    rule = RuleClock.limited(rule, to: Int(value))
+                    rule = ScheduleMath.limited(rule, to: Int(value))
                 },
                 TankFloat(
                     id: "resume", value: Double(rule.resume), range: 20...98, label: t("Mulai ngecas lagi"),
@@ -84,11 +90,11 @@ struct RuleEditor: View {
     }
 
     private var hasNote: Bool {
-        problem != nil || rule.endMinute < rule.startMinute || !RuleClock.overlaps(rule, in: battery.rules).isEmpty
+        problem != nil || rule.endMinute < rule.startMinute || !ScheduleMath.overlaps(rule, in: battery.rules).isEmpty
     }
 
     @ViewBuilder private var note: some View {
-        let overlaps: [RuleClock.Overlap] = RuleClock.overlaps(rule, in: battery.rules)
+        let overlaps: [ScheduleMath.Overlap] = ScheduleMath.overlaps(rule, in: battery.rules)
         if let problem {
             line(.triangleAlert, problem, color: .floatText)
         } else if let first = overlaps.first {

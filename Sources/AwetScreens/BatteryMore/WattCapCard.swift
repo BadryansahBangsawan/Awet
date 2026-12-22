@@ -5,8 +5,7 @@ import SwiftUI
 
 /// "Batas watt": a valve on the pipe into the battery. Turning it makes the stream thinner.
 ///
-/// Put it in a card: `.pageCard(isPresented: $asks, width: WattCapCard.width) { WattCapCard { asks = false }.services(services) }`.
-/// (`modalCard` is not drawn from inside a page until the shell's search card stops replacing the modal preference.)
+/// Put it in a card: `.modalCard(isPresented: $asks, width: WattCapCard.width) { WattCapCard { asks = false }.services(services) }`.
 public struct WattCapCard: View {
     public static let width: CGFloat = 360
 

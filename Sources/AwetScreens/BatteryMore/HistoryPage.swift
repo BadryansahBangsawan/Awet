@@ -124,7 +124,7 @@ private struct EventRow: View {
             } else {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: Metrics.gap) {
-                        ForEach(shown) { event in EventTile(event: event, place: RuleClock.active(rules, at: event.date)?.place, now: now, width: tile) }
+                        ForEach(shown) { event in EventTile(event: event, place: rules.active(at: event.date)?.place, now: now, width: tile) }
                     }
                 }
                 .scrollIndicators(shown.count > 5 ? .visible : .hidden)

@@ -16,6 +16,7 @@ enum PanelRoom {
         add(registry, "panel-gagal") { DemoBattery(level: 83, phase: .stillCharging) }
         add(registry, "panel-izin") { DemoBattery(level: 91, phase: .helperMissing) }
         add(registry, "panel-bentrok") { DemoBattery(level: 71, phase: .conflict(["AlDente"])) }
+        add(registry, "panel-belum-kebaca") { DemoBattery(watts: 0, phase: .unreadable) }
         add(registry, "panel-kosong") {
             let battery = DemoBattery()
             battery.status = nil

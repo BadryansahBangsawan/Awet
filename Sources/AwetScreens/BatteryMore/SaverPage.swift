@@ -40,7 +40,7 @@ private struct SaverContent: View {
             .frame(maxWidth: .infinity)
         }
         .overlay(alignment: .bottom) { BatteryNotice(battery: battery) }
-        .pageCard(isPresented: $showsCap, width: WattCapCard.width) {
+        .modalCard(isPresented: $showsCap, width: WattCapCard.width) {
             WattCapCard { showsCap = false }.services(services)
         }
         .onAppear(perform: takeRequest)

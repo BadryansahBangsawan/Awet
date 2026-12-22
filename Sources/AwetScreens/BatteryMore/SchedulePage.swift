@@ -29,11 +29,11 @@ private struct ScheduleContent: View {
         self.battery = battery
         self.date = date
         _model = State(initialValue: ScheduleModel(battery: battery))
-        _day = State(initialValue: RuleClock.weekday(date))
+        _day = State(initialValue: ChargeRule.weekday(date))
     }
 
     var body: some View {
-        let segments: [RuleClock.Segment] = model.segments(day: day)
+        let segments: [ScheduleMath.Segment] = model.segments(day: day)
         let spare: CGFloat = max(0, roomSize.height - 524)
         VStack(spacing: Metrics.gap) {
             HStack(spacing: Metrics.gap) {
@@ -42,7 +42,7 @@ private struct ScheduleContent: View {
                 RoundButton(.plus, label: t("Aturan baru"), size: 32, look: .primary) { editing = fresh() }
             }
             ScheduleTank(
-                segments: segments, rules: model.rules, now: day == RuleClock.weekday(date) ? RuleClock.minute(date) : nil,
+                segments: segments, rules: model.rules, now: day == ChargeRule.weekday(date) ? ChargeRule.minute(date) : nil,
                 onLimit: { model.setLimit($0, to: $1) },
                 onEdge: { model.moveEdge(day: day, index: $0, to: $1) },
                 onDrop: { Task { await model.commit() } },
@@ -53,7 +53,7 @@ private struct ScheduleContent: View {
             RuleShelf(rules: model.rules, width: roomSize.width) { editing = $0 } add: { editing = fresh() }
         }
         .overlay(alignment: .bottom) { BatteryNotice(battery: battery).padding(.bottom, 156) }
-        .pageCard(isPresented: isEditing, width: RuleEditor.width, top: 72) {
+        .modalCard(isPresented: isEditing, width: RuleEditor.width, top: 40) {
             if let editing {
                 RuleEditor(
                     battery: battery, rule: editing, isNew: !battery.rules.contains { $0.id == editing.id }

@@ -5,14 +5,14 @@ import SwiftUI
 
 /// One day as water: its height is the limit in force. Floats set the limit, edges set the hours.
 struct ScheduleTank: View {
-    let segments: [RuleClock.Segment]
+    let segments: [ScheduleMath.Segment]
     let rules: [ChargeRule]
     /// Minutes after midnight, only on today.
     let now: Int?
-    let onLimit: (RuleClock.Segment, Int) -> Void
+    let onLimit: (ScheduleMath.Segment, Int) -> Void
     let onEdge: (Int, Int) -> Void
     let onDrop: () -> Void
-    let onOpen: (RuleClock.Segment) -> Void
+    let onOpen: (ScheduleMath.Segment) -> Void
 
     static let samples = 343
     static let radius: CGFloat = 14
@@ -47,7 +47,7 @@ struct ScheduleTank: View {
     static func unit(_ height: CGFloat) -> CGFloat { (height - 58) / 100 }
 
     private func clock(_ minute: Int, _ size: CGSize) -> some View {
-        let x: CGFloat = size.width * CGFloat(minute) / CGFloat(RuleClock.day)
+        let x: CGFloat = size.width * CGFloat(minute) / CGFloat(ScheduleMath.day)
         return ZStack(alignment: .topLeading) {
             Rectangle().fill(Color.onTank).frame(width: 1.5, height: size.height).offset(x: x)
             Text(Fmt.clock(minute: minute))
@@ -63,9 +63,9 @@ struct ScheduleTank: View {
     }
 
     /// The design's curve: flat stretches joined by an S, 14 points to each side of a change.
-    static func levels(_ segments: [RuleClock.Segment], width: CGFloat) -> [Double] {
+    static func levels(_ segments: [ScheduleMath.Segment], width: CGFloat) -> [Double] {
         guard width > 0, !segments.isEmpty else { return [] }
-        func x(_ minute: Int) -> CGFloat { width * CGFloat(minute) / CGFloat(RuleClock.day) }
+        func x(_ minute: Int) -> CGFloat { width * CGFloat(minute) / CGFloat(ScheduleMath.day) }
         return (0..<samples).map { i -> Double in
             let at = width * CGFloat(i) / CGFloat(samples - 1)
             for (left, right) in zip(segments, segments.dropFirst()) {
@@ -116,7 +116,7 @@ private struct ScheduleWater: View, Animatable {
 
 /// Cord, float and place of one stretch of the day.
 private struct ScheduleSegment: View {
-    let segment: RuleClock.Segment
+    let segment: ScheduleMath.Segment
     let rule: ChargeRule?
     let size: CGSize
     let index: Int
@@ -131,12 +131,12 @@ private struct ScheduleSegment: View {
     var body: some View {
         let unit: CGFloat = ScheduleTank.unit(size.height)
         let minutes: Int = segment.end - segment.start
-        let width: CGFloat = size.width * CGFloat(minutes) / CGFloat(RuleClock.day)
-        let x: CGFloat = size.width * CGFloat(segment.start + segment.end) / CGFloat(2 * RuleClock.day)
+        let width: CGFloat = size.width * CGFloat(minutes) / CGFloat(ScheduleMath.day)
+        let x: CGFloat = size.width * CGFloat(segment.start + segment.end) / CGFloat(2 * ScheduleMath.day)
         let y: CGFloat = size.height - CGFloat(segment.limit) * unit
         let narrow: Bool = width < 50
         let name: String = segment.place?.title ?? t("Di luar aturan")
-        let hours: String = "\(Fmt.clock(minute: segment.start))–\(Fmt.clock(minute: segment.end % RuleClock.day))"
+        let hours: String = "\(Fmt.clock(minute: segment.start))–\(Fmt.clock(minute: segment.end % ScheduleMath.day))"
         let days: String = rule.map { t("Berlaku %@", Weekdays.summary($0.days)) } ?? t("Batas biasa, dipakai kalau nggak ada aturan")
         ZStack(alignment: .topLeading) {
             Rectangle().fill(Color.float).frame(width: 1.5, height: max(0, y)).position(x: x, y: y / 2)
@@ -167,7 +167,7 @@ private struct ScheduleSegment: View {
                 .focused($focused)
                 .focusEffectDisabled()
                 .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
-                    nudge(press.key == .upArrow ? RuleClock.limitStep : -RuleClock.limitStep)
+                    nudge(press.key == .upArrow ? ScheduleMath.limitStep : -ScheduleMath.limitStep)
                     return .handled
                 }
                 .onKeyPress(.return) {
@@ -178,7 +178,7 @@ private struct ScheduleSegment: View {
                 .accessibilityElement()
                 .accessibilityLabel(t("Batas %@, %@", name, hours))
                 .accessibilityValue("\(segment.limit)%")
-                .accessibilityAdjustableAction { nudge($0 == .increment ? RuleClock.limitStep : -RuleClock.limitStep) }
+                .accessibilityAdjustableAction { nudge($0 == .increment ? ScheduleMath.limitStep : -ScheduleMath.limitStep) }
                 .position(x: x, y: y)
         }
         .motion(Motion.water, value: [Double(x), Double(y)])
@@ -191,7 +191,7 @@ private struct ScheduleSegment: View {
             .onChanged { move in
                 let from = start ?? segment.limit
                 start = from
-                let next = RuleClock.snapLimit(Double(from) - Double(move.translation.height / unit))
+                let next = ScheduleMath.snapLimit(Double(from) - Double(move.translation.height / unit))
                 if next != segment.limit {
                     NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
                     onLimit(next)
@@ -204,7 +204,7 @@ private struct ScheduleSegment: View {
     }
 
     private func nudge(_ by: Int) {
-        onLimit(RuleClock.snapLimit(Double(segment.limit + by)))
+        onLimit(ScheduleMath.snapLimit(Double(segment.limit + by)))
         onDrop()
     }
 }
@@ -221,7 +221,7 @@ private struct ScheduleEdge: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        let x: CGFloat = size.width * CGFloat(minute) / CGFloat(RuleClock.day)
+        let x: CGFloat = size.width * CGFloat(minute) / CGFloat(ScheduleMath.day)
         let shown: Bool = hovering || focused || start != nil
         ZStack {
             Capsule(style: .circular).fill(Color.float).frame(width: 4, height: 44).opacity(shown ? 1 : 0)
@@ -247,13 +247,13 @@ private struct ScheduleEdge: View {
         .focused($focused)
         .focusEffectDisabled()
         .onKeyPress(keys: [.leftArrow, .rightArrow], phases: [.down, .repeat]) { press in
-            nudge(press.key == .rightArrow ? RuleClock.timeStep : -RuleClock.timeStep)
+            nudge(press.key == .rightArrow ? ScheduleMath.timeStep : -ScheduleMath.timeStep)
             return .handled
         }
         .accessibilityElement()
         .accessibilityLabel(t("Pergantian jam"))
         .accessibilityValue(Fmt.clock(minute: minute))
-        .accessibilityAdjustableAction { nudge($0 == .increment ? RuleClock.timeStep : -RuleClock.timeStep) }
+        .accessibilityAdjustableAction { nudge($0 == .increment ? ScheduleMath.timeStep : -ScheduleMath.timeStep) }
         // Low in the water, clear of the floats.
         .position(x: x, y: size.height - 90)
         .motion(Motion.water, value: Double(x))
@@ -265,7 +265,7 @@ private struct ScheduleEdge: View {
             .onChanged { move in
                 let from = start ?? minute
                 start = from
-                let next = RuleClock.snapTime(from + Int(move.translation.width / size.width * CGFloat(RuleClock.day)))
+                let next = ScheduleMath.snapTime(from + Int(move.translation.width / size.width * CGFloat(ScheduleMath.day)))
                 if next != minute {
                     NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
                     onMove(next)

@@ -32,8 +32,8 @@ struct TimeField: View {
         .focusEffectDisabled()
         .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow], phases: [.down, .repeat]) { press in
             switch press.key {
-            case .upArrow: shift(RuleClock.timeStep)
-            case .downArrow: shift(-RuleClock.timeStep)
+            case .upArrow: shift(ScheduleMath.timeStep)
+            case .downArrow: shift(-ScheduleMath.timeStep)
             case .rightArrow: shift(60)
             default: shift(-60)
             }
@@ -44,13 +44,13 @@ struct TimeField: View {
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityValue(Fmt.clock(minute: minute))
-        .accessibilityAdjustableAction { shift($0 == .increment ? RuleClock.timeStep : -RuleClock.timeStep) }
+        .accessibilityAdjustableAction { shift($0 == .increment ? ScheduleMath.timeStep : -ScheduleMath.timeStep) }
     }
 
     private var arrows: some View {
         VStack(spacing: 0) {
-            step(.chevronUp, RuleClock.timeStep)
-            step(.chevronDown, -RuleClock.timeStep)
+            step(.chevronUp, ScheduleMath.timeStep)
+            step(.chevronDown, -ScheduleMath.timeStep)
         }
         .padding(.trailing, 8)
         .opacity(hovering || focused ? 1 : 0)
@@ -65,8 +65,8 @@ struct TimeField: View {
     }
 
     private func shift(_ by: Int) {
-        let snapped = RuleClock.snapTime(minute + by)
-        minute = (snapped % RuleClock.day + RuleClock.day) % RuleClock.day
+        let snapped = ScheduleMath.snapTime(minute + by)
+        minute = (snapped % ScheduleMath.day + ScheduleMath.day) % ScheduleMath.day
     }
 
     private var drag: some Gesture {
@@ -74,8 +74,8 @@ struct TimeField: View {
             .onChanged { move in
                 let from = dragStart ?? minute
                 dragStart = from
-                let next = RuleClock.snapTime(from - Int(move.translation.height / 8) * RuleClock.timeStep)
-                minute = (next % RuleClock.day + RuleClock.day) % RuleClock.day
+                let next = ScheduleMath.snapTime(from - Int(move.translation.height / 8) * ScheduleMath.timeStep)
+                minute = (next % ScheduleMath.day + ScheduleMath.day) % ScheduleMath.day
             }
             .onEnded { _ in dragStart = nil }
     }

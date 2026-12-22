@@ -1,9 +1,9 @@
 import AwetCore
 import Foundation
 
-/// The time arithmetic of charge rules. A rule added later wins where two overlap; a rule that ends before it
-/// starts runs into the next day and belongs to the day it started on.
-enum RuleClock {
+/// What the schedule draws and drags: stretches of a day, snapping and overlaps. Which rule is in force comes from
+/// `[ChargeRule].active(at:)`.
+enum ScheduleMath {
     static let day = 1440
     static let week = 7 * day
     static let timeStep = 15
@@ -25,26 +25,10 @@ enum RuleClock {
         var otherWins: Bool
     }
 
-    /// 1 = Monday ... 7 = Sunday.
-    static func weekday(_ date: Date, calendar: Calendar = .current) -> Int {
-        (calendar.component(.weekday, from: date) + 5) % 7 + 1
-    }
-
-    static func minute(_ date: Date, calendar: Calendar = .current) -> Int {
-        calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
-    }
-
-    static func applies(_ rule: ChargeRule, day weekday: Int, minute: Int) -> Bool {
-        guard rule.enabled else { return false }
-        if rule.startMinute <= rule.endMinute {
-            return rule.days.contains(weekday) && minute >= rule.startMinute && minute < rule.endMinute
-        }
-        let yesterday = weekday == 1 ? 7 : weekday - 1
-        return (rule.days.contains(weekday) && minute >= rule.startMinute) || (rule.days.contains(yesterday) && minute < rule.endMinute)
-    }
-
-    static func active(_ rules: [ChargeRule], at date: Date) -> ChargeRule? {
-        rules.last { applies($0, day: weekday(date), minute: minute(date)) }
+    /// A date with this weekday and minute, to ask the shared rules which one is in force. 1 January 2024 was a Monday.
+    static func date(day weekday: Int, minute: Int, calendar: Calendar = .current) -> Date {
+        let parts = DateComponents(year: 2024, month: 1, day: weekday, hour: minute / 60, minute: minute % 60)
+        return calendar.date(from: parts) ?? .distantPast
     }
 
     static func segments(_ rules: [ChargeRule], day weekday: Int, fallback: Int) -> [Segment] {
@@ -56,7 +40,7 @@ enum RuleClock {
         let sorted = cuts.sorted()
         var list: [Segment] = []
         for (start, end) in zip(sorted, sorted.dropFirst()) {
-            let rule = rules.last { applies($0, day: weekday, minute: start) }
+            let rule = rules.active(at: date(day: weekday, minute: start))
             if let last = list.last, last.ruleID == rule?.id {
                 list[list.count - 1].end = end
             } else {
@@ -117,11 +101,12 @@ enum RuleClock {
     /// Enabled rules that share time with `candidate`, and which one is used there.
     static func overlaps(_ candidate: ChargeRule, in rules: [ChargeRule]) -> [Overlap] {
         let mine = ranges(candidate)
-        let position = rules.firstIndex { $0.id == candidate.id } ?? rules.count
-        return rules.enumerated().compactMap { index, rule in
-            guard rule.id != candidate.id, rule.enabled, ranges(rule).contains(where: { other in mine.contains { $0.overlaps(other) } })
-            else { return nil }
-            return Overlap(rule: rule, otherWins: index > position)
+        return rules.compactMap { rule in
+            guard rule.id != candidate.id, rule.enabled else { return nil }
+            let shared = ranges(rule).flatMap { other in mine.filter { $0.overlaps(other) }.map { max($0.lowerBound, other.lowerBound) } }
+            guard let first = shared.min() else { return nil }
+            let used = [candidate, rule].active(at: date(day: first / day + 1, minute: first % day))
+            return Overlap(rule: rule, otherWins: used?.id == rule.id)
         }
     }
 }

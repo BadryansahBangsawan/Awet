@@ -36,10 +36,10 @@ private struct PanelContent: View {
         let battery = services.battery
         VStack(spacing: 8) {
             if let status = battery.status {
-                let face = PanelFace(status)
+                let face = BatteryFace(status)
                 tank(face)
-                PanelFlow(face: face) { await battery.setMode($0) }
-                if face.trouble == .none { PanelDisk(open: open) } else { PanelTrouble(trouble: face.trouble) }
+                PowerFlow(face: face, width: 280, compact: true) { await battery.setMode($0) }
+                if face.need == .nothing { PanelDisk(open: open) } else { PanelTrouble(need: face.need) }
             } else {
                 missing
                 PanelDisk(open: open)
@@ -63,11 +63,12 @@ private struct PanelContent: View {
         .background(Color.canvas)
     }
 
-    private func tank(_ face: PanelFace) -> some View {
-        let floats: [TankFloat] = face.canLimit ? PanelLimits(battery: services.battery).floats(face) : []
+    private func tank(_ face: BatteryFace) -> some View {
+        let canLimit: Bool = face.need == .nothing || face.need == .cutoffFailed
+        let floats: [TankFloat] = canLimit ? LimitEditor(battery: services.battery).floats(face) : []
         return Tank(
             level: face.level, label: t("Baterai"), spoken: face.spoken, number: TankNumber(face.percent, size: 84),
-            status: face.status, flows: face.isFlowing, showsScale: true, floats: floats, action: { open(.battery) })
+            status: face.status, flows: face.isCharging, showsScale: true, floats: floats, action: { open(.battery) })
             .frame(width: 280, height: 214)
     }
 
@@ -121,7 +122,7 @@ private struct PanelDisk: View {
 
 /// Stands in for the disk row while the limit is not holding.
 private struct PanelTrouble: View {
-    let trouble: PanelFace.Trouble
+    let need: BatteryFace.Need
     @Environment(\.services) private var services: AppServices
     @State private var isBusy = false
     @State private var copied = false
@@ -135,11 +136,11 @@ private struct PanelTrouble: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            switch trouble {
-            case .stillCharging:
+            switch need {
+            case .cutoffFailed:
                 RoundButton(copied ? .check : .copy, label: t("Salin laporan"), size: 32, look: .inset) { copy() }
                 PillButton(t("Coba lagi"), height: 32, isBusy: isBusy) { run { await services.battery.retryCutoff() } }
-            case .helperMissing:
+            case .helper:
                 PillButton(t("Pasang"), height: 32, isBusy: isBusy) { run { await services.battery.installHelper() } }
             default:
                 EmptyView()
@@ -148,12 +149,12 @@ private struct PanelTrouble: View {
     }
 
     private var message: String {
-        switch trouble {
-        case .stillCharging: t("Cabut dulu colokannya")
-        case .helperMissing: t("Izin baterai belum ada")
+        switch need {
+        case .cutoffFailed: t("Cabut dulu colokannya")
+        case .helper: t("Izin baterai belum ada")
         case .conflict(let app): t("Tutup %@ biar Awet bisa ngatur", app)
         case .unsupported: t("Cas di Mac ini nggak bisa diatur")
-        case .none: ""
+        case .nothing: ""
         }
     }
 

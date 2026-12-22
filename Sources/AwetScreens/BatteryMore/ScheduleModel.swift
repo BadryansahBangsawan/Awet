@@ -17,11 +17,11 @@ final class ScheduleModel {
     var rules: [ChargeRule] { battery.rules.map { draft[$0.id] ?? $0 } }
     var fallback: Int { draftLimit ?? battery.settings.limit }
 
-    func segments(day: Int) -> [RuleClock.Segment] { RuleClock.segments(rules, day: day, fallback: fallback) }
+    func segments(day: Int) -> [ScheduleMath.Segment] { ScheduleMath.segments(rules, day: day, fallback: fallback) }
 
-    func setLimit(_ segment: RuleClock.Segment, to limit: Int) {
+    func setLimit(_ segment: ScheduleMath.Segment, to limit: Int) {
         if let rule = rules.first(where: { $0.id == segment.ruleID }) {
-            draft[rule.id] = RuleClock.limited(rule, to: limit)
+            draft[rule.id] = ScheduleMath.limited(rule, to: limit)
         } else {
             draftLimit = limit
         }
@@ -31,7 +31,7 @@ final class ScheduleModel {
     func moveEdge(day: Int, index: Int, to minute: Int) {
         let segments = segments(day: day)
         guard segments.indices.contains(index), index > 0 else { return }
-        for rule in RuleClock.moveEdge(rules, between: segments[index - 1], and: segments[index], to: minute) {
+        for rule in ScheduleMath.moveEdge(rules, between: segments[index - 1], and: segments[index], to: minute) {
             draft[rule.id] = rule
         }
     }
