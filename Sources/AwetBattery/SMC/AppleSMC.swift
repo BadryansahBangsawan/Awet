@@ -7,6 +7,7 @@ package final class AppleSMC: SMCAccess, @unchecked Sendable {
     private enum Offset { static let key = 0, size = 28, type = 32, attributes = 36, result = 40, command = 42, data = 48 }
     private enum Command: UInt8 { case read = 5, write = 6, info = 9 }
     private static let structSize = 80
+    private static let keyNotFound: UInt8 = 0x84
 
     private let connection: io_connect_t
     private let lock = NSLock()
@@ -25,6 +26,10 @@ package final class AppleSMC: SMCAccess, @unchecked Sendable {
 
     package func info(_ key: String) -> SMCKeyInfo? {
         lock.withLock { lookUp(key) }
+    }
+
+    package func lacks(_ key: String) -> Bool {
+        lock.withLock { ask(.info, key: key, size: 0)?[Offset.result] == Self.keyNotFound }
     }
 
     package func bytes(_ key: String) -> [UInt8]? {
@@ -52,7 +57,13 @@ package final class AppleSMC: SMCAccess, @unchecked Sendable {
         return info
     }
 
+    /// The reply of a request that worked.
     private func call(_ command: Command, key: String, size: Int, payload: [UInt8] = []) -> [UInt8]? {
+        ask(command, key: key, size: size, payload: payload).flatMap { $0[Offset.result] == 0 ? $0 : nil }
+    }
+
+    /// Any reply of the firmware, a refusal included.
+    private func ask(_ command: Command, key: String, size: Int, payload: [UInt8] = []) -> [UInt8]? {
         let name = Array(key.utf8)
         guard name.count == 4, payload.count <= 32 else { return nil }
         var request = [UInt8](repeating: 0, count: Self.structSize)
@@ -64,6 +75,6 @@ package final class AppleSMC: SMCAccess, @unchecked Sendable {
         var reply = [UInt8](repeating: 0, count: Self.structSize)
         var replySize = Self.structSize
         let status = IOConnectCallStructMethod(connection, 2, request, Self.structSize, &reply, &replySize)
-        return status == kIOReturnSuccess && reply[Offset.result] == 0 ? reply : nil
+        return status == kIOReturnSuccess ? reply : nil
     }
 }

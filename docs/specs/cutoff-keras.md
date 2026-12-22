@@ -1,6 +1,6 @@
 # Spec: hard cutoff
 
-Status: draft, 2026-12-22. Part of `app-gabungan.md`. No code before the design is approved.
+Status: built and proven in a simulator, 2026-12-22. Not yet run on real hardware: `../hardware-test.md`. Part of `app-gabungan.md`.
 
 **Owner's request:** the cutoff must be aggressive and solid. With another app, the battery still gained a little while the Mac
 ran from the adapter.
@@ -38,6 +38,14 @@ does not treat a level above the limit as a fault while the firmware names a hol
   again on wake. On quit, crash, uninstall or a level under the safe floor it restores normal charging.
 - **One controller only.** Awet finds BatFi, AlDente, batt and Apple's own limit and asks to turn them off before it starts.
 - **Cannot promise:** exactly 0 mA at every instant, a hold while the Mac is off, or stopping macOS's own calibration charge.
+
+## Settled while building (2026-12-22)
+
+- Before sleep the helper stops charging and waits up to 25 seconds for the proof; macOS allows 30.
+- A limit that was passed while the Mac slept is told once after waking.
+- A temporary place (a mode with an end time) counts as present until it ends, also after a restart.
+- The limit keeps working when Awet is closed. A removed app gives normal charging back.
+- With FileVault nothing runs before the login after a restart, so charging is normal until then.
 
 ## Done when
 

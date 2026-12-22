@@ -20,6 +20,7 @@ public final class RoomRegistry {
         BatteryMoreRooms.register(in: registry)
         CleanupRooms.register(in: registry)
         AppsRooms.register(in: registry)
+        SetupRooms.register(in: registry)
         MacRooms.register(in: registry)
         SettingsRooms.register(in: registry)
         SearchRoom.register(in: registry)

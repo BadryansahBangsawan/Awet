@@ -3,6 +3,20 @@ import Foundation
 
 package enum EngineEvent: Sendable, Equatable { case tick, willSleep, didWake, retry }
 
+/// What the engine must not forget when the helper is restarted.
+package struct EngineMemory: Codable, Sendable, Equatable {
+    package var stopSeconds: Double?
+    package var restingAtFull = false
+    package var filling: Bool?
+    package var limit: Int?
+    package init(stopSeconds: Double? = nil, restingAtFull: Bool = false, filling: Bool? = nil, limit: Int? = nil) {
+        self.stopSeconds = stopSeconds
+        self.restingAtFull = restingAtFull
+        self.filling = filling
+        self.limit = limit
+    }
+}
+
 /// Everything a decision may depend on. The engine reads no clock, file or hardware itself.
 package struct EngineInput: Sendable {
     package var now: Date

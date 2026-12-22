@@ -166,6 +166,7 @@ struct LiveAgentServiceTests {
         let home = try TempHome.make()
         defer { try? FileManager.default.removeItem(at: home) }
         let watcher = FakeWatcher()
+        try TempHome.installExecutable(home.appendingPathComponent(".local/bin/claude"))
         let service = LiveAgentService(dependencies: makeDependencies(
             home: home, watcher: watcher, now: now, isAlive: { $0 == 5100 }
         ))
@@ -276,6 +277,115 @@ struct LiveAgentServiceTests {
         service.open(session)
         #expect(service.chatTool == .codex)
         #expect(service.projectFolder?.path == "/home/person/project")
+    }
+
+    @Test func nothingIsReadBeforeStartAndNothingRunsWithoutATool() throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try TempHome.write(home.appendingPathComponent(".claude/sessions/4242.json"), Fixtures.claudeSession(
+            pid: 4242, id: "sess-live", cwd: home.path, startedAtMs: Fixtures.startedEpoch * 1000, status: "busy"
+        ))
+        let watcher = FakeWatcher()
+        let launcher = FakeLauncher()
+        let service = LiveAgentService(dependencies: makeDependencies(
+            home: home, launcher: launcher, watcher: watcher, isAlive: { $0 == 4242 }
+        ))
+        #expect(service.sessions.isEmpty)
+
+        service.start()
+        defer { service.stop() }
+
+        #expect(service.sessions.isEmpty)
+        #expect(watcher.starts == 0)
+        #expect(launcher.requests.isEmpty)
+    }
+
+    @Test func codexIsAskedAtMostEveryFiveMinutes() async throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try TempHome.installExecutable(home.appendingPathComponent(".local/bin/codex"))
+        let launcher = FakeLauncher()
+        let clock = TestClock()
+        let service = LiveAgentService(dependencies: makeDependencies(
+            home: home, launcher: launcher, codexTimeout: 60, clock: clock
+        ))
+
+        // Two screens asking at once share one server.
+        let first = Task { await service.refreshQuotas() }
+        let second = Task { await service.refreshQuotas() }
+        await answerCodex(launcher, count: 1)
+        await first.value
+        await second.value
+        #expect(launcher.processes.count == 1)
+        #expect(service.quotas.map(\.tool) == [.codex])
+
+        clock.advance(299)
+        await service.refreshQuotas()
+        #expect(launcher.processes.count == 1)
+        #expect(service.quotas.map(\.tool) == [.codex])
+
+        clock.advance(2)
+        let third = Task { await service.refreshQuotas() }
+        await answerCodex(launcher, count: 2)
+        await third.value
+        #expect(launcher.processes.count == 2)
+    }
+
+    @Test func anUnansweredQuotaCanBeAskedAgainSoon() async throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try TempHome.installExecutable(home.appendingPathComponent(".local/bin/codex"))
+        let launcher = FakeLauncher()
+        let clock = TestClock()
+        let service = LiveAgentService(dependencies: makeDependencies(home: home, launcher: launcher, clock: clock))
+
+        await service.refreshQuotas()
+        await service.refreshQuotas()
+        #expect(launcher.processes.count == 1)
+        clock.advance(31)
+        await service.refreshQuotas()
+        #expect(launcher.processes.count == 2)
+    }
+
+    @Test func aSessionChangeRefreshesTheQuotaOnlyWhenItIsOld() async throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try TempHome.installExecutable(home.appendingPathComponent(".local/bin/claude"))
+        let config = home.appendingPathComponent(".claude.json")
+        try TempHome.write(config, Fixtures.claudeConfig(fetchedAtMs: Fixtures.nowEpoch * 1000))
+        let watcher = FakeWatcher()
+        let clock = TestClock()
+        let service = LiveAgentService(dependencies: makeDependencies(
+            home: home, watcher: watcher, isAlive: { $0 == 5100 }, clock: clock
+        ))
+        service.start()
+        defer { service.stop() }
+        await service.quotaTask?.value
+        #expect(service.quotas.count == 1)
+
+        try FileManager.default.removeItem(at: config)
+        try TempHome.write(home.appendingPathComponent(".claude/sessions/5100.json"), Fixtures.claudeSession(
+            pid: 5100, id: "s", cwd: home.path, startedAtMs: Fixtures.startedEpoch * 1000, status: "busy"
+        ))
+        watcher.fire()
+        #expect(await waitFor { service.sessions.first?.state == .working })
+        await service.quotaTask?.value
+        #expect(service.quotas.count == 1)
+
+        clock.advance(301)
+        try TempHome.write(home.appendingPathComponent(".claude/sessions/5100.json"), Fixtures.claudeSession(
+            pid: 5100, id: "s", cwd: home.path, startedAtMs: Fixtures.startedEpoch * 1000, status: "idle"
+        ))
+        watcher.fire()
+        #expect(await waitFor { service.sessions.first?.state == .done })
+        await service.quotaTask?.value
+        #expect(service.quotas.isEmpty)
+    }
+
+    private func answerCodex(_ launcher: FakeLauncher, count: Int) async {
+        #expect(await waitFor { launcher.processes.count == count })
+        launcher.lastProcess?.emit(Fixtures.codexInitializeResponse)
+        launcher.lastProcess?.emit(Fixtures.codexRateLimitsResponse)
     }
 
     private func collect(_ stream: AsyncStream<ChatEvent>) async -> [ChatEvent] {

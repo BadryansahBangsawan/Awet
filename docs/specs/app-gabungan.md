@@ -1,6 +1,6 @@
 # Spec: Awet, one Mac care app
 
-Status: draft. Name **Awet** and logo **Dua bejana** approved by the owner on 2026-12-22. No code before checkpoint B.
+Status: built, not released. Name **Awet** and logo **Dua bejana** approved by the owner on 2026-12-22. 
 Uninstall and junk scan are reworked: see `hapus-tuntas.md`.
 Scope (owner, 2026-12-22): three things, all solid: cleaning, battery cutoff (`cutoff-keras.md`) and the island with its mascot (`island-maskot.md`).
 Replaces the standalone battery app: `app-baterai.md` stays the source for the battery features (its table still applies).
@@ -25,7 +25,7 @@ Disk: water is used space, sand at the bottom is what can safely go, and cleanin
 | Mac | performance, startup items, local snapshots, protection, Apple features | Performance, Protection, Apple features |
 | Setelan | scheduled cleaning, exclusions, history, language, permissions | Settings, schedule card in the sidebar |
 
-Outside the window, also kept: menu bar monitor (now the popover), Finder service "Uninstall with Sift", `sift-cli`.
+Outside the window, also kept: menu bar monitor (now the popover), Finder service "Hapus pakai Awet". `sift-cli` stays in Sift's own public repository; Awet does not ship a second copy.
 
 Peers read: CleanMyMac has six modules (MacStories review), Mole's menu has five entries (`mole` script, lines 237-241),
 Pearcleaner has ten pages (`AppState.swift`, `CurrentPage`). Uninstalling has its own entry in 3 of 3, cleanup in 2 of 3.
@@ -112,11 +112,10 @@ because Pairdraw refuses links above 10,000 nodes in a file).
 - A failed cutoff says "Masih ngecas" and offers retry, unplug and a copyable report. It never shows the limit as holding.
 - File kembar always keeps one copy (lock); Foto mirip keeps the best shot (star).
 
-## Open before code
+## Settled while building (2026-12-22)
 
-- The design was approved on 2026-12-22, and login and chat data are ticked by default on uninstall (they go to the Trash).
-- This Mac has the Command Line Tools but no Xcode: `sift-cli` builds here, the app and its tests (`scripts/check.sh`) do not.
-- Not drawn, build from the same parts: inner pages of Settings (exclusions, history, language), app update in progress and failed, uninstall failed.
-- Changing the bundle identifier or name affects Sift's installed copies: Full Disk Access must be granted again, and Sparkle updates must keep the current public key. Decide the migration before the first release.
-- The privileged helper is untested without a Developer ID certificate.
-- Sift ships in 13 languages; every new string needs them.
+- Login and chat data are ticked by default on uninstall; they go to the Trash.
+- Awet is a new app (`com.awet.app`) with new permissions; Sift keeps its own updates (`../adr/0001-foundation.md`).
+- Two languages: Indonesian and English. Sift's other eleven are not carried over.
+- Added later: the room Setup (`setup-kerja.md`) and the SSD tab in Mac (`jaga-ssd.md`).
+- The battery helper works without a Developer ID in the simulator; the real Mac is `../hardware-test.md`.

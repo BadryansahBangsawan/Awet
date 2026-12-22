@@ -2,9 +2,9 @@ import AwetCore
 import AwetUI
 import SwiftUI
 
-/// The six places of the main window, in rail order.
+/// The seven places of the main window, in rail order.
 public enum Room: String, CaseIterable, Sendable, Identifiable {
-    case summary, battery, cleanup, apps, mac, settings
+    case summary, battery, cleanup, apps, setup, mac, settings
     public var id: String { rawValue }
 
     public var title: String {
@@ -13,6 +13,7 @@ public enum Room: String, CaseIterable, Sendable, Identifiable {
         case .battery: t("Baterai")
         case .cleanup: t("Bersihkan")
         case .apps: t("Aplikasi")
+        case .setup: t("Setup")
         case .mac: t("Mac")
         case .settings: t("Setelan")
         }

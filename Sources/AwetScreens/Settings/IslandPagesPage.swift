@@ -32,6 +32,7 @@ struct IslandPagesPage: View {
         case .controls: (t("Kontrol"), .slidersHorizontal)
         case .tools: (t("Alat"), .wrench)
         case .watch: (t("Pantau"), .eye)
+        case .setups: (t("Setup"), .appWindow)
         }
     }
 

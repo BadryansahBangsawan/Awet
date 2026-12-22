@@ -229,7 +229,8 @@ func makeDependencies(
     now: Date = Date(timeIntervalSince1970: Fixtures.nowEpoch),
     pathVariable: String? = nil,
     isAlive: @escaping @Sendable (Int32) -> Bool = { _ in false },
-    codexTimeout: TimeInterval = 0.05
+    codexTimeout: TimeInterval = 0.05,
+    clock: TestClock? = nil
 ) -> AgentServiceDependencies {
     AgentServiceDependencies(
         homeDirectory: home,
@@ -237,8 +238,25 @@ func makeDependencies(
         launcher: launcher,
         watcher: watcher,
         isProcessAlive: isAlive,
-        now: { now },
+        now: { clock?.now ?? now },
         claudeQuotaReader: { url, date in ClaudeQuotaFile.read(configURL: url, now: date) },
         codexQuotaReader: CodexQuotaReader(launcher: launcher, timeout: codexTimeout)
     )
+}
+
+final class TestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var date = Date(timeIntervalSince1970: Fixtures.nowEpoch)
+
+    var now: Date {
+        lock.lock()
+        defer { lock.unlock() }
+        return date
+    }
+
+    func advance(_ seconds: TimeInterval) {
+        lock.lock()
+        date = date.addingTimeInterval(seconds)
+        lock.unlock()
+    }
 }

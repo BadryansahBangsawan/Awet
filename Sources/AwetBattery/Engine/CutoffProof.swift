@@ -17,6 +17,8 @@ struct CutoffProof {
     private var startedAt: TimeInterval
     private var lastCommandAt: TimeInterval
     private var lastSampleAt: TimeInterval
+    /// The first measurement without current of the present quiet stretch.
+    private(set) var quietSince: TimeInterval?
     private var quiet = 0
     private var loud = 0
 
@@ -32,6 +34,7 @@ struct CutoffProof {
         lastSampleAt = measuredAt
         if currentMA <= Self.noiseMA {
             quiet += 1
+            quietSince = quietSince ?? measuredAt
             loud = 0
             isFlowing = false
             if quiet >= Self.samplesToSettle || measuredAt - startedAt >= Self.lateSample { isHeld = true }
@@ -41,6 +44,7 @@ struct CutoffProof {
         loud += 1
         // One stray sample does not undo a proven hold.
         if isHeld, loud < 2 { return false }
+        quietSince = nil
         isFlowing = true
         if isHeld {
             isHeld = false

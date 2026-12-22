@@ -11,16 +11,20 @@ final class HelperBench {
     var lowPowerSwitches: [Bool] = []
     /// What macOS would do with the helper's requests.
     private(set) var keepsAwake = false
-    private(set) var bookedWake: Date?
+    /// macOS keeps every wake it was asked for, and can only cancel all of them.
+    private var bookedWakes: [Date] = []
+    var bookedWake: Date? { bookedWakes.filter { $0.timeIntervalSince1970 > mac.uptime }.min() }
     var refusesWakes = false
     var wakesByTimer = true
     var system = "26.6.2"
+    var app = AppPresence.present
     private(set) var core: HelperCore!
 
     init(level: Double, limit: Int = 80, supported: Bool = true) {
         mac = SimulatedMac(level: level)
         var state = HelperState()
-        state.settings.limit = limit
+        state.settings = ChargeSettings()
+        state.settings?.limit = limit
         HelperStore(folder: folder).save(state)
         restart(supported: supported)
     }
@@ -39,10 +43,11 @@ final class HelperBench {
                 setLowPowerMode: { [unowned self] in lowPowerSwitches.append($0) },
                 setKeepAwake: { [unowned self] in keepsAwake = $0 },
                 scheduleWake: { [unowned self] in
-                    if !refusesWakes { bookedWake = $0 }
+                    if !refusesWakes { bookedWakes.append($0) }
                     return !refusesWakes
                 },
-                cancelWake: { [unowned self] in bookedWake = nil }, wokenByTimer: { [unowned self] in wakesByTimer }, system: system,
+                cancelWake: { [unowned self] in bookedWakes = [] }, wokenByTimer: { [unowned self] in wakesByTimer }, system: system,
+                findApp: { [unowned self] _ in app },
                 now: { [mac] in Date(timeIntervalSince1970: mac.uptime) }, uptime: { [mac] in mac.uptime }))
     }
 
@@ -57,17 +62,27 @@ final class HelperBench {
     /// Sleeps with the lid closed. Only a booked wake ends the sleep, `late` seconds after it is due, and each dark wake
     /// lasts 20 s and ends without a warning.
     func sleep(hours: Double, late: TimeInterval = 1) {
-        let end = mac.uptime + hours * 3600
         mac.lidClosed = true
         core.prepareForSleep { mac.advance($0) }
+        sleepOn(hours: hours, late: late)
+    }
+
+    func sleepOn(hours: Double, late: TimeInterval = 1) {
+        let end = mac.uptime + hours * 3600
         mac.isFullyAwake = false
         while mac.uptime < end {
-            let wake = bookedWake.map { $0.timeIntervalSince1970 + late } ?? end
-            bookedWake = nil
+            let wake = takeBookedWake().map { $0.timeIntervalSince1970 + late } ?? end
             mac.advance(max(0, min(wake, end) - mac.uptime))
             guard mac.uptime < end else { break }
             for _ in 0..<10 { mac.advance(core.tick()) }
         }
+    }
+
+    /// The wake macOS would carry out next. It is used up by asking.
+    func takeBookedWake() -> Date? {
+        let next = bookedWake
+        bookedWakes.removeAll { $0 == next }
+        return next
     }
 
     func wakeUp() {
@@ -98,6 +113,158 @@ final class HelperBench {
         #expect(bench.mac.isNormal)
         bench.run(20)
         #expect(bench.phase == .batteryOnly)
+    }
+
+    @Test func aNewHelperTouchesNothingBeforeItKnowsTheLimit() throws {
+        let bench = HelperBench(level: 96)
+        try FileManager.default.removeItem(at: bench.folder)
+        bench.restart()
+        bench.run(120)
+        #expect(bench.mac.isNormal)
+        #expect(!bench.mac.writes.contains(.cutCHIE) && !bench.mac.writes.contains(.stopCHTE))
+        var settings = ChargeSettings()
+        settings.limit = 100
+        bench.core.run(.apply(settings))
+        bench.run(120)
+        #expect(!bench.mac.writes.contains(.cutCHIE))
+        #expect(bench.phase != .helperMissing)
+    }
+
+    @Test func saysWhenOnlyTheNumberOfMacOSIsAboveTheLimit() {
+        let bench = HelperBench(level: 75)
+        bench.mac.shownPercent = 82
+        bench.run(120)
+        #expect(bench.core.snapshot().status?.shownPercentIsBehind == true)
+        #expect(bench.core.history(since: .distantPast).events.isEmpty)
+        bench.mac.shownPercent = 76
+        bench.run(20)
+        #expect(bench.core.snapshot().status?.shownPercentIsBehind == nil)
+    }
+
+    // MARK: Awet was deleted
+
+    @Test func aDeletedAppGivesChargingBackAndEndsTheHelper() {
+        let bench = HelperBench(level: 95)
+        bench.core.appIsHere("/Applications/Awet.app")
+        bench.run(30)
+        #expect(bench.mac.adapterKeySet)
+        bench.app = .missing
+        bench.run(5 * 60)
+        #expect(!bench.core.shouldLeave && !bench.mac.isNormal)
+        bench.run(6 * 60)
+        #expect(bench.core.shouldLeave)
+        #expect(bench.core.shutDown() && bench.mac.isNormal)
+        // The Mac restarts, and launchd starts the helper once more.
+        bench.restart()
+        bench.run(120)
+        #expect(bench.mac.isNormal && !bench.core.shouldLeave)
+        // The app is back and calls.
+        bench.app = .present
+        bench.core.appIsHere("/Applications/Awet.app")
+        bench.run(30)
+        #expect(bench.mac.adapterKeySet)
+    }
+
+    @Test func anUpdateOrAnUnmountedDiskKeepsTheLimit() {
+        let bench = HelperBench(level: 79.8)
+        bench.core.appIsHere("/Applications/Awet.app")
+        for _ in 0..<5 {
+            bench.app = .missing
+            bench.run(8 * 60)
+            bench.app = .present
+            bench.run(2 * 60)
+        }
+        bench.app = .unknown
+        bench.run(3 * 3600)
+        #expect(!bench.core.shouldLeave && bench.mac.stopKeySet)
+    }
+
+    @Test func anAppThatStillTalksIsNotGone() {
+        let bench = HelperBench(level: 79.8)
+        bench.core.appIsHere("/Users/a/Downloads/Awet.app")
+        bench.app = .missing
+        for _ in 0..<60 {
+            bench.run(60)
+            bench.core.appIsHere("/Applications/Awet.app")
+        }
+        #expect(!bench.core.shouldLeave)
+    }
+
+    @Test func looksForTheAppOnTheRightDisk() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("awet-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = root.appendingPathComponent("Awet.app").path
+        #expect(AppPresence.look(at: app) == .missing)
+        try FileManager.default.createDirectory(atPath: app, withIntermediateDirectories: true)
+        #expect(AppPresence.look(at: app) == .present)
+        #expect(AppPresence.look(at: "/Users/a/.Trash/Awet.app") == .missing)
+        // Not mounted: no folder, or an empty one left behind.
+        #expect(AppPresence.look(at: "/Volumes/No such disk/Awet.app") == .unknown)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("Disk"), withIntermediateDirectories: true)
+        #expect(AppPresence.look(at: root.path + "/Disk/Awet.app", volumes: root.path) == .unknown)
+        #expect(AppPresence.bundle(ofProgram: "/Volumes/A B/Awet.app/Contents/MacOS/Awet") == "/Volumes/A B/Awet.app")
+        #expect(AppPresence.bundle(ofProgram: "/usr/bin/true") == nil)
+        #expect(!AppPresence.isLasting("/private/var/folders/x/AppTranslocation/1/d/Awet.app"))
+    }
+
+    // MARK: The emergency restore
+
+    @Test func theEmergencyRestoreStopsALivingHelperFirst() {
+        let bench = HelperBench(level: 95)
+        bench.run(30)
+        #expect(bench.mac.adapterKeySet && bench.mac.stopKeySet)
+        var isRunning = true, stopAsked = false
+        let hardware = ChargeHardware(stop: .chte, adapter: .chie, hasLED: true)
+        let result = EmergencyRestore(
+            isHelperRunning: { isRunning }, stopHelper: { stopAsked = true },
+            restore: { ChargeController(smc: bench.mac, hardware: hardware).restore() },
+            wait: { seconds in
+                bench.run(seconds)
+                if stopAsked, bench.mac.uptime > 1040 { isRunning = false }
+            }).run()
+        #expect(result == .restored)
+        if isRunning { bench.run(60) }
+        #expect(bench.mac.isNormal)
+    }
+
+    @Test func theEmergencyRestoreDoesNotClaimWhatItCannotKeep() {
+        var restores = 0
+        let stuck = EmergencyRestore(isHelperRunning: { true }, stopHelper: {}, restore: { restores += 1; return true }, wait: { _ in })
+        #expect(stuck.run() == .helperStillRuns && restores == 0)
+        let refused = EmergencyRestore(isHelperRunning: { false }, stopHelper: {}, restore: { false }, wait: { _ in })
+        #expect(refused.run() == .notRestored)
+    }
+
+    @Test func onlyOneHelperHoldsTheLock() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("awet-test-\(UUID().uuidString)/helper.lock")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        #expect(!HelperLock.isHeld(file))
+        var lock = HelperLock(file: file)
+        #expect(lock != nil && HelperLock.isHeld(file) && HelperLock(file: file) == nil)
+        lock = nil
+        _ = lock
+        #expect(!HelperLock.isHeld(file))
+    }
+
+    @Test func aRestoreThatHangsDoesNotKeepTheHelperAlive() {
+        let release = DispatchSemaphore(value: 0)
+        var left: [Bool] = []
+        attempt(within: 0.05, { release.wait(); return true }) { left.append($0) }
+        release.signal()
+        attempt(within: 5, { true }) { left.append($0) }
+        #expect(left == [false, true])
+    }
+
+    @Test(arguments: [true, false])
+    func aChargeFromTheFloorIsStoppedDuringSleep(isReadable: Bool) {
+        let bench = HelperBench(level: 8)
+        bench.run(10)
+        bench.mac.unreadable = !isReadable
+        bench.core.prepareForSleep { bench.mac.advance($0) }
+        bench.mac.unreadable = false
+        bench.sleepOn(hours: 8)
+        #expect(bench.mac.level >= 20 && bench.mac.level < 40)
+        #expect(bench.mac.stopKeySet)
     }
 
     @Test func shuttingDownRestoresCharging() {
@@ -175,7 +342,7 @@ final class HelperBench {
         let bench = HelperBench(level: 50, limit: 60)
         try Data("{\"settings\":".utf8).write(to: bench.folder.appendingPathComponent("state.json"))
         bench.restart()
-        #expect(bench.core.snapshot().settings == ChargeSettings())
+        #expect(bench.core.snapshot().settings == nil)
     }
 
     @Test func lowPowerModeFollowsTheLevelAndIsPutBackOnExit() {

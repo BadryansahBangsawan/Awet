@@ -10,6 +10,7 @@ struct SettingsHome: View {
     @Environment(Navigator.self) private var navigator: Navigator
     @State private var model = SettingsModel()
     @State private var asksAppearance = false
+    @State private var asksNotices = false
     /// The setting a search result pointed at, ringed for a moment.
     @State private var spotlight: SettingsRoute.Tile?
 
@@ -33,6 +34,7 @@ struct SettingsHome: View {
         .frame(width: roomSize.width, height: roomSize.height)
         .notice($model.notice)
         .modalCard(isPresented: $asksAppearance, width: 312) { appearanceCard }
+        .modalCard(isPresented: $asksNotices, width: 312) { NoticeCard(preferences: preferences) { asksNotices = false } }
         .roomHeader { AwetPill() }
         .onAppear {
             model.readLogin(hooks)
@@ -84,7 +86,7 @@ struct SettingsHome: View {
 
     @ViewBuilder private var looks: some View {
         let mascot = preferences.mascotID
-        let name: String = MascotSheet.cached(mascot)?.info.name ?? mascot
+        let name: String = MascotSheet.name(mascot) ?? mascot
         tile(name, word: t("Maskot"), object: 82, hint: t("Pilih maskot, ukuran, dan tempatnya"), action: { open("mascot") }) {
             MascotCoin(id: mascot)
         }
@@ -97,8 +99,14 @@ struct SettingsHome: View {
         ) { model.setLogin($0, hooks) }
         .overlay { ring(.launch) }
         scheduleTile
-        switchTile(t("Notifikasi"), kind: .bell, isOn: preferences.notifications, label: t("Notifikasi")) {
-            preferences.notifications = $0
+        // The tube is the master switch; the bell opens the list of what may interrupt.
+        tile(
+            t("Notifikasi"), hint: t("Klik lonceng buat pilih apa aja"), label: t("Pilih notifikasi"), tube: true,
+            action: { asksNotices = true }
+        ) {
+            Vessel(.bell, size: 75, level: preferences.notifications ? 84 : 0)
+        } corner: {
+            TubeSwitch(isOn: preferences.notifications, label: t("Notifikasi")) { preferences.notifications = $0 }
         }
         .overlay { ring(.notifications) }
     }

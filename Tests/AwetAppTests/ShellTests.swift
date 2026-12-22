@@ -69,14 +69,17 @@ struct LaunchTests {
         #expect(CompanionTarget("battery").room == .battery)
         #expect(CompanionTarget("mascot").room == .settings)
         #expect(CompanionTarget("mascot").request == "mascot")
+        #expect(CompanionTarget("setup:report") == CompanionTarget("setup:report"))
+        #expect(CompanionTarget("setup:report").room == .setup)
+        let files = [URL(fileURLWithPath: "/tmp/a.txt"), URL(fileURLWithPath: "/tmp/Kerja pagi.awetsetup")]
+        #expect(CompanionTarget(setupFile: files)?.request == "import./tmp/Kerja pagi.awetsetup")
+        #expect(CompanionTarget(setupFile: [files[0]]) == nil)
     }
 
     @Test func realServicesInventNothing() {
-        let apps = EmptyApps(), system = EmptySystem(), agents = EmptyAgents()
+        let apps = EmptyApps()
         let cleanup = EmptyCleanup(disk: DiskSpace(totalBytes: 100, freeBytes: 40))
         #expect(apps.apps.value == nil && apps.updates.value == nil)
-        #expect(system.vitals == nil && system.protection.isEmpty)
-        #expect(agents.installedTools.isEmpty && agents.sessions.isEmpty)
         #expect(cleanup.isScanning && cleanup.groups.map(\.kind) == JunkKind.allCases)
         #expect(cleanup.groups.allSatisfy { $0.items.isEmpty })
     }

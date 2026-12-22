@@ -1,49 +1,51 @@
 # CLAUDE.md
 
-Sift is a macOS SwiftUI app (storage cleanup, app management, system checks) plus a Swift CLI
-(`sift-cli`). The Xcode project is generated from `project.yml` by XcodeGen; never edit
-`Sift.xcodeproj` by hand. `SiftTests/` holds app tests, `cli/` is a separate Swift package.
+Awet is a macOS app (14 or later, SwiftUI and AppKit): it stops charging at a limit, cleans the disk, uninstalls apps
+completely, watches the Mac and its SSD, opens work setups, and lives in the notch with a pixel mascot. A Swift package, no Xcode
+project. `server/` is the update server (Hono on a Cloudflare Worker, files in R2).
 
-## Run locally
-
-```sh
-brew install xcodegen
-xcodegen generate
-open Sift.xcodeproj            # or: xcodebuild -project Sift.xcodeproj -scheme Sift build
-cd cli && swift run sift-cli   # CLI
-```
-
-## Check
+## Commands
 
 ```sh
-bash scripts/check.sh
+scripts/build.sh                 # debug build
+scripts/build-app.sh             # build/Awet.app (ad-hoc signed; AWET_SIGN_ID="Awet Signing" for the real certificate)
+open build/Awet.app --args --demo      # sample data, touches nothing on the Mac
+scripts/test.sh [filter]         # all tests; NEVER plain `swift test`: without Xcode it runs nothing and exits 0
+python3 scripts/strings.py       # every text has an English one; must say 0 problems
+cd server && bun install && bun test
 ```
 
-It regenerates the project, runs the app tests, builds the universal Release app, then runs
-`swift test` and `swift build -c release` in `cli/`. CI (`.github/workflows/build.yml`) calls the
-same script. Requires macOS with Xcode and `xcodegen`.
+`scripts/env.sh` keeps build output in `~/Library/Caches/awet-build/<worktree>`; the repository lies on an external disk.
+
+## Where things are
+
+| Module | Holds |
+|---|---|
+| `AwetCore` | contracts (one protocol per service), `Demo/` services, `t()`, formatting |
+| `AwetBattery`, `AwetHelper` | reading, hold engine, history; the root daemon `com.awet.helper`, the only thing that writes charge keys |
+| `AwetEngine` | scanning, cleaning, duplicates, space map, uninstalling, app updates |
+| `AwetMonitor`, `AwetStorage`, `AwetSetups`, `AwetAgents` | the Mac's vitals; SSD health and writes; work setups; Claude Code and Codex |
+| `AwetUI`, `AwetScreens`, `AwetIsland` | parts, rooms of the window, notch island and mascot |
+| `AwetApp` | `Composition.swift` joins real services and screens; menu bar, updates, notifications, removal |
+
+Screens know only the protocols of `AwetCore`. Decisions: `docs/adr/`. Specs with checklists: `docs/specs/`. Progress: `docs/PLAN.md`.
+
+## Rules
+
+- Texts are casual Indonesian inside `t("...")`; the Indonesian text is the key in `Resources/strings/en.json`.
+- Nothing is deleted without being listed first, and everything goes to the Trash. The scan decides, the click only confirms.
+- The app runs all day: no timer, poll or animation while nobody looks. Measure with `footprint` before and after.
+- Waiting for a `Process` that another thread started: `await process.waitForEnd()`. `waitUntilExit` can hang there for good.
+- Blocking reads and waits run on a dispatch queue, not in a `Task`: Swift has only a few shared threads.
+- A new file or setting outside the app goes into `Packaging/UNINSTALL.md` and into "Copot Awet" (`AwetRemoval`).
 
 ## Release
 
-Tags `v*.*.*` run `.github/workflows/release.yml`: Developer ID sign, notarize, staple, publish
-`Sift-<version>.dmg`/`.zip`, appcast, and bump Homebrew. Until the signing secrets exist, run
-`.github/workflows/release-unsigned.yml` by hand. Steps and secret names: `RELEASING.md`,
-`scripts/SECRETS.md`. Version lives in `project.yml` (`MARKETING_VERSION`; keep `Info.plist` in sync).
+`docs/releasing.md`. The version is in `Packaging/VERSION`.
 
-## Verify after release
+## Never
 
-`https://github.com/BadryansahBangsawan/Sift/releases/latest` (DMG + `appcast.xml`) and
-`https://github.com/BadryansahBangsawan/Sift/releases/latest/download/appcast.xml`.
-
-## Accounts
-
-GitHub `BadryansahBangsawan/Sift`, Apple Developer Team (repository vars `SIFT_TEAM_ID`,
-`SIFT_SIGN_ID`), Sparkle Ed25519 signing key (secret `SPARKLE_ED_PRIVATE_KEY`), Homebrew taps under
-`homebrew/`. No MCP server is used.
-
-## Never touch
-
-- Never hand-edit `Sift.xcodeproj` or commit `build/`, `build-tests/`, `DerivedData/`.
-- Never rotate `SUPublicEDKey` without signing the transition with the old key (Sparkle refuses it).
-- Never commit signing certificates, `*.p8`/`*.p12`, or the Sparkle private key. Never print them.
-- Do not add third-party dependencies without asking; keep the CLI and app to the existing stack.
+- Write an SMC key, install the helper or run it as root without the owner at the Mac (`docs/hardware-test.md`).
+- Change or replace the signing certificate or the Sparkle key: installed copies would refuse every update. Never print or commit them.
+- Test against real apps, real Library folders or the owner's windows. Fixtures and `--demo` only.
+- Add a third-party dependency without asking.

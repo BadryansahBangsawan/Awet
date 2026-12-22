@@ -1,6 +1,22 @@
 # Third-party notices
 
-Sift's Apple Intelligence tools are a port of [RemoveMacAI](https://github.com/omlahore/RemoveMacAI)
+## PureMac and Sift
+
+Awet's cleaning and uninstalling engine comes from [Sift](https://github.com/Badryansahbangsawan/Sift), which began as PureMac.
+Both are under the MIT License: Copyright (c) 2026 PureMac Contributors, Copyright (c) 2026 Badryansah Bangsawan. The text is in
+`LICENSE`.
+
+## Schibsted Grotesk
+
+The typeface, under the SIL Open Font License 1.1: `Resources/fonts/OFL-SchibstedGrotesk.txt`.
+
+## Lucide
+
+The icons, under the ISC License, some of them from Feather under the MIT License: `Resources/fonts/LICENSE-Lucide.txt`.
+
+## Apple Intelligence tools
+
+Awet's Apple Intelligence tools are a port of [RemoveMacAI](https://github.com/omlahore/RemoveMacAI)
 by Om Lahore. Its catalog of Apple Intelligence features and model sets, the
 configuration profile that blocks their downloads, the settings journal and the
 undo behaviour follow that project's `Catalog.swift`, `System.swift`,
@@ -60,10 +76,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-'
+
 ## Sparkle
 
-Sift's self-update support uses Sparkle 2.10.1
+Awet's self-update support uses Sparkle 2.10.1
 (https://github.com/sparkle-project/Sparkle).
 
 The full Sparkle license, including the licenses of the third-party code

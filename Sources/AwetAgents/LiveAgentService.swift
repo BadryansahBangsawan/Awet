@@ -32,16 +32,29 @@ struct AgentServiceDependencies {
 @MainActor
 @Observable
 public final class LiveAgentService: AgentService {
-    public private(set) var installedTools: [AgentTool]
+    /// Looked up when first asked for, so making the service touches no file.
+    public var installedTools: [AgentTool] { AgentTool.allCases.filter { toolPaths[$0] != nil } }
     public private(set) var quotas: [AgentQuota] = []
     public private(set) var sessions: [AgentSession] = []
-    public var chatTool: AgentTool = .claudeCode
+    public var chatTool: AgentTool {
+        get { chosenTool ?? installedTools.first ?? .claudeCode }
+        set { chosenTool = newValue }
+    }
+    private var chosenTool: AgentTool?
     public var projectFolder: URL?
 
     @ObservationIgnored private let dependencies: AgentServiceDependencies
-    @ObservationIgnored private var toolPaths: [AgentTool: URL] = [:]
+    @ObservationIgnored private var foundPaths: [AgentTool: URL]?
+    @ObservationIgnored private var refreshedAt: Date?
+    @ObservationIgnored private var codex: (askedAt: Date, answer: Task<AgentQuota?, Never>)?
+    @ObservationIgnored private var codexAnswered = false
+
+    /// A quota is asked for again after this long, and sooner only when the last question got no answer.
+    static let quotaInterval: TimeInterval = 300
+    static let retryInterval: TimeInterval = 30
     @ObservationIgnored private var isRunning = false
-    @ObservationIgnored private var quotaTask: Task<Void, Never>?
+    /// The refresh the service started on its own.
+    @ObservationIgnored private(set) var quotaTask: Task<Void, Never>?
     @ObservationIgnored private var activeChat: ActiveChat?
 
     private struct ActiveChat {
@@ -56,25 +69,31 @@ public final class LiveAgentService: AgentService {
 
     init(dependencies: AgentServiceDependencies) {
         self.dependencies = dependencies
+    }
+
+    private var toolPaths: [AgentTool: URL] {
+        if let foundPaths { return foundPaths }
         var paths: [AgentTool: URL] = [:]
         for tool in AgentTool.allCases {
             if let url = dependencies.locator.locate(tool) { paths[tool] = url }
         }
-        toolPaths = paths
-        installedTools = AgentTool.allCases.filter { paths[$0] != nil }
-        if let first = installedTools.first { chatTool = first }
-        sessions = SessionsReader(homeDirectory: dependencies.homeDirectory, isProcessAlive: dependencies.isProcessAlive)
-            .read(now: dependencies.now())
+        foundPaths = paths
+        return paths
     }
 
+    /// Does nothing on a Mac without either tool. A tool installed later is found at the next start.
     public func start() {
         guard !isRunning else { return }
+        foundPaths = nil
+        guard !toolPaths.isEmpty else { return }
         isRunning = true
         dependencies.watcher.start(watching: SessionsReader.watchRoots(homeDirectory: dependencies.homeDirectory)) { [weak self] in
-            Task { @MainActor [weak self] in self?.reloadSessions() }
+            Task { @MainActor [weak self] in
+                self?.reloadSessions()
+                self?.refreshQuotasIfOld()
+            }
         }
         reloadSessions()
-        quotaTask?.cancel()
         quotaTask = Task { [weak self] in await self?.refreshQuotas() }
     }
 
@@ -84,22 +103,45 @@ public final class LiveAgentService: AgentService {
         dependencies.watcher.stop()
         quotaTask?.cancel()
         quotaTask = nil
+        codex?.answer.cancel()
+        codex = nil
+        refreshedAt = nil
         cancelChat()
     }
 
+    /// Claude's figure is a file on this Mac and is read every time; Codex needs its server, so it is kept five minutes.
     public func refreshQuotas() async {
         let now = dependencies.now()
+        refreshedAt = now
         let configURL = dependencies.homeDirectory.appendingPathComponent(".claude.json")
         let claudeReader = dependencies.claudeQuotaReader
-        let codexReader = dependencies.codexQuotaReader
-        let codexURL = toolPaths[.codex]
-        let codexHome = dependencies.homeDirectory
+        let codexTask = codexQuestion(now: now)
 
-        async let claude = Task.detached { claudeReader(configURL, now) }.value
-        async let codex = readCodexQuota(codexReader, executable: codexURL, cwd: codexHome, now: now)
-        let (claudeQuota, codexQuota) = await (claude, codex)
-        guard !Task.isCancelled else { return }
-        quotas = [claudeQuota, codexQuota].compactMap { $0 }
+        let claudeQuota = await Task.detached { claudeReader(configURL, now) }.value
+        let codexQuota = await codexTask?.value
+        guard !Task.isCancelled, codexTask?.isCancelled != true else { return }
+        codexAnswered = codexQuota != nil
+        let fresh = codexQuota.flatMap { now.timeIntervalSince($0.readAt) <= ClaudeQuotaParser.maxAge ? $0 : nil }
+        quotas = [claudeQuota, fresh].compactMap { $0 }
+    }
+
+    private func codexQuestion(now: Date) -> Task<AgentQuota?, Never>? {
+        guard let executable = toolPaths[.codex] else { return nil }
+        if let codex {
+            let wait = codexAnswered ? Self.quotaInterval : Self.retryInterval
+            if now.timeIntervalSince(codex.askedAt) < wait { return codex.answer }
+        }
+        let reader = dependencies.codexQuotaReader
+        let folder = dependencies.homeDirectory
+        let answer = Task { await reader.read(executable: executable, cwd: folder, now: now) }
+        codexAnswered = false
+        codex = (now, answer)
+        return answer
+    }
+
+    private func refreshQuotasIfOld() {
+        guard isRunning, let refreshedAt, dependencies.now().timeIntervalSince(refreshedAt) >= Self.quotaInterval else { return }
+        quotaTask = Task { [weak self] in await self?.refreshQuotas() }
     }
 
     public func send(_ prompt: String) -> AsyncStream<ChatEvent> {
@@ -162,10 +204,5 @@ public final class LiveAgentService: AgentService {
         guard isRunning else { return }
         sessions = SessionsReader(homeDirectory: dependencies.homeDirectory, isProcessAlive: dependencies.isProcessAlive)
             .read(now: dependencies.now())
-    }
-
-    private func readCodexQuota(_ reader: CodexQuotaReader, executable: URL?, cwd: URL, now: Date) async -> AgentQuota? {
-        guard let executable else { return nil }
-        return await reader.read(executable: executable, cwd: cwd, now: now)
     }
 }

@@ -16,7 +16,8 @@ final class SleepWatcher {
     private var port: IONotificationPortRef?
     private var notifier: io_object_t = 0
 
-    init(queue: DispatchQueue, willSleep: @escaping () -> Void, didWake: @escaping () -> Void) {
+    /// nil when macOS does not take the registration: without it nobody hears of a sleep.
+    init?(queue: DispatchQueue, willSleep: @escaping () -> Void, didWake: @escaping () -> Void) {
         self.willSleep = willSleep
         self.didWake = didWake
         let context = Unmanaged.passUnretained(self).toOpaque()
@@ -24,6 +25,7 @@ final class SleepWatcher {
             guard let context else { return }
             Unmanaged<SleepWatcher>.fromOpaque(context).takeUnretainedValue().receive(message, Int(bitPattern: argument))
         }, &notifier)
+        guard root != 0 else { return nil }
         if let port { IONotificationPortSetDispatchQueue(port, queue) }
     }
 

@@ -12,6 +12,7 @@ public final class LiveBatteryService: BatteryService {
     public private(set) var lastError: String?
     /// The installed helper is older than the one in this app. `installHelper()` replaces it.
     public private(set) var helperUpdateAvailable = false
+    public private(set) var isHelperInstalled = false
 
     @ObservationIgnored private let probe: BatteryProbe
     @ObservationIgnored private let link: any HelperLink
@@ -24,6 +25,9 @@ public final class LiveBatteryService: BatteryService {
     @ObservationIgnored private var wasPluggedIn: Bool?
     @ObservationIgnored private var fetchedHistoryAt: Date?
     @ObservationIgnored private var lastSnapshot: HelperSnapshot?
+    @ObservationIgnored private var toldPassedLimit: Date?
+    /// The helper may answer before it has the user's choices, so nothing is taken over from it.
+    @ObservationIgnored private var isInstalling = false
 
     /// Settings and history live in the user's Application Support folder; the helper is the one in this app's bundle.
     public convenience init() {
@@ -46,6 +50,7 @@ public final class LiveBatteryService: BatteryService {
         settings = saved.settings
         rules = saved.rules
         lowPowerModeBelow = saved.lowPowerModeBelow
+        toldPassedLimit = saved.toldPassedLimit
     }
 
     /// Starts reading. Call once at launch; `stop()` ends it.
@@ -120,17 +125,24 @@ public final class LiveBatteryService: BatteryService {
             lastError = t("Matikan dulu %@, biar pengisian nggak diatur dua aplikasi.", others.joined(separator: ", "))
             return
         }
+        isInstalling = true
         do {
             try await installer.install(prompt: t("Awet mau memasang pembantu untuk mengatur pengisian baterai."))
             guard await helperAnswers() else { throw HelperInstallError.notStarted }
-            for command in [HelperCommand.apply(settings), .saveRules(rules), .setLowPowerMode(below: lowPowerModeBelow)] {
-                try await link.send(command)
-            }
+            try await sendChoices()
             lastError = nil
         } catch {
             lastError = Self.sentence(for: error)
         }
+        isInstalling = false
         await refresh()
+    }
+
+    /// The settings go last: with them the helper starts to control, and it must know the rules by then.
+    private func sendChoices() async throws {
+        for command in [HelperCommand.saveRules(rules), .setLowPowerMode(below: lowPowerModeBelow), .apply(settings)] {
+            try await link.send(command)
+        }
     }
 
     public func removeHelper() async {
@@ -155,9 +167,10 @@ public final class LiveBatteryService: BatteryService {
     // MARK: Refreshing
 
     func refresh() async {
+        isHelperInstalled = installer.isInstalled
         if installer.isInstalled, let snapshot = try? await link.snapshot() {
             lastSnapshot = snapshot
-            show(snapshot)
+            await show(snapshot)
             await copyHistory()
             return
         }
@@ -181,12 +194,23 @@ public final class LiveBatteryService: BatteryService {
         record(reading)
     }
 
-    private func show(_ snapshot: HelperSnapshot) {
+    private func show(_ snapshot: HelperSnapshot) async {
         status = snapshot.status
         helperUpdateAvailable = snapshot.build < HelperInfo.build
-        guard (settings, rules, lowPowerModeBelow) != (snapshot.settings, snapshot.rules, snapshot.lowPowerModeBelow)
-        else { return }
-        settings = snapshot.settings
+        guard !isInstalling else { return }
+        // Another error goes first; this one waits for the next look.
+        if let passed = snapshot.status?.passedLimitAsleepAt, passed != toldPassedLimit, lastError == nil {
+            toldPassedLimit = passed
+            saveChoices()
+            lastError = t("Waktu Mac tidur, baterai sempat keisi lewat batas. Sekarang udah dijaga lagi.")
+        }
+        guard let chosen = snapshot.settings else {
+            // A helper that lost its file, or whose install ended too early.
+            try? await sendChoices()
+            return
+        }
+        guard (settings, rules, lowPowerModeBelow) != (chosen, snapshot.rules, snapshot.lowPowerModeBelow) else { return }
+        settings = chosen
         rules = snapshot.rules
         lowPowerModeBelow = snapshot.lowPowerModeBelow
         saveChoices()
@@ -201,7 +225,8 @@ public final class LiveBatteryService: BatteryService {
     }
 
     private func saveChoices() {
-        let saved = choices.save(Choices(settings: settings, rules: rules, lowPowerModeBelow: lowPowerModeBelow))
+        let saved = choices.save(Choices(
+            settings: settings, rules: rules, lowPowerModeBelow: lowPowerModeBelow, toldPassedLimit: toldPassedLimit))
         if !saved { lastError = t("Pilihan ini nggak bisa disimpan. Cek ruang kosong di disk.") }
     }
 
@@ -223,13 +248,10 @@ public final class LiveBatteryService: BatteryService {
         // Set before waiting, so a second refresh does not copy the same events again.
         fetchedHistoryAt = Date()
         let history = history
-        let known = await Task.detached { (history.lastSampleDate, history.lastEventDate) }.value
-        let since = min(known.0 ?? .distantPast, known.1 ?? .distantPast)
+        let known = await Task.detached { history.newestDates(before: Date()) }.value
+        let since = min(known.sample ?? .distantPast, known.event ?? .distantPast)
         guard let page = try? await link.history(since: since) else { return }
-        await Task.detached {
-            page.samples.forEach(history.add)
-            page.events.filter { $0.date > known.1 ?? .distantPast }.forEach(history.add)
-        }.value
+        await Task.detached { history.merge(samples: page.samples, events: page.events) }.value
     }
 
     private func helperAnswers() async -> Bool {
@@ -246,6 +268,8 @@ public final class LiveBatteryService: BatteryService {
         case HelperInstallError.notBundled: t("Pembantu nggak ada di aplikasi ini. Pasang ulang Awet.")
         case HelperInstallError.notSigned, HelperInstallError.changedFile:
             t("Pembantu di aplikasi ini nggak cocok dengan tanda tangannya. Pasang ulang Awet.")
+        case HelperInstallError.developmentBuild:
+            t("Ini Awet versi uji coba, jadi pembantunya nggak dipasang. Pakai versi rilis.")
         case HelperInstallError.notStarted: t("Pembantu sudah dipasang tapi belum jalan. Restart Mac, lalu coba lagi.")
         case HelperInstallError.notRestored:
             t("Pengisian normal belum bisa dikembalikan, jadi pembantu belum dilepas. Restart Mac, lalu coba lagi.")

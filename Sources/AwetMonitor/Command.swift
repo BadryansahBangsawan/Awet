@@ -1,3 +1,4 @@
+import AwetCore
 import Foundation
 
 struct CommandOutput: Sendable, Equatable {
@@ -31,9 +32,9 @@ enum CommandRunner {
         } catch {
             return .failed(error.localizedDescription)
         }
-        let outRead = Task.detached { outPipe.fileHandleForReading.readDataToEndOfFile() }
-        let errRead = Task.detached { errPipe.fileHandleForReading.readDataToEndOfFile() }
-        let exit = Task.detached { process.waitUntilExit(); return process.terminationStatus }
+        let outRead = Task { await readAll(outPipe) }
+        let errRead = Task { await readAll(errPipe) }
+        let exit = Task.detached { await process.waitForEnd(); return process.terminationStatus }
         let timedOut = await withTaskGroup(of: Bool.self) { group -> Bool in
             group.addTask {
                 _ = await exit.value
@@ -56,5 +57,12 @@ enum CommandRunner {
         let out = String(decoding: await outRead.value, as: UTF8.self)
         let err = String(decoding: await errRead.value, as: UTF8.self)
         return CommandOutput(status: status, stdout: out, stderr: err, timedOut: timedOut, launchFailed: false)
+    }
+
+    /// On a dispatch thread: a read that blocks one of Swift's few shared threads holds up everything else in the app.
+    private static func readAll(_ pipe: Pipe) async -> Data {
+        await withCheckedContinuation { done in
+            DispatchQueue.global(qos: .utility).async { done.resume(returning: pipe.fileHandleForReading.readDataToEndOfFile()) }
+        }
     }
 }

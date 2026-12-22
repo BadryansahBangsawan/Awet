@@ -5,7 +5,7 @@ package enum HelperInfo {
     package static let label = "com.awet.helper"
     package static let appIdentifier = "com.awet.app"
     /// Raise by one whenever the helper or its messages change. The app then offers to replace an older helper.
-    package static let build = 2
+    package static let build = 3
 }
 
 /// Everything the app may ask of the helper. There is no way to name a key or a value.
@@ -22,7 +22,8 @@ package enum HelperCommand: Codable, Sendable, Equatable {
 package struct HelperSnapshot: Codable, Sendable, Equatable {
     package var build = HelperInfo.build
     package var status: BatteryStatus?
-    package var settings: ChargeSettings
+    /// nil: the helper has no choices yet and controls nothing.
+    package var settings: ChargeSettings?
     package var rules: [ChargeRule]
     package var lowPowerModeBelow: Int?
     package var lastCommand: ChargeCommand?

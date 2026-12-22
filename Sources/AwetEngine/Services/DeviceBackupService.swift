@@ -1,5 +1,6 @@
 import CryptoKit
 import Darwin
+import AwetCore
 import Foundation
 
 struct DeviceBackup: Identifiable, Hashable, Sendable {
@@ -144,7 +145,7 @@ actor DeviceBackupService {
                     bytes: backup.allocatedSize
                 )
             } catch is CancellationError {
-                errors.append(String(localized: "Backup removal was cancelled. Remaining backups were left in place."))
+                errors.append(t("Hapus backup dibatalin. Backup yang tersisa dibiarin."))
                 break
             } catch {
                 errors.append("\(backup.name): \(error.localizedDescription)")

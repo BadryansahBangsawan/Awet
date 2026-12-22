@@ -87,7 +87,7 @@ final class SettingsModel {
         isRemoving = true
         defer { isRemoving = false }
         notice = nil
-        if battery.status?.phase != .helperMissing {
+        if battery.isHelperInstalled {
             await battery.removeHelper()
             if let error = battery.lastError {
                 notice = Notice(text: error)

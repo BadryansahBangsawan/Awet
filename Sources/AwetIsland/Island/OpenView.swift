@@ -41,6 +41,7 @@ struct OpenView: View {
         case .page(.files): FilesPage(model: model)
         case .page(.tools): ToolsPage(model: model)
         case .page(.watch): WatchPage(model: model)
+        case .page(.setups): SetupsPage(model: model)
         case .page(.notifications): NotificationsPage(model: model)
         case .all: AllPage(model: model)
         }
@@ -57,6 +58,7 @@ private struct TabRow: View {
         HStack(spacing: 5) {
             ForEach([IslandPage.agent, .monitor, .battery].filter(model.pages.contains)) { button(.page($0)) }
             Spacer(minLength: model.notch.notch.width)
+            if model.pages.contains(.setups) { button(.page(.setups)) }
             if model.pages.contains(.music) { button(.page(.music)) }
             button(.all)
             IslandTabButton(icon: .settings2, tip: t("Setelan"), selected: false, space: space) { model.leave(for: "settings") }
@@ -68,7 +70,7 @@ private struct TabRow: View {
 
     private var shown: IslandTab {
         switch tab {
-        case .page(.agent), .page(.monitor), .page(.battery), .page(.music), .all: tab
+        case .page(.agent), .page(.monitor), .page(.battery), .page(.music), .page(.setups), .all: tab
         case .page: .all
         }
     }
@@ -114,6 +116,7 @@ extension IslandTab {
         case .page(.monitor): .gauge
         case .page(.battery): .batteryMedium
         case .page(.music): .music
+        case .page(.setups): .appWindow
         case .page, .all: .layoutGrid
         }
     }
@@ -147,6 +150,7 @@ extension IslandPage {
         case .controls: t("Kontrol")
         case .tools: t("Alat")
         case .watch: t("Pantau")
+        case .setups: t("Setup")
         }
     }
 }

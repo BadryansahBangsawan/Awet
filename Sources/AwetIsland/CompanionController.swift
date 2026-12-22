@@ -22,6 +22,7 @@ public final class CompanionController {
     private var size = -1
     private var isAgentStarted = false
     private(set) var isStarted = false
+    private var expiry: (offer: SetupOffer.ID, task: Task<Void, Never>)?
 
     public convenience init(services: AppServices) {
         self.init(services: services, mascotFolder: AwetResources.url("mascots"))
@@ -57,12 +58,13 @@ public final class CompanionController {
         guard isStarted else { return }
         isStarted = false
         calmDown?.cancel()
+        expiry?.task.cancel()
+        expiry = nil
         watch.stop()
         closeIsland()
         island.models.control.sleepAgain()
         closeMascot()
         setAgents(false)
-        facts = nil
     }
 
     // MARK: following the services
@@ -70,6 +72,7 @@ public final class CompanionController {
     private func observe() {
         withObservationTracking {
             _ = CompanionFacts(services)
+            _ = (services.setups.offers, services.setups.setups)
             let p = services.preferences
             _ = (p.placement, p.islandPages, p.mascotID, p.mascotSize)
         } onChange: { [weak self] in
@@ -91,7 +94,10 @@ public final class CompanionController {
             island.models.control.sleepAgain()
         }
         placement == .both || placement == .desktop ? openMascot() : closeMascot()
-        if placement == .off { sheetID = nil } else { loadSheet(preferences.mascotID) }
+        if placement == .off {
+            sheetID = nil
+            island.show(sheet: nil)
+        } else { loadSheet(preferences.mascotID) }
         if size != preferences.mascotSize {
             size = preferences.mascotSize
             mascot?.resize()
@@ -102,6 +108,7 @@ public final class CompanionController {
         if news.contains(where: { if case .finished = $0 { true } else { false } }) { celebrate(quietly: true) }
         spread(news)
         presenceChanged()
+        showOffer()
     }
 
     private func read() -> CompanionFacts {
@@ -132,6 +139,11 @@ public final class CompanionController {
     private func tell(_ news: News) {
         if services.preferences.sounds { NSSound(named: "Glass")?.play() }
         guard mascot != nil else { return }
+        // More urgent than an offer, which comes back afterwards.
+        switch news {
+        case .needsYou, .cutoffFailed: if chat.bubble?.offerID != nil { chat.hush() }
+        default: break
+        }
         let open = { [weak self] (title: String, run: @escaping @MainActor () -> Void) in
             [BubbleAction(title: title, isPrimary: true) { self?.chat.hush(); run() }, BubbleAction(title: t("Nanti")) { self?.chat.hush() }]
         }
@@ -238,18 +250,85 @@ public final class CompanionController {
             mascot?.focus()
         } else {
             chat.openField()
+            chat.showSetups(services.setups.setups, active: services.setups.activeID) { [weak self] id in
+                self?.chat.hush()
+                self?.chat.closeField()
+                self?.openSetup(id)
+            }
         }
+    }
+
+    // MARK: setups
+
+    private func openSetup(_ id: UUID) {
+        Task { await SetupLaunch.open(id, services.setups) { [weak self] in self?.openMainWindow($0) } }
+    }
+
+    /// The first offer that still holds, said by the mascot when nothing more urgent is on.
+    func showOffer() {
+        let offer = services.setups.offers.first { $0.expires > chat.now() }
+        if let shown = chat.bubble?.offerID, shown != offer?.id { chat.hush() }
+        guard let offer else {
+            expiry?.task.cancel()
+            expiry = nil
+            return
+        }
+        expire(offer)
+        let mood = CompanionMood.resolve(read())
+        guard mascot != nil, mood != .needsYou, mood != .cutoffFailed, chat.canOffer, chat.bubble?.offerID != offer.id else { return }
+        let closes = if case .closeOthers = offer.reason { true } else { false }
+        let logos = services.setups.setups.first { $0.id == offer.setupID }.map { BubbleSetup($0).logos } ?? []
+        var actions = [
+            BubbleAction(title: closes ? t("Tutup") : t("Buka"), isPrimary: true) { [weak self] in self?.take(offer) },
+            BubbleAction(title: closes ? t("Biarin") : t("Nanti")) { [weak self] in self?.decline(offer) },
+        ]
+        if !closes {
+            actions.append(BubbleAction(title: t("Yang lain")) { [weak self] in
+                self?.decline(offer)
+                self?.clicked()
+            })
+        }
+        chat.offer(offer, logos: logos, actions: actions)
+        mascot?.perform(.hop)
+    }
+
+    private func take(_ offer: SetupOffer) {
+        chat.hush()
+        Task {
+            guard let plan = await services.setups.accept(offer.id) else { return }
+            await SetupLaunch.open(plan, services.setups) { [weak self] in self?.openMainWindow($0) }
+        }
+    }
+
+    private func decline(_ offer: SetupOffer) {
+        services.setups.dismiss(offer.id)
+        chat.hush()
+    }
+
+    /// One sleep until the offer runs out; nothing polls.
+    private func expire(_ offer: SetupOffer) {
+        guard expiry?.offer != offer.id else { return }
+        expiry?.task.cancel()
+        let wait = max(0, offer.expires.timeIntervalSince(chat.now()))
+        expiry = (offer.id, Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self else { return }
+            self.services.setups.dismiss(offer.id)
+            self.showOffer()
+        })
     }
 
     private func observeChat() {
         withObservationTracking {
-            _ = (chat.bubble?.text, chat.isThinking, chat.isTalking, chat.isFieldOpen, chat.bubble?.actions.count)
+            _ = (chat.bubble?.text, chat.isThinking, chat.isTalking, chat.isFieldOpen, chat.bubble?.actions.count, chat.bubble?.setups.count)
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.isStarted else { return }
                 self.observeChat()
                 self.chat.typesOut = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
                 self.mascot?.update(talking: self.chat.isTalking, thinking: self.chat.isThinking, listening: self.chat.isFieldOpen)
+                // An offer that had to wait gets its turn.
+                if self.chat.bubble == nil { self.showOffer() }
                 self.placeTalk()
             }
         }

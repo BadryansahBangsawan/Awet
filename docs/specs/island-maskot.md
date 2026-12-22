@@ -1,6 +1,6 @@
 # Spec: island and mascot
 
-Status: direction set by the owner on 2026-12-22: island and mascot together, many mascots to choose from, pixel art, adjustable size,
+Status: built 2026-12-22. Direction set by the owner: island and mascot together, many mascots to choose from, pixel art, adjustable size,
 and a mascot that moves, talks and takes prompts. Drawn in `design/awet-island.fig` (11 frames); working demo in
 `design/demo-maskot.html` (its source is in `design/maskot-sumber/`); settings screens `Pilih maskot` and `Halaman island` in the app files.
 
@@ -25,7 +25,7 @@ ngecas (cable), bersih-bersih (broom). No mascot may look like Vorssaint's (a co
 **Talking and prompting:** click the mascot, type, send. It answers in a speech bubble, typed out letter by letter.
 - Questions about quota, battery and junk are answered by Awet itself, with live data and without using any AI quota.
 - Other prompts go to the tool the user picked, Claude Code or Codex, in the project folder the user picked. Awet starts the
-  unmodified tool that is already installed and signed in on the Mac (`claude -p --output-format stream-json`, `codex exec --json`). It uses the
+  unmodified tool that is already installed and signed in on the Mac (`claude -p --output-format stream-json`, `codex app-server --stdio`). It uses the
   user's own quota. Awet never offers a Claude login and never reads or stores a sign-in
   (https://code.claude.com/docs/en/legal-and-compliance).
 - When the agent asks for permission, the bubble shows what it wants to run, with "Boleh" and "Jangan". Permission checks are never skipped.
@@ -40,7 +40,9 @@ Awet must be our own.
 not. Check OpenAI's rules for its logo the same way. Without permission, use a neutral icon with the name.
 
 **Island.** Closed: mascot left, quota right. It grows only for news (agent finished, agent needs you, quota low, cutoff failed).
-Open: Agent, Mac, Baterai, Musik, Semua, Setelan.
+Open: Agent, Mac, Baterai, Setup, Musik, Semua, Setelan.
+A click on the mascot also shows the work setups (`setup-kerja.md`). Notifikasi shows only the news of Awet and the agents: macOS lets no app
+read the notifications of others. Brightness has no control for the same reason: there is no supported way.
 
 ## All Vorssaint island pages, from its source (`NotchModule`, 16 pages)
 

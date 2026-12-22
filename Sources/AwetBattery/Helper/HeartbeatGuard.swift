@@ -1,5 +1,20 @@
 import Foundation
 
+/// Runs `work` for at most `seconds`, then `leave` in any case. For work on hardware that may never answer.
+package func attempt(within seconds: TimeInterval, _ work: @escaping @Sendable () -> Bool, then leave: (Bool) -> Void) {
+    let done = DispatchSemaphore(value: 0)
+    let result = Outcome()
+    // A thread of its own: the shared pool may be full of stuck work.
+    Thread.detachNewThread {
+        result.value = work()
+        done.signal()
+    }
+    leave(done.wait(timeout: .now() + seconds) == .success && result.value)
+}
+
+/// Read only after the semaphore said that it was written.
+private final class Outcome: @unchecked Sendable { var value = false }
+
 /// Watches the helper's loop from another thread. A loop that hangs would leave a stop in place for ever.
 package final class HeartbeatGuard: @unchecked Sendable {
     private let limit: TimeInterval

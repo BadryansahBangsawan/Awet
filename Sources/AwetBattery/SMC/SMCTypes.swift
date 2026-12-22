@@ -59,8 +59,10 @@ package enum ChargeWrite: CaseIterable, Sendable {
 }
 
 package protocol SMCReading: AnyObject {
-    /// nil when the key does not exist.
+    /// nil when the key does not exist or could not be asked for.
     func info(_ key: String) -> SMCKeyInfo?
+    /// True only when the firmware itself said that it has no such key. A failed question is not an answer.
+    func lacks(_ key: String) -> Bool
     func bytes(_ key: String) -> [UInt8]?
 }
 

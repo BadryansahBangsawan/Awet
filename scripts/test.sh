@@ -29,7 +29,11 @@ else
   group engine --filter AwetEngineTests --no-parallel &
   group live --filter "$LIVE" &
   group screens --filter AwetScreensTests --skip "$LIVE" &
-  group rest --skip AwetEngineTests --skip AwetScreensTests &
+  # Weeks of simulated charging keep every core busy, and tests that wait for something would run out of time.
+  group battery --filter AwetBatteryTests &
+  # Real shells and commands, which hold threads while they wait.
+  group setups --filter AwetSetupsTests &
+  group rest --skip AwetEngineTests --skip AwetScreensTests --skip AwetBatteryTests --skip AwetSetupsTests &
   wait
 fi
 
