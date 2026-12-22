@@ -50,6 +50,11 @@ final class HelperDaemon {
             source.resume()
             stopSignals.append(source)
         }
+        sleep = SleepWatcher(
+            queue: queue,
+            willSleep: { [weak self] in self?.beforeSleep() },
+            didWake: { [weak self] in self?.tick(.didWake) })
+        if sleep == nil { Self.giveUp("macOS does not report sleep") }
         timer.setEventHandler { [weak self] in self?.tick() }
         timer.schedule(deadline: .now())
         timer.resume()
@@ -57,10 +62,6 @@ final class HelperDaemon {
         watch.schedule(deadline: .now() + 5, repeating: 5)
         watch.resume()
         notifications = BatteryNotifications(queue: queue) { [weak self] in self?.tick() }
-        sleep = SleepWatcher(
-            queue: queue,
-            willSleep: { [weak self] in self?.beforeSleep() },
-            didWake: { [weak self] in self?.tick(.didWake) })
         server = HelperServer(queue: queue, core: core) { [weak self] in self?.schedule(1) }
         server?.start()
         dispatchMain()
