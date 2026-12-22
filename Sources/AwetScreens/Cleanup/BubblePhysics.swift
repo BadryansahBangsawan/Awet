@@ -19,6 +19,9 @@ final class BubblePhysics: FrameDriven {
     private(set) var frame = 0
     @ObservationIgnored private(set) var bodies: [Body] = []
     @ObservationIgnored private(set) var surface = WaterSurface(columns: 96)
+    /// How much of the surface is drawn. The surface takes seconds to die down past anything visible, which
+    /// would keep the clock running, so the ripple is faded out a second after the last poke.
+    @ObservationIgnored private(set) var ripple = 1.0
     @ObservationIgnored private(set) var size = CGSize.zero
     @ObservationIgnored private var held: (id: String, point: CGPoint)?
     /// Seconds left before everything is forced to rest, so it never costs energy forever.
@@ -191,10 +194,12 @@ final class BubblePhysics: FrameDriven {
         let before = bodies.map { CGPoint(x: $0.x, y: $0.y) }
         advance(dt)
         surface.tick()
+        ripple = awake > 4 ? min(1, ripple + dt * 4) : ripple * pow(0.95, dt * 60)
         frame += 1
         let travel = zip(before, bodies).map { hypot($1.x - $0.x, $1.y - $0.y) }.max() ?? 0
-        quiet = travel < 8 * dt && bodies.allSatisfy(\.grow.isSettled) ? quiet + dt : 0
-        let moving = held != nil || quiet < 0.25 || !surface.isStill
+        let flat = surface.height.allSatisfy { abs($0) * ripple < 0.5 }
+        quiet = flat && travel < 8 * dt && bodies.allSatisfy(\.grow.isSettled) ? quiet + dt : 0
+        let moving = held != nil || quiet < 0.25
         if moving && (awake > 0 || held != nil) { return true }
         for i in bodies.indices {
             bodies[i].grow.settle()
