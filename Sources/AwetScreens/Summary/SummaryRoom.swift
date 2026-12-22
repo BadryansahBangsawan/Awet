@@ -1,0 +1,21 @@
+import AwetCore
+import AwetUI
+import SwiftUI
+
+@MainActor
+enum SummaryRoom {
+    static func register(in registry: RoomRegistry) {
+        registry.add(.summary) { SummaryPage() }
+        registry.snapshot("ringkas-baterai", room: .summary, request: "battery")
+        registry.snapshot("ringkas-disk", room: .summary, request: "disk")
+        registry.snapshot("ringkas-lebar", room: .summary, request: "battery", size: CGSize(width: 1280, height: 900))
+        registry.snapshot("ringkas-tanpa-baterai", room: .summary, request: "disk") {
+            let battery = DemoBattery()
+            battery.status = nil
+            return Demo.services(battery: battery)
+        }
+        registry.snapshot("ringkas-bersih", room: .summary, request: "disk") {
+            Demo.services(cleanup: DemoCleanup(groups: JunkKind.allCases.map { JunkGroup(kind: $0, state: .ready) }))
+        }
+    }
+}

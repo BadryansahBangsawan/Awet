@@ -1,0 +1,11 @@
+Cara pasang Awet
+
+1. Seret Awet ke folder Applications di jendela ini.
+2. Buka Awet dari folder Applications.
+3. Pertama kali, macOS bakal nolak karena Awet belum dinotarisasi Apple.
+   Klik "Selesai" (Done). Jangan pilih pindah ke Tong Sampah.
+4. Buka Pengaturan Sistem (System Settings) > Privasi & Keamanan (Privacy & Security),
+   gulir ke bawah, lalu klik "Tetap Buka" (Open Anyway) di baris soal Awet.
+5. Klik "Tetap Buka" sekali lagi, terus masukin kata sandi Mac kamu.
+
+Cukup sekali aja. Update berikutnya dipasang dari dalam Awet.

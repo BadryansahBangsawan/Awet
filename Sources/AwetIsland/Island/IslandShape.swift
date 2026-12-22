@@ -1,0 +1,74 @@
+import AwetCore
+import SwiftUI
+
+/// What the island shows right now.
+enum IslandStage: Equatable {
+    /// Melted into the notch: a full-screen app is open, or there is nothing to show yet.
+    case hidden
+    case closed
+    /// The pointer is on the closed island.
+    case hint
+    case news(News)
+    case open(IslandTab)
+
+    var isOpen: Bool { if case .open = self { true } else { false } }
+}
+
+enum IslandTab: Hashable {
+    case page(IslandPage)
+    case all
+}
+
+struct IslandLook: Equatable {
+    var size: CGSize
+    var radius: CGFloat
+
+    static func of(_ stage: IslandStage, notch: CGRect, isReal: Bool, wide: Bool, pages: Int = 0) -> IslandLook {
+        let sides: CGFloat = wide ? 188 : 152
+        switch stage {
+        case .hidden: return IslandLook(size: CGSize(width: notch.width, height: isReal ? notch.height : 0), radius: 10)
+        case .closed: return IslandLook(size: CGSize(width: notch.width + sides, height: notch.height), radius: 14)
+        case .hint: return IslandLook(size: CGSize(width: notch.width + sides + 14, height: notch.height + 7), radius: 18)
+        case .news: return IslandLook(size: CGSize(width: 420, height: notch.height + 80), radius: 28)
+        case .open(let tab):
+            let inner = tab.size(pages: pages)
+            return IslandLook(size: CGSize(width: inner.width, height: notch.height + inner.height), radius: 30)
+        }
+    }
+}
+
+extension IslandTab {
+    /// Width, and height below the notch.
+    func size(pages: Int) -> CGSize {
+        switch self {
+        case .page(.agent): CGSize(width: 580, height: 258)
+        case .page(.monitor): CGSize(width: 580, height: 194)
+        case .page(.battery): CGSize(width: 580, height: 218)
+        case .page(.cleaning): CGSize(width: 460, height: 172)
+        case .page(.music): CGSize(width: 460, height: 186)
+        case .page(.timer), .page(.controls): CGSize(width: 520, height: 172)
+        case .page(.notifications), .page(.calendar), .page(.downloads), .page(.sound), .page(.clipboard), .page(.notes), .page(.capture), .page(.files), .page(.watch): CGSize(width: 580, height: 218)
+        case .page(.tools): CGSize(width: 580, height: 172)
+        case .page(.camera): CGSize(width: 460, height: CameraPage.height + 44)
+        case .all: CGSize(width: 620, height: 134 + 108 * CGFloat(AllPage.rows(pages) - 1))
+        }
+    }
+}
+
+/// Hangs from the top edge: square above, round below. All three values travel on one spring.
+struct IslandOutline: Shape {
+    var width: CGFloat
+    var height: CGFloat
+    var radius: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(width, AnimatablePair(height, radius)) }
+        set { (width, height, radius) = (newValue.first, newValue.second.first, newValue.second.second) }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let box = CGRect(x: rect.midX - width / 2, y: rect.minY, width: max(0, width), height: max(0, height))
+        let r = max(0, min(radius, box.height, box.width / 2))
+        return UnevenRoundedRectangle(bottomLeadingRadius: r, bottomTrailingRadius: r, style: .continuous).path(in: box)
+    }
+}

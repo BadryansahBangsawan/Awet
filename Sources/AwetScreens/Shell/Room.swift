@@ -1,0 +1,36 @@
+import AwetCore
+import AwetUI
+import SwiftUI
+
+/// The six places of the main window, in rail order.
+public enum Room: String, CaseIterable, Sendable, Identifiable {
+    case summary, battery, cleanup, apps, mac, settings
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .summary: t("Ringkas")
+        case .battery: t("Baterai")
+        case .cleanup: t("Bersihkan")
+        case .apps: t("Aplikasi")
+        case .mac: t("Mac")
+        case .settings: t("Setelan")
+        }
+    }
+}
+
+/// One tab of a room. A room with a single page has one tab without an icon.
+public struct RoomPage: Identifiable {
+    public var id: String
+    public var title: String
+    public var icon: IconName?
+    public var order: Int
+    let content: @MainActor () -> AnyView
+}
+
+/// A named screen for `Awet --snapshot`.
+public struct SnapshotScreen {
+    public var name: String
+    public var size: CGSize
+    public let view: @MainActor () -> AnyView
+}
