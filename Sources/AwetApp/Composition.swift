@@ -1,14 +1,38 @@
+import AppKit
+import AwetBattery
 import AwetCore
 import AwetScreens
+import SwiftUI
 
-/// Chooses the services behind the screens. Real ones are wired here when the engines are merged.
+/// Chooses the services behind the screens. This is the only place that knows which ones are real.
 @MainActor
 enum Composition {
-    static func services(demo: Bool) -> AppServices? {
-        guard demo else { return nil }
-        let battery = DemoBattery()
-        let services = Demo.services(battery: battery)
-        services.preferences.onboardingDone = true
-        return services
+    static func services(demo: Bool) -> AppServices {
+        guard !demo else {
+            let services = Demo.services()
+            services.preferences.onboardingDone = true
+            return services
+        }
+        return AppServices(
+            battery: LiveBatteryService(),
+            // Not wired yet: replace each stand-in with the real service when its module is merged.
+            cleanup: EmptyCleanup(), duplicates: EmptyDuplicates(), spaceMap: EmptySpaceMap(), apps: EmptyApps(),
+            system: EmptySystem(), agents: EmptyAgents(),
+            updater: LiveUpdater(), preferences: Preferences())
+    }
+
+    /// Starts what reads in the background.
+    static func start(_ services: AppServices) {
+        (services.battery as? LiveBatteryService)?.start()
+    }
+
+    /// The helper keeps the limit by itself, so stopping never touches charging.
+    static func stop(_ services: AppServices) {
+        (services.battery as? LiveBatteryService)?.stop()
+    }
+
+    /// The menu bar popover.
+    static func panel(_ services: AppServices) -> PanelContent {
+        { open in NSHostingController(rootView: PanelStandIn(open: open).services(services)) }
     }
 }

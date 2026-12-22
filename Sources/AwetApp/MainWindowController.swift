@@ -8,8 +8,17 @@ import SwiftUI
 @MainActor
 final class MainWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
+    private let content: () -> NSView
+    private let onClose: () -> Void
 
-    init(services: AppServices, navigator: Navigator, reduceMotion: Bool?) {
+    init(services: AppServices, navigator: Navigator, reduceMotion: Bool?, onClose: @escaping () -> Void) {
+        content = {
+            let host = NSHostingView(rootView: ShellView(services: services, navigator: navigator, reduceMotion: reduceMotion))
+            host.sizingOptions = []
+            host.safeAreaRegions = []
+            return host
+        }
+        self.onClose = onClose
         window = NSWindow(
             contentRect: CGRect(origin: .zero, size: Metrics.windowSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -24,16 +33,24 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         window.backgroundColor = NSColor(Color.canvas)
         window.collectionBehavior = [.fullScreenNone]
         window.delegate = self
-        let host = NSHostingView(rootView: ShellView(services: services, navigator: navigator, reduceMotion: reduceMotion))
-        host.sizingOptions = []
-        host.safeAreaRegions = []
-        window.contentView = host
+        window.contentView = content()
         window.setContentSize(Metrics.windowSize)
         window.center()
         window.setFrameAutosaveName("awet.main")
     }
 
+    /// Draws the window again, for a new language.
+    func reload() {
+        window.contentView = content()
+        placeTrafficLights()
+    }
+
+    func present(_ alert: NSAlert) {
+        alert.beginSheetModal(for: window)
+    }
+
     func show() {
+        if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
         // macOS may refuse the activation; the window still comes to the front, without taking the keyboard.
@@ -56,6 +73,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             button.setFrameOrigin(CGPoint(x: x - button.frame.width / 2, y: (bar.bounds.height - button.frame.height) / 2))
         }
     }
+
+    func windowWillClose(_ notification: Notification) { onClose() }
 
     // AppKit lays the title bar out again after each of these.
     func windowDidResize(_ notification: Notification) { placeTrafficLights() }
