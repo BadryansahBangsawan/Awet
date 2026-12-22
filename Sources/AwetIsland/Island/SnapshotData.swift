@@ -11,6 +11,7 @@ enum SnapshotData {
         models.music = MusicModel(fixed: .playing(song))
         if name == "notifications" { fill(models.log) }
         models.agenda = AgendaModel(fixed: agenda(name))
+        models.downloads = DownloadsModel(fixed: downloads(name))
         return models
     }
 
@@ -31,6 +32,28 @@ enum SnapshotData {
                   link: "https://zoom.us/j/1"),
             event("4", "Hari Ibu", in: 1100, color: [0.8, 0.6, 0.95], day: true),
         ])
+        }
+    }
+
+    /// Two looks, so the meter has a speed to show.
+    private static func downloads(_ name: String) -> [DownloadScan] {
+        func file(_ name: String, _ bytes: Int64?, minutesAgo: Double, total: Int64? = nil, running: Bool = false) -> DownloadItem {
+            DownloadItem(
+                url: URL(fileURLWithPath: "/demo/\(name)"), name: name, bytes: bytes, added: Demo.now - minutesAgo * 60, isRunning: running, total: total)
+        }
+        let done = [
+            file("Laporan-penjualan-toko-bangunan-cabang-serui-kuartal-empat-2026.pdf", 2_400_000, minutesAgo: 12),
+            file("Foto stok.zip", 184_000_000, minutesAgo: 95), file("Undangan.docx", 48_000, minutesAgo: 2000), file("Font", nil, minutesAgo: 3000),
+        ]
+        func running(_ part: Int64) -> [DownloadItem] {
+            [file("Xcode.xip", 1_300_000_000 + part, minutesAgo: 3, total: 3_100_000_000, running: true),
+             file("video-katalog.mp4", 52_000_000 + part / 6, minutesAgo: 1, running: true)]
+        }
+        return switch name {
+        case "downloads-denied": [.denied]
+        case "downloads-empty": [.items([])]
+        case "downloads-idle": [.items(done)]
+        default: [.items(running(0) + done), .items(running(7_200_000) + done)]
         }
     }
 

@@ -16,11 +16,13 @@ struct PageModels {
     var timer = TimerModel()
     var log = NewsLog()
     var agenda = AgendaModel()
+    var downloads = DownloadsModel()
 
     func feed(_ page: IslandPage) -> (any PageFeed)? {
         switch page {
         case .music: music
         case .calendar: agenda
+        case .downloads: downloads
         default: nil
         }
     }

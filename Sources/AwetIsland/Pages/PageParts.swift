@@ -84,6 +84,8 @@ struct PageRow<Mark: View, Extra: View>: View {
     var detail: String?
     var fact: String?
     var tip: String
+    /// A file that can be dragged out of the row.
+    var dragged: URL?
     let action: () -> Void
     @ViewBuilder let mark: Mark
     @ViewBuilder let extra: Extra
@@ -92,7 +94,7 @@ struct PageRow<Mark: View, Extra: View>: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Button(action: action) {
+            press {
                 HStack(spacing: 12) {
                     mark.frame(width: 24, height: 24)
                     VStack(alignment: .leading, spacing: 1) {
@@ -105,7 +107,6 @@ struct PageRow<Mark: View, Extra: View>: View {
                 .lineLimit(1)
                 .frame(height: 42)
             }
-            .buttonStyle(PressStyle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel([title, detail, fact].compactMap { $0 }.joined(separator: ", "))
             .accessibilityHint(tip)
@@ -117,6 +118,17 @@ struct PageRow<Mark: View, Extra: View>: View {
         .padding(.horizontal, 10)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(isChosen ? Ink.tank : hovering ? Ink.card : .clear))
         .onHover { hovering = $0 }
+    }
+
+    /// A button swallows the drag, so a row that can be dragged out listens for the click itself.
+    @ViewBuilder
+    private func press(@ViewBuilder _ content: () -> some View) -> some View {
+        if let dragged {
+            content().contentShape(Rectangle()).onTapGesture(perform: action)
+                .onDrag { NSItemProvider(contentsOf: dragged) ?? NSItemProvider() }
+        } else {
+            Button(action: action, label: content).buttonStyle(PressStyle())
+        }
     }
 }
 

@@ -31,6 +31,7 @@ struct OpenView: View {
         case .page(.music): MusicPage(model: model)
         case .page(.timer): TimerPage(model: model)
         case .page(.calendar): CalendarPage(model: model)
+        case .page(.downloads): DownloadsPage(model: model)
         case .page(.notifications): NotificationsPage(model: model)
         case .page, .all: AllPage(model: model)
         }
