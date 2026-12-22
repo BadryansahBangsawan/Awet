@@ -83,13 +83,14 @@ struct CodexRolloutParser {
         }
         guard let cwd, !cwd.isEmpty else { return nil }
         let folder = URL(fileURLWithPath: cwd)
-        let isLive = active && now.timeIntervalSince(modifiedAt) <= liveWindow
+        // A turn that is open but quiet may be a long command or a dead process; neither is a finish.
+        if active, now.timeIntervalSince(modifiedAt) > liveWindow { return nil }
         return AgentSession(
             id: id ?? url.deletingPathExtension().lastPathComponent,
             tool: .codex,
             project: folder.lastPathComponent,
             folder: folder,
-            state: isLive ? .working : .done,
+            state: active ? .working : .done,
             since: started ?? modifiedAt
         )
     }
