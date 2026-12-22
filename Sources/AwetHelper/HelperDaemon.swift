@@ -13,11 +13,18 @@ final class HelperDaemon {
     private var sleep: SleepWatcher?
     private var server: HelperServer?
 
+    private let lock: HelperLock
+
     init() {
+        guard let lock = HelperLock() else { Self.giveUp("another helper is running") }
+        self.lock = lock
         let smc = AppleSMC()
         var controller: ChargeController?
-        if let smc, case .supported(let hardware) = ChargeSupport.probe(smc) {
-            controller = ChargeController(smc: smc, hardware: hardware)
+        switch ChargeSupport.probe(smc) {
+        case .supported(let hardware): controller = smc.map { ChargeController(smc: $0, hardware: hardware) }
+        // A helper that went on now would leave an old stop in place for its whole life. launchd starts a new one.
+        case .unsupported(.noSMC): Self.giveUp("the SMC does not answer")
+        case .unsupported: break
         }
         core = HelperCore(
             source: BatteryReader(smc: smc), controller: controller, store: HelperStore(),
@@ -29,8 +36,7 @@ final class HelperDaemon {
                 wokenByTimer: WakeSchedule.wasUsed, system: ProcessInfo.processInfo.operatingSystemVersionString))
         // The hung loop may hold the first SMC connection, so this restore opens its own. launchd starts a new helper.
         heartbeat = HeartbeatGuard {
-            _ = restoreCharging()
-            _exit(70)
+            attempt(within: 5, restoreCharging) { _ in _exit(70) }
         }
         timer = DispatchSource.makeTimerSource(queue: queue)
         watch = DispatchSource.makeTimerSource(queue: .global(qos: .userInitiated))
@@ -60,16 +66,27 @@ final class HelperDaemon {
         dispatchMain()
     }
 
-    /// Restores charging and ends the process, also when the engine queue is stuck.
+    private static func giveUp(_ reason: String) -> Never {
+        FileHandle.standardError.write(Data("awet-helper: \(reason)\n".utf8))
+        exit(75)
+    }
+
+    /// Restores charging and ends the process, also when the engine queue is stuck. Never with success: a helper that
+    /// was only told to stop must come back, unless launchd itself removed it.
     private func leave() {
-        queue.async { [core] in exit(core.shutDown() ? 0 : 1) }
+        queue.async { [core] in exit(core.shutDown() ? 75 : 1) }
         Thread.sleep(forTimeInterval: 5)
-        _exit(restoreCharging() ? 0 : 1)
+        attempt(within: 5, restoreCharging) { _exit($0 ? 75 : 1) }
     }
 
     private func tick(_ event: EngineEvent = .tick) {
         heartbeat.beat()
-        schedule(core.tick(event))
+        // Rules follow the clock on the wall, also after a flight.
+        NSTimeZone.resetSystemTimeZone()
+        let pause = core.tick(event)
+        // Awet was deleted. Success tells launchd not to start this helper again by itself.
+        if core.shouldLeave { exit(core.shutDown() ? 0 : 1) }
+        schedule(pause)
     }
 
     private func beforeSleep() {

@@ -30,7 +30,17 @@ final class HelperServer: NSObject, NSXPCListenerDelegate, HelperXPC {
     }
 
     func snapshot(reply: @escaping (Data?) -> Void) {
-        queue.async { [core] in reply(try? JSONEncoder().encode(core.snapshot())) }
+        let app = NSXPCConnection.current().flatMap { Self.appPath(of: $0.processIdentifier) }
+        queue.async { [core] in
+            if let app { core.appIsHere(app) }
+            reply(try? JSONEncoder().encode(core.snapshot()))
+        }
+    }
+
+    private static func appPath(of pid: pid_t) -> String? {
+        var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return nil }
+        return AppPresence.bundle(ofProgram: String(cString: path))
     }
 
     func send(_ command: Data, reply: @escaping (Bool) -> Void) {
