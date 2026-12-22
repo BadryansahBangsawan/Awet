@@ -61,7 +61,11 @@ final class CleanModel {
     enum Stage: Equatable { case noAccess, scanning, clean, ready, done }
 
     private var choices: [String: Bool] = [:]
-    var opened: JunkKind?
+    var opened: JunkKind? {
+        didSet { if opened != nil { wanted = nil } }
+    }
+    /// A kind asked for from outside, such as a search result, until it has been read and can be opened.
+    private(set) var wanted: JunkKind?
     var isConfirming = false
     private(set) var asked: [(JunkKind, [JunkItem])] = []
     private(set) var isCleaning = false
@@ -112,6 +116,30 @@ final class CleanModel {
 
     func selected(in groups: [JunkGroup]) -> [JunkItem] { groups.flatMap(selected(in:)) }
 
+    // MARK: Requests
+
+    /// "junk.cache" asks for the cache. Anything else belongs to somebody else.
+    static func kind(requested request: String?) -> JunkKind? {
+        guard let request, request.hasPrefix("junk.") else { return nil }
+        return JunkKind(rawValue: String(request.dropFirst("junk.".count)))
+    }
+
+    /// Shows a kind. False when it cannot be opened yet, so the page points at its tile instead.
+    func want(_ kind: JunkKind, _ groups: [JunkGroup]) -> Bool {
+        guard !isCleaning else { return false }
+        isConfirming = false
+        opened = nil
+        // Without access there is nothing to wait for.
+        wanted = groups.first { $0.kind == kind }?.state == .needsDiskAccess ? nil : kind
+        openWanted(groups)
+        return opened == kind
+    }
+
+    func openWanted(_ groups: [JunkGroup]) {
+        guard let kind = wanted, groups.first(where: { $0.kind == kind })?.state == .ready else { return }
+        opened = kind
+    }
+
     // MARK: Cleaning
 
     /// Opens the confirmation for the ticked items of these groups.
@@ -133,6 +161,7 @@ final class CleanModel {
         guard !isCleaning, !asked.isEmpty else { return }
         isCleaning = true
         opened = nil
+        report = nil
         drained = [:]
         startBytes = Dictionary(uniqueKeysWithValues: service.groups.map { ($0.kind, $0.bytes) })
         startFree = service.disk.freeBytes

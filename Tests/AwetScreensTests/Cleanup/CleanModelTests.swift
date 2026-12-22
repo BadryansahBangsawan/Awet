@@ -142,4 +142,44 @@ struct CleanModelTests {
         #expect(FillLevel.tile(4_000) >= 6)
         #expect(FillLevel.tile(900_000_000_000) <= 96)
     }
+
+    @Test func aSearchResultOpensItsKind() {
+        let model = model(), service = FakeCleanup()
+        #expect(CleanModel.kind(requested: "junk.developer") == .developer)
+        #expect(CleanModel.kind(requested: "junk.nothing") == nil && CleanModel.kind(requested: "disk") == nil)
+        #expect(model.want(.developer, service.groups))
+        #expect(model.opened == .developer && model.wanted == nil)
+    }
+
+    @Test func aKindStillBeingReadOpensWhenItIsReady() {
+        let model = model()
+        var groups = [JunkGroup(kind: .cache, state: .scanning)]
+        #expect(!model.want(.cache, groups))
+        #expect(model.opened == nil && model.wanted == .cache)
+        groups[0].state = .ready
+        model.openWanted(groups)
+        #expect(model.opened == .cache && model.wanted == nil)
+    }
+
+    @Test func aKindWithoutAccessIsOnlyPointedAt() {
+        let model = model()
+        #expect(!model.want(.mail, [JunkGroup(kind: .mail, state: .needsDiskAccess)]))
+        #expect(model.opened == nil && model.wanted == nil)
+    }
+
+    @Test func openingSomethingElseDropsTheSearchedKind() {
+        let model = model()
+        _ = model.want(.cache, [JunkGroup(kind: .cache, state: .scanning)])
+        model.opened = .project
+        model.openWanted([JunkGroup(kind: .cache, state: .ready)])
+        #expect(model.opened == .project)
+    }
+
+    @Test func aSearchOverTheDoneScreenKeepsWhatCanBePutBack() async {
+        let model = model(), service = FakeCleanup()
+        model.ask(service.groups)
+        await model.confirm(service)
+        #expect(model.want(.mail, service.groups))
+        #expect(model.opened == .mail && model.report?.restorable(.project) != nil)
+    }
 }

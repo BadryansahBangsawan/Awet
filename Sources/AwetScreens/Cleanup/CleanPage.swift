@@ -9,12 +9,13 @@ struct CleanPage: View {
     @Environment(\.services) private var services: AppServices
     @Environment(\.roomSize) private var roomSize: CGSize
     @Environment(\.isStill) private var isStill: Bool
+    @Environment(Navigator.self) private var navigator: Navigator
     @State private var grains = GrainField()
     @State private var shakes: [JunkKind: Int] = [:]
 
     private var service: any CleanupService { services.cleanup }
     private var stage: CleanModel.Stage {
-        CleanModel.stage(of: service, hasReport: model.report != nil, isCleaning: model.isCleaning)
+        CleanModel.stage(of: service, hasReport: model.report != nil && model.opened == nil, isCleaning: model.isCleaning)
     }
     private var column: CGSize { CGSize(width: roomSize.width - SideTank.width - Metrics.gap, height: roomSize.height) }
 
@@ -31,10 +32,17 @@ struct CleanPage: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await start() }
         }
-        .onChange(of: service.groups) { model.follow(service.groups) }
+        .onChange(of: service.groups) {
+            model.follow(service.groups)
+            model.openWanted(service.groups)
+        }
+        .onChange(of: navigator.request) { takeRequest() }
         .onChange(of: model.drainCount) { pour() }
         .onChange(of: isStill) { model.stagger = isStill ? .zero : .milliseconds(160) }
-        .onAppear { model.stagger = isStill ? .zero : .milliseconds(160) }
+        .onAppear {
+            model.stagger = isStill ? .zero : .milliseconds(160)
+            takeRequest()
+        }
     }
 
     private func start() async {
@@ -45,6 +53,12 @@ struct CleanPage: View {
 
     private var rescanShortcut: some View {
         KeyShortcut(key: KeyboardShortcut("r")) { Task { await rescan() } }
+    }
+
+    private func takeRequest() {
+        guard let kind = CleanModel.kind(requested: navigator.request) else { return }
+        navigator.request = nil
+        if !model.want(kind, service.groups) { shakes[kind, default: 0] += 1 }
     }
 
     private func rescan() async {
