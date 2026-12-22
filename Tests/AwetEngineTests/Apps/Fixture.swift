@@ -227,35 +227,35 @@ final class Fixture {
     }
 
     /// Runs the administrator script in a real `/bin/sh`, without rights, on the fixture folders. launchctl, pkgutil,
-    /// tccutil, sudo are small stand-ins: `loaded` lists running services, `stuck` those that refuse to stop.
+    /// tccutil, sudo are small stand-ins: `loaded` lists running services, `stuck` those that refuse to stop. They are
+    /// shell functions, because macOS checks every new program file first, one at a time.
     func useRealShell(loaded: [String] = [], stuck: [String] = [], launchctlBroken: Bool = false) throws {
         let bin = try createDirectory("bin")
         try Data(loaded.map { $0 + "\n" }.joined().utf8).write(to: bin.appendingPathComponent("loaded"))
         try Data(stuck.map { $0 + "\n" }.joined().utf8).write(to: bin.appendingPathComponent("stuck"))
         let here = ShellQuoting.singleQuoted(bin.path)
-        let tools = [
-            "launchctl": """
-            [ "$1" = asuser ] && { shift 2; exec "$@"; }
-            \(launchctlBroken ? "exit 5" : "")
-            if [ "$1" = print ]; then grep -qxF -- "$2" \(here)/loaded && exit 0; exit 113; fi
-            grep -qxF -- "$2" \(here)/stuck && exit 5
-            grep -vxF -- "$2" \(here)/loaded > \(here)/next; mv \(here)/next \(here)/loaded
-            """,
-            "pkgutil": "",
-            "tccutil": "",
-            "sudo": "shift 2; exec \"$@\"",
-        ]
-        for (name, body) in tools {
-            let url = bin.appendingPathComponent(name)
-            try Data("#!/bin/sh\necho \(name) \"$@\" >> \(here)/log\n\(body)\n".utf8).write(to: url)
-            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        let tools = """
+        note() { echo "$@" >> \(here)/log; }
+        launchctl() {
+        note launchctl "$@"
+        [ "$1" = asuser ] && { shift 2; "$@"; return; }
+        \(launchctlBroken ? "return 5" : "")
+        if [ "$1" = print ]; then grep -qxF -- "$2" \(here)/loaded && return 0; return 113; fi
+        grep -qxF -- "$2" \(here)/stuck && return 5
+        grep -vxF -- "$2" \(here)/loaded > \(here)/next; mv \(here)/next \(here)/loaded
         }
-        env.runtimeTools.launchctl = bin.appendingPathComponent("launchctl").path
-        env.runtimeTools.pkgutil = bin.appendingPathComponent("pkgutil").path
-        env.runtimeTools.sudo = bin.appendingPathComponent("sudo").path
-        env.runtimeTools.tccutil = bin.appendingPathComponent("tccutil").path
+        pkgutil() { note pkgutil "$@"; }
+        tccutil() { note tccutil "$@"; }
+        sudo() { note sudo "$@"; shift 2; "$@"; }
+
+        """
+        env.runtimeTools.launchctl = "launchctl"
+        env.runtimeTools.pkgutil = "pkgutil"
+        env.runtimeTools.sudo = "sudo"
+        env.runtimeTools.tccutil = "tccutil"
         admin.execute = { script in
-            let run = ProcessRunner.run(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script], timeout: 20)
+            let run = ProcessRunner.run(
+                executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", tools + script], timeout: 60)
             return run.status == 0 ? .ran(run.stdout) : .failed
         }
     }
