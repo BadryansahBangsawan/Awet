@@ -114,7 +114,7 @@ enum SearchCatalog {
             page(.battery, "now", t("Baterai"), .batteryMedium, 64, aliases: ["Battery", "Sekarang", "Now", "Batas ngecas", "Charge limit", "Charging", "Cas", "Watt", "Adaptor"]),
             page(.battery, "schedule", t("Jadwal"), .calendarClock, 46, aliases: ["Schedule", "Aturan", "Rules", "Jam", "Rumah", "Kerja"]),
             page(.battery, "history", t("Riwayat"), .history, 60, aliases: ["History", "Grafik", "Chart", "Kesehatan baterai", "Battery health", "Cycle"]),
-            page(.battery, "saver", t("Hemat daya"), .zap, 30, aliases: ["Low power mode", "Power saving", "Irit", "Batas watt"]),
+            page(.battery, "saver", t("Hemat daya"), .zap, 30, aliases: ["Low power mode", "Power saving", "Irit", "Batas watt", "Perlambat app", "Slow down", "App lambat"]),
             page(.cleanup, "clean", t("Bersihkan"), .eraser, 70, .sand2, aliases: ["Bisa dikuras", "Kuras", "Clean", "Cleanup", "Storage", "Penyimpanan", "Disk"]),
             page(.cleanup, "duplicates", t("File kembar"), .copy, 60, .sand2, aliases: ["Duplicates", "Duplikat", "Foto mirip", "Similar photos"]),
             page(.cleanup, "map", t("Peta ruang"), .hardDrive, 80, aliases: ["Space map", "Disk map", "Ukuran folder", "Folder size"]),

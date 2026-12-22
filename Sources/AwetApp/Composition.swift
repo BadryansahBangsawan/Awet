@@ -21,20 +21,23 @@ enum Composition {
         }
         let battery = LiveBatteryService()
         let preferences = Preferences()
+        let folder = URL.applicationSupportDirectory.appendingPathComponent("Awet", isDirectory: true)
         return AppServices(
             battery: battery,
             cleanup: LiveCleanupService(), duplicates: LiveDuplicateService(), spaceMap: LiveSpaceMapService(),
             apps: LiveAppsService(),
             system: LiveSystemService(), agents: LiveAgentService(),
-            storage: LiveStorageService.live(folder: URL.applicationSupportDirectory.appendingPathComponent("Awet", isDirectory: true)),
+            storage: LiveStorageService.live(folder: folder),
             updater: LiveUpdater(),
-            setups: LiveSetupService(mode: SetupMacMode(battery: battery, preferences: preferences)), preferences: preferences)
+            setups: LiveSetupService(mode: SetupMacMode(battery: battery, preferences: preferences)),
+            saver: LiveSaverService(folder: folder), preferences: preferences)
     }
 
     /// Starts what reads in the background.
     static func start(_ services: AppServices) {
         (services.battery as? LiveBatteryService)?.start()
         (services.setups as? LiveSetupService)?.start()
+        (services.saver as? LiveSaverService)?.start()
     }
 
     /// The helper keeps the limit by itself, so stopping never touches charging.
@@ -42,6 +45,7 @@ enum Composition {
         (services.battery as? LiveBatteryService)?.stop()
         services.cleanup.cancelScan()
         services.duplicates.cancel()
+        (services.saver as? LiveSaverService)?.stop()
         (services.storage as? LiveStorageService)?.flush()
         (services.setups as? LiveSetupService)?.stop()
     }

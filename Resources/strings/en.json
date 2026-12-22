@@ -1432,5 +1432,22 @@
   "Ada di Tong Sampah, kosongin kalau udah yakin.": "It's in the Trash. Empty it when you're sure.",
   "Ruangnya udah kosong lagi.": "The space is free again.",
   "Bersih mingguan: %@": "Weekly clean: %@",
-  "Bersih mingguan belum beres": "Weekly clean isn't finished"
+  "Bersih mingguan belum beres": "Weekly clean isn't finished",
+  "Nggak bisa nyatet app yang diperlambat, jadi nggak jadi diperlambat.": "Couldn't note which apps are slowed, so none were slowed.",
+  "Lagi nggak dibuka": "Not open",
+  "Jalan normal": "Running normally",
+  "Lagi dicas, jadi jalan normal": "Charging, so running normally",
+  "Pelan, kecuali pas lagi dibuka": "Slowed, except while you're using it",
+  "Pilih app yang boleh pelan pas pakai baterai": "Pick apps that may run slower on battery",
+  "Lagi dicas, jadi semua app jalan normal": "Charging, so every app runs normally",
+  "Buat ngeluarin dari daftar, klik": "Click to remove it from the list",
+  "Perlambat %@": "Slow down %@",
+  "Keluarkan dari daftar": "Remove from the list",
+  "App yang lagi muter suara bisa putus-putus kalau diperlambat.": "An app that's playing sound may stutter when slowed.",
+  "Keluarkan": "Remove",
+  "Nggak ada app yang cocok": "No matching app",
+  "Lagi dibuka": "Open",
+  "Hemat daya mati": "Low power off",
+  "Hemat daya nyala": "Low power on",
+  "Batas watt: %@": "Watt cap: %@"
 }

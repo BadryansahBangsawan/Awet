@@ -20,7 +20,7 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 
 ## 3. Screens (after H)
 
-- [ ] K Baterai: Jadwal, Aturan baru, Riwayat, cutoff gagal, batas watt, Hemat daya (still open: the row of apps that are slowed down on battery, app-baterai.md row 12, needs a service)
+- [ ] K Baterai: Jadwal, Aturan baru, Riwayat, cutoff gagal, batas watt, Hemat daya
 - [ ] L Bersihkan: all states, File kembar, Foto mirip, Peta ruang
 - [ ] M Aplikasi: Terpasang, Hapus app, Hapus selesai, Update, Sisa app
 - [ ] N Mac, Setelan, Pilih maskot, Halaman island
@@ -28,7 +28,7 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 
 ## 3b. Added by the owner on 2026-12-22 (after the screens above)
 
-- [x] P Jaga SSD: engine, then screens (`specs/jaga-ssd.md`); mascot and island telling it comes with piece "news"
+- [x] P Jaga SSD: engine, then screens (`specs/jaga-ssd.md`); mascot and island tell it
 - [x] Q Setup kerja: engine, then screens (`specs/setup-kerja.md`); still to be clicked through in the running app
 
 ## 4. Together
