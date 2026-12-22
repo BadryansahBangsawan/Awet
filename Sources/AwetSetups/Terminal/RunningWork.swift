@@ -68,11 +68,13 @@ struct RunningWork: Equatable {
     private static func jobs(under root: Int32, tree: ProcessTree) -> [ProcessEntry] {
         var found: [ProcessEntry] = []
         var open = tree.children[root] ?? []
+        // Helpers of an app that was itself started in a terminal share that one.
+        let own = tree.entry[root]?.terminal
         while let entry = open.popLast() {
             let children = tree.children[entry.pid] ?? []
             if wrappers.contains(entry.name) || isIdleShell(entry, tree: tree) {
                 open += children
-            } else if entry.terminal != nil || isShell(entry) || tree.isShell(entry.parent) {
+            } else if (entry.terminal != nil && entry.terminal != own) || isShell(entry) || tree.isShell(entry.parent) {
                 found.append(entry)
             } else {
                 // The app's own helper, which may hold shells itself.
