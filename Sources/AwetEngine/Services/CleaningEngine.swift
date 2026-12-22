@@ -27,6 +27,7 @@ actor CleaningEngine {
     private let dockerBinaryPaths: [String]
     private let cleanupLog: CleanupLog
     private let varFolderRoots: [URL]
+    private let exclusions: () -> [String]
 
     init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
@@ -36,7 +37,8 @@ actor CleaningEngine {
         trashOperation: @escaping (URL) throws -> String? = systemTrashItem,
         dockerBinaryPaths: [String] = ["/usr/local/bin/docker", "/opt/homebrew/bin/docker"],
         cleanupLog: CleanupLog = .shared,
-        varFolderRoots: [URL] = VarFolderPolicy.defaultRoots
+        varFolderRoots: [URL] = VarFolderPolicy.defaultRoots,
+        exclusions: @escaping () -> [String] = { CleanupExclusions.paths() }
     ) {
         self.homeDirectory = XcodeBuildMCPDerivedDataSupport.canonicalHomeDirectory(homeDirectory)
         self.isAppRunning = isAppRunning
@@ -44,6 +46,7 @@ actor CleaningEngine {
         self.dockerBinaryPaths = dockerBinaryPaths
         self.cleanupLog = cleanupLog
         self.varFolderRoots = varFolderRoots
+        self.exclusions = exclusions
     }
 
     struct CleaningResult {
@@ -77,6 +80,8 @@ actor CleaningEngine {
         /// an excluded or unsafe path. None of these are permission failures,
         /// so they are reported separately instead of as errors.
         var skippedPaths: [String: String] = [:]
+        /// Why each path that is still there was left, for the screens to put in words.
+        var refusals: [String: CleanRefusal] = [:]
     }
 
     // MARK: - Public API
@@ -93,7 +98,7 @@ actor CleaningEngine {
     ) async -> CleaningResult {
         var result = CleaningResult()
         let total = items.count
-        let exclusions = CleanupExclusions.paths()
+        let exclusions = self.exclusions()
         // Report at most once per percent, plus the final item. Every report
         // wakes the main thread and republishes the cleanup state, and each
         // publication redraws the window: one per item turned a few-thousand
@@ -125,6 +130,7 @@ actor CleaningEngine {
                     format: String(localized: "Excluded from cleanup: %@"),
                     item.name
                 )
+                result.refusals[item.path] = .excluded
                 result.skippedPaths[item.path] = reason
                 recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
                 continue
@@ -134,6 +140,7 @@ actor CleaningEngine {
             // would make them unrecoverable with no Finder confirmation at all.
             if item.category == .trash {
                 let reason = String(localized: "The Trash is emptied through Finder.")
+                result.refusals[item.path] = .notCleanable
                 result.skippedPaths[item.path] = reason
                 recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
                 continue
@@ -141,6 +148,7 @@ actor CleaningEngine {
 
             if item.category == .aiApps, !AIToolCleanupCatalog.accepts(item: item, home: homeDirectory.path) {
                 let reason = String(localized: "Not a supported AI tool path.")
+                result.refusals[item.path] = .notCleanable
                 result.skippedPaths[item.path] = reason
                 recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
                 continue
@@ -156,6 +164,7 @@ actor CleaningEngine {
                     let detail = String(
                         localized: "Skipped: Claude is running. Quit Claude and scan again."
                     )
+                    result.refusals[item.path] = .appIsOpen("Claude")
                     result.skippedPaths[item.path] = detail
                     Logger.shared.log("Skipped AI tool item: \(item.path) — \(detail)", level: .info)
                     recordCleanupLog(item, action: .skipped, source: logSource, reason: detail)
@@ -172,6 +181,7 @@ actor CleaningEngine {
                     let detail = String(
                         localized: "Skipped: this session is open. Quit the session and scan again."
                     )
+                    result.refusals[item.path] = .sessionIsOpen
                     result.skippedPaths[item.path] = detail
                     Logger.shared.log("Skipped open AI session: \(item.path)", level: .info)
                     recordCleanupLog(item, action: .skipped, source: logSource, reason: detail)
@@ -293,6 +303,7 @@ actor CleaningEngine {
                         format: String(localized: "Temporary entry is in use: it %@"),
                         remainder
                     )
+                    result.refusals[item.path] = .stillInUse
                     result.skippedPaths[item.path] = reason
                     recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
                     continue
@@ -306,7 +317,8 @@ actor CleaningEngine {
                     fileManager: fileManager
                 )
                 guard inspection.isOfferable else {
-                    let reason = "Item sementara masih dipakai atau belum berumur 3 hari."
+                    let reason = "Temporary entry is in use or younger than three days"
+                    result.refusals[item.path] = .stillInUse
                     result.skippedPaths[item.path] = reason
                     recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
                     continue
@@ -318,6 +330,7 @@ actor CleaningEngine {
                 guard !hasUnexpectedSymlink(in: item.path) else {
                     Logger.shared.log("Skipped symlink or unsafe path: \(item.path)", level: .warning)
                     let reason = String(localized: "Unsafe path: a symlink points elsewhere.")
+                    result.refusals[item.path] = .outsideAllowedFolders
                     result.skippedPaths[item.path] = reason
                     recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
                     continue
@@ -344,6 +357,7 @@ actor CleaningEngine {
                 guard pathAccepted else {
                     Logger.shared.log("Skipped symlink or unsafe path: \(item.path) -> \(resolved)", level: .warning)
                     let reason = String(localized: "Outside the folders Sift cleans.")
+                    result.refusals[item.path] = .outsideAllowedFolders
                     result.skippedPaths[item.path] = reason
                     recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
                     continue
@@ -357,6 +371,7 @@ actor CleaningEngine {
                     let msg = "Aborting delete: path resolution changed between check and unlink for \(item.path)"
                     Logger.shared.log(msg, level: .warning)
                     result.errors.append(msg)
+                    result.refusals[item.path] = .outsideAllowedFolders
                     recordCleanupLog(item, action: .failed, source: logSource, reason: msg)
                     continue
                 }
@@ -366,6 +381,7 @@ actor CleaningEngine {
                 if FileProtection.isProtectedFromDeletion(path: resolved) {
                     let reason = "Protected by macOS (SIP)."
                     result.protectedPaths.insert(item.path)
+                    result.refusals[item.path] = .protectedByMacOS
                     result.skippedPaths[item.path] = reason
                     Logger.shared.log("Skipping protected path: \(item.path)", level: .info)
                     recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
@@ -441,6 +457,7 @@ actor CleaningEngine {
                         // The primary path is already gone; report the leftover
                         // instead of claiming a complete cleanup.
                         result.errors.append(removalError)
+                        result.refusals[item.path] = .outsideAllowedFolders
                         Logger.shared.log("Clean failed: \(removalError)", level: .error)
                         recordCleanupLog(item, action: .failed, source: logSource, reason: removalError)
                     } else {
@@ -474,6 +491,7 @@ actor CleaningEngine {
                         ) else {
                             let detail = "Skipped XcodeBuildMCP DerivedData: lifecycle lock is unavailable: \(item.path)"
                             Logger.shared.log(detail, level: .warning)
+                            result.refusals[item.path] = .appIsOpen("Xcode")
                             result.skippedPaths[item.path] = String(
                                 localized: "In use by a running Xcode build."
                             )
@@ -528,6 +546,9 @@ actor CleaningEngine {
                          nsError.code == NSFileReadNoPermissionError)) ||
                     (nsError.domain == NSPOSIXErrorDomain &&
                         (nsError.code == Int(EACCES) || nsError.code == Int(EPERM)))
+                result.refusals[item.path] = item.movesToTrash || (unattended && !isPermissionDenied)
+                    ? .trashFailed(error.localizedDescription)
+                    : isPermissionDenied ? .needsAdmin : .deleteFailed(error.localizedDescription)
                 if item.movesToTrash {
                     // A recoverable row must never be escalated to the admin
                     // pass, which unlinks with /bin/rm: if the Trash move
@@ -577,6 +598,7 @@ actor CleaningEngine {
                     // a bogus "survived admin removal" error. Record and move on.
                     if FileProtection.isProtectedFromDeletion(path: item.path) {
                         result.protectedPaths.insert(item.path)
+                        result.refusals[item.path] = .protectedByMacOS
                         Logger.shared.log("Skipping SIP-protected path: \(item.path)", level: .info)
                         recordCleanupLog(
                             item,
@@ -986,6 +1008,11 @@ actor CleaningEngine {
         return nil
     }
 
+    private static let sharedLibraryFolders = [
+        "Application Support", "Caches", "Containers", "Group Containers", "HTTPStorages", "LaunchAgents",
+        "Logs", "Preferences", "Saved Application State", "WebKit",
+    ]
+
     /// Validates that a resolved path is safe to delete.
     /// Prevents symlink attacks where a link in ~/Library/Caches points to ~/.ssh.
     /// Downloads, Documents, and Desktop are intentionally NOT whole-subtree
@@ -1065,6 +1092,8 @@ actor CleaningEngine {
         // prevents siblings like "/tmpfoo" from sneaking past "/tmp".
         let normalized = (resolvedPath as NSString).standardizingPath
         if VarFolderPolicy.isEntry(normalized, roots: varFolderRoots) { return true }
+        // These hold every app's data. One app's folder may go, all of them never.
+        if Self.sharedLibraryFolders.contains(where: { normalized == "\(home)/Library/\($0)" }) { return false }
         return allowedRoots.contains { root in
             if normalized == root { return true }
             let rootWithSeparator = root.hasSuffix("/") ? root : root + "/"
