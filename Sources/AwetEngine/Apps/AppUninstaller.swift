@@ -146,7 +146,7 @@ struct AppRestorer {
                 continue
             }
             guard FileIdentity(path: trashed.path) != nil else {
-                stays(original, trashed, t("Udah nggak ada di Trash."))
+                stays(original, trashed, t("Udah nggak ada di Tong Sampah."))
                 continue
             }
             if let identity = identities[trashed.path] {

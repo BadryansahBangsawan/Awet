@@ -75,14 +75,6 @@ struct LaunchTests {
         #expect(CompanionTarget(setupFile: files)?.request == "import./tmp/Kerja pagi.awetsetup")
         #expect(CompanionTarget(setupFile: [files[0]]) == nil)
     }
-
-    @Test func realServicesInventNothing() {
-        let apps = EmptyApps()
-        let cleanup = EmptyCleanup(disk: DiskSpace(totalBytes: 100, freeBytes: 40))
-        #expect(apps.apps.value == nil && apps.updates.value == nil)
-        #expect(cleanup.isScanning && cleanup.groups.map(\.kind) == JunkKind.allCases)
-        #expect(cleanup.groups.allSatisfy { $0.items.isEmpty })
-    }
 }
 
 @MainActor

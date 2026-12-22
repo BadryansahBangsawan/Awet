@@ -26,6 +26,20 @@ struct NotificationRulesTests {
         #expect(kinds(&rules, [facts(61, .stillCharging), facts(200, .stillCharging)]) == [.cutoffFailed])
     }
 
+    @Test func aWeeklyCleanIsToldOnceAndOnlyWithSomethingToTell() {
+        func at(_ seconds: Double, _ clean: ScheduledClean?) -> NotificationFacts {
+            var facts = facts(seconds, nil)
+            facts.weekly = clean
+            return facts
+        }
+        let clean = ScheduledClean(date: start, freedBytes: 2_000_000_000)
+        var rules = NotificationRules()
+        #expect(kinds(&rules, [at(0, nil), at(5, clean), at(10, clean)]) == [.weeklyClean])
+        #expect(kinds(&rules, [at(20, ScheduledClean(date: start.addingTimeInterval(20)))]) == [])
+        let stuck = ScheduledClean(date: start.addingTimeInterval(30), failures: 3)
+        #expect(rules.evaluate(at(30, stuck)).map(\.title) == [t("Bersih mingguan belum beres")])
+    }
+
     @Test func aShortStillChargingSaysNothing() {
         var rules = NotificationRules()
         let list = [facts(0, .stillCharging), facts(30, .holding(at: 80)), facts(70, .stillCharging), facts(100, .stillCharging)]

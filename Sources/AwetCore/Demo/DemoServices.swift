@@ -110,6 +110,7 @@ public final class DemoCleanup: CleanupService {
     public var history = [CleanRecord(date: Demo.now, title: "Cache", freedBytes: Demo.bytes(4.2), trashedBytes: 0)]
     public var excludedPaths = ["~/Projects/arsip", "~/Library/Caches/penting"]
     public var schedule = CleanSchedule(enabled: true)
+    public var lastScheduledClean: ScheduledClean?
     /// Seconds per tile while a demo scan runs. Snapshots use 0.
     @ObservationIgnored public var stepDelay = 0.35
     public static let full = makeGroups()
@@ -175,6 +176,7 @@ public final class DemoCleanup: CleanupService {
 public final class DemoDuplicates: DuplicateService {
     public var files: Loadable<[DuplicateSet]> = .ready([set("Liburan.mov", 3.1, 3), set("Xcode.xip", 2, 2), set("Arsip.zip", 0.4, 3)])
     public var photos: Loadable<[DuplicateSet]> = .ready([set("Pantai.heic", 0.07, 3), set("Gunung.heic", 0.07, 3), set("Senja.heic", 0.066, 3)])
+    public var photosAreLimited = false
     public init() {}
     static func set(_ name: String, _ gb: Double, _ n: Int) -> DuplicateSet {
         let files = (1...n).map { URL(fileURLWithPath: "/demo/\($0)/\(name)") }

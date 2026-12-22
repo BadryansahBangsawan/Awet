@@ -26,7 +26,7 @@ enum CleanRefusal: Equatable, Sendable {
         case .protectedByMacOS: return t("Dilindungi macOS, jadi nggak bisa dihapus.")
         case .sessionIsOpen: return t("Sesi ini masih terbuka. Tutup dulu, lalu scan ulang.")
         case .stillInUse: return t("Masih dipakai atau belum berumur 3 hari.")
-        case .trashFailed(let detail): return t("Gagal dipindah ke Trash: %@", detail)
+        case .trashFailed(let detail): return t("Gagal dipindah ke Tong Sampah: %@", detail)
         }
     }
 }

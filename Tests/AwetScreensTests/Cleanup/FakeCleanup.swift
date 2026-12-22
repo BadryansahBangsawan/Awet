@@ -15,6 +15,7 @@ final class FakeCleanup: CleanupService {
     var history: [CleanRecord] = []
     var excludedPaths: [String] = []
     var schedule = CleanSchedule()
+    var lastScheduledClean: ScheduledClean?
 
     var refused: [CleanResult.Failure] = []
     var putBackFailures: [CleanResult.Failure] = []

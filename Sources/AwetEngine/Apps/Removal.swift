@@ -64,7 +64,7 @@ struct Removal {
                 guard FileIdentity(path: url.path) != nil else { continue }
                 fail(url.path, Self.isPermission(error)
                     ? t("macOS nggak ngizinin. Cek izin Awet di Setelan Sistem > Privasi & Keamanan.")
-                    : t("Nggak bisa dipindah ke Tempat Sampah."))
+                    : t("Nggak bisa dipindah ke Tong Sampah."))
             }
         }
     }

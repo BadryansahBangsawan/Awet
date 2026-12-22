@@ -5,6 +5,19 @@ import Testing
 
 @MainActor
 struct DuplicateServiceTests {
+    @Test(arguments: [(2, true), (3, false)]) func thePhotoScanSaysWhenItDidNotLookAtAll(limit: Int, isLimited: Bool) async throws {
+        let sandbox = try TestSandbox()
+        defer { sandbox.cleanUp() }
+        let folder = sandbox.home.appendingPathComponent("Pictures")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in ["a", "b", "c"] { try writeTestPNG(to: folder.appendingPathComponent("\(name).png"), gray: 0.4) }
+        let service = LiveDuplicateService(
+            homeDirectory: sandbox.home, fileFolders: [folder], photoFolders: [folder], defaults: MemoryDefaults(),
+            photoLimits: SimilarPhotoScanLimits(maxPhotos: limit, maxEntries: 100), trashOperation: { try sandbox.trash.trash($0) })
+        await service.scanPhotos()
+        #expect(service.photosAreLimited == isLimited)
+    }
+
     @Test func duplicateFilesNeverTrashLastCopyEvenWhenCallsRace() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }

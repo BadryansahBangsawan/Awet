@@ -4,7 +4,7 @@ import Foundation
 
 enum NoticeKind: String, CaseIterable, Sendable {
     case cutoffFailed, helperLost, limitReached, chargedToFull, heatPaused, conflict, update, diskFull
-    case ssdBudget, ssdWriting, ssdSpace, ssdKeptMounted, ssdRemount, setupOffer, setupTrouble
+    case ssdBudget, ssdWriting, ssdSpace, ssdKeptMounted, ssdRemount, setupOffer, setupTrouble, weeklyClean
 
     init(_ storage: StorageNotice.Kind) {
         self = switch storage {
@@ -21,7 +21,7 @@ enum NoticeKind: String, CaseIterable, Sendable {
         switch self {
         case .cutoffFailed, .helperLost, .limitReached, .chargedToFull, .heatPaused, .conflict: (.battery, "now")
         case .update: (.settings, nil)
-        case .diskFull: (.cleanup, "clean")
+        case .diskFull, .weeklyClean: (.cleanup, "clean")
         case .ssdBudget, .ssdWriting, .ssdSpace, .ssdKeptMounted, .ssdRemount: (.mac, "ssd")
         case .setupOffer, .setupTrouble: (.setup, nil)
         }
@@ -58,6 +58,7 @@ struct NotificationFacts: Equatable {
     /// No island and no mascot: offers have only macOS to speak for them.
     var isCompanionOff = false
     var report: SetupReport?
+    var weekly: ScheduledClean?
 }
 
 /// What was already said, kept across launches.
@@ -102,6 +103,7 @@ struct NotificationRules {
         battery(facts, into: &notices)
         other(facts, into: &notices)
         setups(facts, into: &notices)
+        weekly(facts, into: &notices)
         previous = facts
         return notices
     }
@@ -189,6 +191,19 @@ struct NotificationRules {
             notices.append(Notice(
                 kind: .setupTrouble, title: t("%@ kebuka, ada yang gagal", report.name), body: t("Klik buat lihat yang belum beres.")))
         }
+    }
+
+    /// A weekly run that found nothing has nothing to tell.
+    private mutating func weekly(_ facts: NotificationFacts, into notices: inout [Notice]) {
+        guard let clean = facts.weekly, clean != previous?.weekly else { return }
+        let bytes = clean.freedBytes + clean.trashedBytes
+        guard bytes > 0 || clean.failures > 0 else { return }
+        let body = clean.failures > 0
+            ? t("%lld nggak bisa dibersihin. Klik buat coba lagi.", clean.failures)
+            : clean.trashedBytes > 0 ? t("Ada di Tong Sampah, kosongin kalau udah yakin.") : t("Ruangnya udah kosong lagi.")
+        notices.append(Notice(
+            kind: .weeklyClean,
+            title: bytes > 0 ? t("Bersih mingguan: %@", Fmt.bytes(bytes)) : t("Bersih mingguan belum beres"), body: body))
     }
 
     private mutating func other(_ facts: NotificationFacts, into notices: inout [Notice]) {

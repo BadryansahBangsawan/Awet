@@ -61,9 +61,9 @@ struct LocalAnswer {
     func sweep(_ total: JunkTotal) -> String {
         switch (total.forever > 0, total.toTrash > 0) {
         case (true, true):
-            t("Saya sapu %@? %@ hilang permanen, %@ masuk Trash.", Fmt.bytes(total.bytes), Fmt.bytes(total.forever), Fmt.bytes(total.toTrash))
+            t("Saya sapu %@? %@ hilang permanen, %@ masuk Tong Sampah.", Fmt.bytes(total.bytes), Fmt.bytes(total.forever), Fmt.bytes(total.toTrash))
         case (true, false): t("Saya sapu %@? Ini hilang permanen.", Fmt.bytes(total.bytes))
-        default: t("Saya sapu %@? Semuanya masuk Trash.", Fmt.bytes(total.bytes))
+        default: t("Saya sapu %@? Semuanya masuk Tong Sampah.", Fmt.bytes(total.bytes))
         }
     }
 }

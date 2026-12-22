@@ -146,7 +146,7 @@ struct AdminTrash {
             return t("Butuh izin lebih buat file ini. Buang sendiri lewat Finder, ya.")
         }
         guard let destination = TrashLocation.destination(for: source, env: env) else {
-            return t("Nggak ada Tempat Sampah di disk ini.")
+            return t("Nggak ada Tong Sampah di disk ini.")
         }
         moves.append(AdminMove(source: source, destination: destination, service: service))
         return nil
@@ -167,7 +167,7 @@ struct AdminTrash {
             } else if FileIdentity(path: move.source.path) != nil {
                 let reason = lines.contains("stop \(index)")
                     ? t("Layanan latarnya nggak mau berhenti.")
-                    : outcome.answer.refusal ?? t("Nggak bisa dipindah ke Tempat Sampah.")
+                    : outcome.answer.refusal ?? t("Nggak bisa dipindah ke Tong Sampah.")
                 outcome.failures.append(CleanResult.Failure(path: move.source.path, reason: reason))
             }
         }

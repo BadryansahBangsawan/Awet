@@ -49,7 +49,7 @@ public final class SystemSettingsHooks: SettingsHooks {
 
     public var canRemoveAwet: Bool { remove != nil }
     public func removeAwet() async throws {
-        guard let remove else { throw SettingsHookError(t("Buang Awet.app ke Tempat Sampah lewat Finder")) }
+        guard let remove else { throw SettingsHookError(t("Buang Awet.app ke Tong Sampah lewat Finder")) }
         try await remove()
     }
     public func revealAwet() {

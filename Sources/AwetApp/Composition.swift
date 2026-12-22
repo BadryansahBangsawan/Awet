@@ -2,6 +2,7 @@ import AppKit
 import AwetAgents
 import AwetBattery
 import AwetCore
+import AwetEngine
 import AwetMonitor
 import AwetScreens
 import AwetSetups
@@ -22,8 +23,8 @@ enum Composition {
         let preferences = Preferences()
         return AppServices(
             battery: battery,
-            // Not wired yet: replace each stand-in with the real service when its module is merged.
-            cleanup: EmptyCleanup(), duplicates: EmptyDuplicates(), spaceMap: EmptySpaceMap(), apps: EmptyApps(),
+            cleanup: LiveCleanupService(), duplicates: LiveDuplicateService(), spaceMap: LiveSpaceMapService(),
+            apps: LiveAppsService(),
             system: LiveSystemService(), agents: LiveAgentService(),
             storage: LiveStorageService.live(folder: URL.applicationSupportDirectory.appendingPathComponent("Awet", isDirectory: true)),
             updater: LiveUpdater(),
@@ -39,6 +40,8 @@ enum Composition {
     /// The helper keeps the limit by itself, so stopping never touches charging.
     static func stop(_ services: AppServices) {
         (services.battery as? LiveBatteryService)?.stop()
+        services.cleanup.cancelScan()
+        services.duplicates.cancel()
         (services.storage as? LiveStorageService)?.flush()
         (services.setups as? LiveSetupService)?.stop()
     }

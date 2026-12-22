@@ -95,7 +95,7 @@ struct JunkCleaner {
             }
         }
         if report.moved.isEmpty {
-            let reason = report.failures.first?.reason?.text ?? t("Folder proyek ini gagal dipindah ke Trash.")
+            let reason = report.failures.first?.reason?.text ?? t("Folder proyek ini gagal dipindah ke Tong Sampah.")
             fail(artifact.url.path, reason, &outcome)
         } else {
             trashed(entry, at: artifact.url, to: destination.withLock { $0 }, &outcome)

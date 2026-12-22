@@ -348,7 +348,7 @@ final class ChatModel {
         var text =
             result.freedBytes > 0
             ? t("Bersih! %@ lega.", Fmt.bytes(result.freedBytes)) : result.trashedBytes > 0 ? t("Udah saya pindahin.") : t("Nggak ada yang kehapus.")
-        if result.trashedBytes > 0 { text += t(" %@ ada di Trash kalau berubah pikiran.", Fmt.bytes(result.trashedBytes)) }
+        if result.trashedBytes > 0 { text += t(" %@ ada di Tong Sampah kalau berubah pikiran.", Fmt.bytes(result.trashedBytes)) }
         if !result.failures.isEmpty { text += t(" %d nggak bisa dihapus.", result.failures.count) }
         return text
     }

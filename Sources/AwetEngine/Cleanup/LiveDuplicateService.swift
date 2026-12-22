@@ -9,6 +9,7 @@ import Observation
 public final class LiveDuplicateService: DuplicateService {
     public var files: Loadable<[DuplicateSet]> = .idle
     public var photos: Loadable<[DuplicateSet]> = .idle
+    public private(set) var photosAreLimited = false
 
     private let fileFolders: [URL]
     private let photoFolders: [URL]
@@ -41,6 +42,7 @@ public final class LiveDuplicateService: DuplicateService {
         photoFolders: [URL]? = nil,
         defaults: UserDefaults = .standard,
         fileManager: FileManager = .default,
+        photoLimits: SimilarPhotoScanLimits = .standard,
         trashOperation: @escaping (URL) throws -> String? = systemTrashItem
     ) {
         let home = XcodeBuildMCPDerivedDataSupport.canonicalHomeDirectory(homeDirectory)
@@ -65,7 +67,7 @@ public final class LiveDuplicateService: DuplicateService {
             cleanupLog: log,
             exclusions: { CleanupExclusions.paths(in: defaults) }
         )
-        self.photoFinder = SimilarPhotoFinder(fileManager: fileManager)
+        self.photoFinder = SimilarPhotoFinder(fileManager: fileManager, limits: photoLimits)
         self.cleanupLog = log
         self.historyStore = CleanRecordStore(fileURL: CleanRecordStore.fileURL(home: home))
         self.moved = moved
@@ -137,6 +139,7 @@ public final class LiveDuplicateService: DuplicateService {
             return
         }
         var groups: [[SimilarPhoto]] = []
+        var isLimited = false
         for folder in folders {
             do {
                 let result = try await photoFinder.scan(folder: folder) { [weak self] progress in
@@ -148,6 +151,7 @@ public final class LiveDuplicateService: DuplicateService {
                         self.photos = .loading(progress: fraction)
                     }
                 }
+                isLimited = isLimited || result.isPartial
                 groups += result.groups.compactMap { bestFirst($0.photos.filter { !isExcluded($0.url) }) }
             } catch is CancellationError {
                 return
@@ -157,6 +161,7 @@ public final class LiveDuplicateService: DuplicateService {
         }
         if Task.isCancelled { return }
         photoGroups = groups
+        photosAreLimited = isLimited
         photos = .ready(sets(of: photoGroups))
     }
 

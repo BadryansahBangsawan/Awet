@@ -72,12 +72,16 @@ struct DuplicatesPage: View {
                 BigState(
                     object: Vessel(.sparkles, size: 130, level: 88),
                     title: model.kind == .files ? t("Nggak ada file kembar") : t("Nggak ada foto mirip"),
-                    button: t("Cari lagi"), icon: .refreshCw
+                    detail: limit, button: t("Cari lagi"), icon: .refreshCw
                 ) { Task { await scan() } }
             } else {
                 list
             }
         }
+    }
+
+    private var limit: String {
+        model.kind == .photos && service.photosAreLimited ? t("Fotonya kebanyakan, jadi baru sebagian yang dicek.") : ""
     }
 
     private var list: some View {
@@ -94,6 +98,7 @@ struct DuplicatesPage: View {
                 }
             }
             .frame(maxHeight: .infinity)
+            if !limit.isEmpty { Text(limit).font(.note).foregroundStyle(Color.ink2) }
             PillButton(
                 count == 0 ? t("Belum ada yang dicentang") : files ? t("Buang %lld salinan", count) : t("Buang %lld foto", count), icon: .trash2, width: .infinity,
                 height: 52, isBusy: model.isTrashing

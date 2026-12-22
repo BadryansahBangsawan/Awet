@@ -47,7 +47,7 @@ struct CleanHistoryPage: View {
             }
             Spacer(minLength: 8)
             if record.freedBytes > 0 { amount(.eraser, t("Dihapus permanen"), record.freedBytes) }
-            if record.trashedBytes > 0 { amount(.trash2, t("Masuk Tempat Sampah"), record.trashedBytes) }
+            if record.trashedBytes > 0 { amount(.trash2, t("Masuk Tong Sampah"), record.trashedBytes) }
         }
         .frame(height: 52)
         .overlay(alignment: .bottom) { if !isLast { Color.hairline.frame(height: 1) } }

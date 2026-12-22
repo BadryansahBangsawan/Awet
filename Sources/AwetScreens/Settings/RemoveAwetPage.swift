@@ -25,7 +25,7 @@ struct RemoveAwetPage: View {
             Part(icon: .power, text: t("Nyala otomatis bareng Mac")),
         ]
         var stays = [
-            Part(icon: .folder, text: t("File kamu dan isi Tempat Sampah")),
+            Part(icon: .folder, text: t("File kamu dan isi Tong Sampah")),
             Part(icon: .hardDrive, text: t("Izin Akses disk dan profil yang pernah kamu pasang: hapus di Setelan Mac")),
         ]
         let own = [
@@ -49,7 +49,7 @@ struct RemoveAwetPage: View {
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if model.finishInFinder {
-                Text(t("Udah. Sekarang tarik Awet.app ke Tempat Sampah.")).font(.cardTitle).foregroundStyle(Color.ink)
+                Text(t("Udah. Sekarang tarik Awet.app ke Tong Sampah.")).font(.cardTitle).foregroundStyle(Color.ink)
                 PillButton(t("Tampilkan di Finder"), icon: .folderOpen, look: .card, width: 260) { hooks.revealAwet() }
             } else {
                 PillButton(button, icon: .trash2, width: 260, height: 52, isBusy: model.isRemoving) { asks = true }
@@ -61,7 +61,7 @@ struct RemoveAwetPage: View {
             ConfirmCard(
                 icon: .trash2, title: t("Copot Awet?"),
                 detail: canRemove
-                    ? t("App dan catatan island masuk Tempat Sampah, setelan dan riwayat dihapus. File kamu aman.")
+                    ? t("App dan catatan island masuk Tong Sampah, setelan dan riwayat dihapus. File kamu aman.")
                     : t("Izin baterai dan nyala otomatis dicabut. App-nya kamu buang sendiri di Finder."),
                 button: t("Copot"), cancel: { asks = false },
                 confirm: {

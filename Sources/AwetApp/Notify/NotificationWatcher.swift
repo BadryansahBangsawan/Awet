@@ -61,7 +61,7 @@ final class NotificationWatcher {
             now: now, phase: battery?.phase, mode: battery?.mode ?? .normal, percent: battery?.reading.percent ?? 0,
             updateVersion: services.updater.availableVersion, freeBytes: free?.bytes, isInFront: isInFront(),
             offers: services.setups.offers.filter { $0.expires > now }, isCompanionOff: services.preferences.placement == .off,
-            report: services.setups.lastReport)
+            report: services.setups.lastReport, weekly: services.cleanup.lastScheduledClean)
         let before = rules.memory
         let notices = rules.evaluate(facts)
         if rules.memory != before, let data = try? JSONEncoder().encode(rules.memory) {
@@ -74,7 +74,7 @@ final class NotificationWatcher {
     private func observe() {
         withObservationTracking {
             _ = (services.battery.status, services.updater.availableVersion, services.preferences.notifications)
-            _ = (services.setups.offers, services.setups.lastReport)
+            _ = (services.setups.offers, services.setups.lastReport, services.cleanup.lastScheduledClean)
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.clock != nil else { return }

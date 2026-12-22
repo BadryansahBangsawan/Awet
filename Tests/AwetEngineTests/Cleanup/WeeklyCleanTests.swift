@@ -82,6 +82,8 @@ struct WeeklyCleanTests {
         #expect(service.history.count == 1)
         #expect(service.history.first?.freedBytes == 0)
         #expect(service.history.first?.trashedBytes == 16_384)
+        #expect(service.lastScheduledClean?.trashedBytes == 16_384)
+        #expect(service.lastScheduledClean?.failures == 0)
     }
 
     @Test func stoppingItsScanRemovesNothingAndUsesUpTheWeek() async throws {
@@ -101,6 +103,7 @@ struct WeeklyCleanTests {
         #expect(await service.runScheduledCleanIfDue() == true)
 
         #expect(service.items(.cache).count == 1, "the first tile was ready before the stop")
+        #expect(service.lastScheduledClean == nil)
         #expect(exists(file))
         #expect(week.sandbox.trash.movedPaths.isEmpty)
         #expect(await service.runScheduledCleanIfDue() == false)

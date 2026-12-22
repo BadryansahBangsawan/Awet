@@ -33,7 +33,8 @@ Screens know only the protocols of `AwetCore`. Decisions: `docs/adr/`. Specs wit
 ## Rules
 
 - Texts are casual Indonesian inside `t("...")`; the Indonesian text is the key in `Resources/strings/en.json`.
-- Nothing is deleted without being listed first, and everything goes to the Trash. The scan decides, the click only confirms.
+- Nothing is deleted without being listed first. Caches that rebuild themselves are deleted, everything else goes to the Trash, and the
+  weekly clean puts all of it there. The scan decides, the click only confirms.
 - The app runs all day: no timer, poll or animation while nobody looks. Measure with `footprint` before and after.
 - Waiting for a `Process` that another thread started: `await process.waitForEnd()`. `waitUntilExit` can hang there for good.
 - Blocking reads and waits run on a dispatch queue, not in a `Task`: Swift has only a few shared threads.

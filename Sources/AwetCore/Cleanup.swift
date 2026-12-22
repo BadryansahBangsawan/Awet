@@ -116,6 +116,21 @@ public struct CleanSchedule: Codable, Sendable, Equatable {
     }
 }
 
+/// How the last weekly run that nobody watched went.
+public struct ScheduledClean: Sendable, Equatable {
+    public var date: Date
+    public var freedBytes: Int64
+    public var trashedBytes: Int64
+    /// Things that could not be cleaned.
+    public var failures: Int
+    public init(date: Date, freedBytes: Int64 = 0, trashedBytes: Int64 = 0, failures: Int = 0) {
+        self.date = date
+        self.freedBytes = freedBytes
+        self.trashedBytes = trashedBytes
+        self.failures = failures
+    }
+}
+
 @MainActor
 public protocol CleanupService: AnyObject, Observable {
     var disk: DiskSpace { get }
@@ -128,6 +143,8 @@ public protocol CleanupService: AnyObject, Observable {
     var history: [CleanRecord] { get }
     var excludedPaths: [String] { get }
     var schedule: CleanSchedule { get }
+    /// Since Awet was opened.
+    var lastScheduledClean: ScheduledClean? { get }
 
     func scan() async
     func cancelScan()
@@ -186,6 +203,8 @@ public enum Loadable<Value: Sendable>: Sendable {
 public protocol DuplicateService: AnyObject, Observable {
     var files: Loadable<[DuplicateSet]> { get }
     var photos: Loadable<[DuplicateSet]> { get }
+    /// The photo scan stopped at its limit, so there are photos it did not look at.
+    var photosAreLimited: Bool { get }
     func scanFiles() async
     func scanPhotos() async
     func cancel()

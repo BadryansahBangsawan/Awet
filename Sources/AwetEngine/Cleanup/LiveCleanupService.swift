@@ -19,6 +19,7 @@ public final class LiveCleanupService: CleanupService {
     public var history: [CleanRecord]
     public var excludedPaths: [String]
     public var schedule: CleanSchedule
+    public private(set) var lastScheduledClean: ScheduledClean?
 
     private let home: URL
     private let fileManager: FileManager
@@ -83,7 +84,7 @@ public final class LiveCleanupService: CleanupService {
         },
         trashOperation: @escaping (URL) throws -> String? = systemTrashItem,
         beforeGroup: (@Sendable (JunkKind) async -> Void)? = nil,
-        schedulePollInterval: Duration = .seconds(30)
+        schedulePollInterval: Duration = .seconds(300)
     ) {
         let canonicalHome = XcodeBuildMCPDerivedDataSupport.canonicalHomeDirectory(homeDirectory)
         let roots = varFolderRoots ?? VarFolderPolicy.defaultRoots
@@ -306,7 +307,7 @@ public final class LiveCleanupService: CleanupService {
                 continue
             }
             guard fileManager.fileExists(atPath: trashed.path) else {
-                failures.append(.init(path: originalPath, reason: t("Udah nggak ada di Trash.")))
+                failures.append(.init(path: originalPath, reason: t("Udah nggak ada di Tong Sampah.")))
                 remaining[original] = trashed
                 continue
             }
@@ -392,7 +393,7 @@ public final class LiveCleanupService: CleanupService {
         case .replaced, .noDiskAccess:
             return false
         case .stopped:
-            // The user said stop; asking again in half a minute would ignore that.
+            // The user said stop; asking again in a few minutes would ignore that.
             scheduleStore.markUsed(now: now())
             return true
         case .completed:
@@ -401,7 +402,9 @@ public final class LiveCleanupService: CleanupService {
             let selected = groups
                 .filter { !$0.kind.isPersonal && $0.kind != .project }
                 .flatMap { $0.items.filter(\.suggested) }
-            _ = await clean(selected, isUnattended: true)
+            let result = await clean(selected, isUnattended: true)
+            lastScheduledClean = ScheduledClean(
+                date: now(), freedBytes: result.freedBytes, trashedBytes: result.trashedBytes, failures: result.failures.count)
             return true
         }
     }
@@ -413,7 +416,7 @@ public final class LiveCleanupService: CleanupService {
         let interval = schedulePollInterval
         scheduleTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: interval)
+                try? await Task.sleep(for: interval, tolerance: interval / 5)
                 if Task.isCancelled { return }
                 guard let self, self.schedule.enabled else { return }
                 await self.runScheduledCleanIfDue()
