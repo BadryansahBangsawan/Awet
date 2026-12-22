@@ -88,9 +88,11 @@ struct AppList: View {
                 .motion(Motion.card, value: model.visible.map(\.id))
             }
             .scrollIndicators(.never)
-            .focusable()
-            .focused($gridFocused)
-            .focusEffectDisabled()
+            // The focus sits behind the grid: on the scroll view itself every cell would count as focused too.
+            .background {
+                Color.clear.focusable().focused($gridFocused).focusEffectDisabled()
+                    .accessibilityLabel(t("Daftar app, pilih pakai panah"))
+            }
             .overlay { FocusRing(visible: gridFocused, radius: 13) }
             .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
                 let step = press.key == .upArrow ? -2 : press.key == .downArrow ? 2 : press.key == .leftArrow ? -1 : 1
@@ -116,7 +118,7 @@ struct AppList: View {
                 if let size {
                     Text(size).font(.awet(12, on ? .bold : .medium)).foregroundStyle(on ? Color.ink : .ink2)
                 } else {
-                    Turning(size: 13).frame(height: 15)
+                    Spinner(size: 13).frame(height: 15)
                 }
             }
             .frame(width: 108, height: 91)

@@ -112,7 +112,7 @@ private struct UpdatesContent: View {
     private func allTile(_ size: CGSize) -> some View {
         let count = updates.chosen.count
         let title = updates.isBusy ? t("Lagi update") : count == 0 ? t("Pilih dulu") : t("Update %ld", count)
-        return HeroTile(title, icon: .download, size: size) {
+        return HeroTile(title, icon: .download, size: size, isBusy: updates.isBusy) {
             Task { await updates.updateChosen() }
         }
         .disabled(count == 0 && !updates.isBusy)
@@ -192,7 +192,7 @@ private struct UpdateTile: View {
         } else {
             switch update.state {
             case .available, .failed: TickMark(isOn: updates.isTicked(update))
-            case .downloading, .installing: Turning(size: 17)
+            case .downloading, .installing: Spinner(size: 17)
             case .done: Icon(.check, size: 18, color: .waterText)
             }
         }

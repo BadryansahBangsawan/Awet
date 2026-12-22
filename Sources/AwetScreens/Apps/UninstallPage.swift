@@ -24,14 +24,14 @@ struct UninstallPage: View {
         }
         .frame(width: roomSize.width, height: roomSize.height, alignment: .top)
         .task { await uninstall.load() }
-        .appsModal(isPresented: Binding(get: { shownTile != nil }, set: { if !$0 { shownTile = nil } }), width: 440) {
+        .modalCard(isPresented: Binding(get: { shownTile != nil }, set: { if !$0 { shownTile = nil } }), width: 440) {
             if let tile = shownTile {
                 PathList(
                     title: RootLook(tile: tile, app: app).name, detail: RootLook(tile: tile, app: app).reason,
                     rows: tile.paths.map { ($0, "") }, reveal: services.spaceMap.reveal, close: { shownTile = nil })
             }
         }
-        .appsModal(isPresented: $showsReasons, width: 440) {
+        .modalCard(isPresented: $showsReasons, width: 440) {
             PathList(
                 title: t("Yang belum kecabut"), detail: reasonsDetail, rows: reasonRows,
                 reveal: services.spaceMap.reveal, close: { showsReasons = false })
@@ -44,7 +44,8 @@ struct UninstallPage: View {
         HStack(spacing: Metrics.gap) {
             RoundButton(.chevronLeft, label: t("Kembali"), detail: "Esc") { model.closeUninstall() }
                 .keyboardShortcut(.cancelAction)
-                .disabled(uninstall.phase == .removing)
+                // With a card open, Escape belongs to the card.
+                .disabled(uninstall.phase == .removing || shownTile != nil || showsReasons)
             Spacer(minLength: 0)
             HStack(spacing: 9) {
                 Text(app.name).font(.value).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle)
@@ -110,14 +111,14 @@ struct UninstallPage: View {
             } else {
                 switch uninstall.phase {
                 case .scanning:
-                    status(.search, t("Lagi nelusurin akar"))
+                    PillButton(t("Lagi nelusurin akar"), width: .infinity, height: 52, isBusy: true) {}
                 case .choosing:
                     PillButton(chooseTitle, icon: .trash2, width: .infinity, height: 52) {
                         Task { await uninstall.remove() }
                     }
                     .disabled(!uninstall.canRemove)
                 case .removing:
-                    status(.trash2, t("Lagi dicabut"))
+                    PillButton(t("Lagi dicabut"), width: .infinity, height: 52, isBusy: true) {}
                 case .settled:
                     settledFooter
                 }
@@ -138,10 +139,9 @@ struct UninstallPage: View {
         HStack(spacing: Metrics.gap) {
             if uninstall.outcome != .failed {
                 PillButton(
-                    uninstall.isRestoring ? t("Lagi dibalikin") : t("Balikin"), icon: .undo2,
-                    look: uninstall.outcome == .partial ? .card : .primary, width: .infinity, height: 52
+                    t("Balikin"), icon: .undo2, look: uninstall.outcome == .partial ? .card : .primary, width: .infinity,
+                    height: 52, isBusy: uninstall.isRestoring
                 ) { Task { await uninstall.putBack() } }
-                    .disabled(uninstall.isRestoring)
                     .help(t("Ambil lagi dari Tong Sampah. Izin yang direset harus dikasih lagi."))
             }
             if uninstall.outcome != .clean {

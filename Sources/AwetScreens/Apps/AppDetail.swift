@@ -9,6 +9,7 @@ struct AppDetail: View {
     let size: CGSize
 
     @State private var pouring = false
+    @State private var shownID: String?
     @State private var asksCache = false
     @Environment(\.services) private var services: AppServices
 
@@ -20,14 +21,17 @@ struct AppDetail: View {
         }
         .frame(width: size.width, alignment: .top)
         .task(id: app.id) {
-            // The level of the newly chosen app pours in.
+            // The level of a newly chosen app pours in; opening the page does not count as choosing.
+            let before = shownID
+            shownID = app.id
             pouring = false
+            guard before != nil, before != app.id else { return }
             try? await Task.sleep(for: .milliseconds(30))
             pouring = true
             try? await Task.sleep(for: .milliseconds(1100))
             pouring = false
         }
-        .appsModal(isPresented: $asksCache, width: 320) {
+        .modalCard(isPresented: $asksCache, width: 320) {
             AppsQuestion(
                 title: t("Kuras cache %@?", app.name),
                 detail: cacheQuestion, button: t("Kuras"), icon: .brushCleaning,
@@ -54,22 +58,24 @@ struct AppDetail: View {
         let cache = model.clearedCache.contains(app.id) ? 0 : min(level, Double(app.cacheBytes ?? 0) / largest * 100)
         let number = total.map(AppsText.size)
         let opened = AppsText.lastOpened(app.lastOpened, now: model.now())
-        return Tank(
-            level: level, label: app.name,
-            spoken: [total.map(AppsText.bytes) ?? t("Lagi diukur"), t("Terakhir dibuka: %@", opened)].joined(separator: ", "),
-            number: TankNumber(number?.value ?? "…", unit: number?.unit ?? "", size: 84),
-            status: [TankStatus(.clock, opened)],
-            layers: [TankLayer(id: "cache", percent: cache, color: .sand2)], flows: pouring)
-            .overlay(alignment: .top) {
-                HStack(spacing: 10) {
-                    AppIcon(bundleID: app.bundleID, url: app.url, size: 28)
-                    Text(app.name).font(.awet(15)).foregroundStyle(Color.onTank).lineLimit(1).truncationMode(.middle)
+        return CaughtUpTank(inputs: [level, cache, pouring ? 1 : 0]) { step in
+            Tank(
+                level: level, label: app.name,
+                spoken: [total.map(AppsText.bytes) ?? t("Lagi diukur"), t("Terakhir dibuka: %@", opened)].joined(separator: ", "),
+                number: TankNumber(number?.value ?? "…", unit: number?.unit ?? "", size: 84),
+                status: [TankStatus(.clock, opened)],
+                layers: [TankLayer(id: "cache", percent: cache, color: .sand2), step], flows: pouring)
+                .overlay(alignment: .top) {
+                    HStack(spacing: 10) {
+                        AppIcon(bundleID: app.bundleID, url: app.url, size: 28)
+                        Text(app.name).font(.awet(15)).foregroundStyle(Color.onTank).lineLimit(1).truncationMode(.middle)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 14)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 14)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
+        }
     }
 
     // MARK: Parts of the app
@@ -90,7 +96,7 @@ struct AppDetail: View {
                 Vessel(.fileStack, size: 60, level: AppsText.level(cache, of: total), color: .sand2)
             } corner: {
                 if model.busyCache.contains(app.id) {
-                    Turning(size: 16)
+                    Spinner(size: 16)
                 } else if (cache ?? 0) > 0 {
                     Icon(.brushCleaning, size: 16, color: .ink)
                 }

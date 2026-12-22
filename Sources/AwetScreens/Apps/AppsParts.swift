@@ -15,7 +15,7 @@ struct AppsPageChrome: ViewModifier {
                 navigator.open(.apps, page: "installed")
                 await model.takeRequest()
             }
-            .appsModal(isPresented: message, width: 340) {
+            .modalCard(isPresented: message, width: 340) {
                 VStack(spacing: 14) {
                     Icon(.triangleAlert, size: 28, color: .floatText)
                     Text(model.message ?? "").font(.note).foregroundStyle(Color.ink).multilineTextAlignment(.center)
@@ -35,7 +35,7 @@ struct AppsWaiting: View {
     let title: String
     var body: some View {
         VStack(spacing: 14) {
-            Turning(size: 28)
+            Spinner(size: 28)
             Text(title).font(.note).foregroundStyle(Color.ink2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -116,52 +116,21 @@ struct PathList: View {
     }
 }
 
-extension View {
-    /// A card over this view with a scrim; Escape or a click outside closes it.
-    /// `modalCard` cannot be used from a page: it sets its preference instead of adding to it, so the window's
-    /// own search card replaces every card below it.
-    func appsModal<Card: View>(
-        isPresented: Binding<Bool>, width: CGFloat, @ViewBuilder card: @escaping () -> Card
-    ) -> some View {
-        modifier(AppsModal(isPresented: isPresented, width: width, card: card))
-    }
-}
+/// `Tank` takes over a change one step late: its `onChange` closures still hold the values from before it. One more
+/// change that draws nothing, right after, makes it catch up.
+struct CaughtUpTank<Content: View>: View {
+    /// Everything the tank animates towards.
+    let inputs: [Double]
+    /// Builds the tank; the layer passed in goes last in its `layers`.
+    @ViewBuilder let tank: (TankLayer) -> Content
 
-private struct AppsModal<Card: View>: ViewModifier {
-    @Binding var isPresented: Bool
-    let width: CGFloat
-    let card: () -> Card
-    @Environment(\.isStill) private var isStill: Bool
+    @State private var step = 0
 
-    func body(content: Content) -> some View {
-        content
-            .disabled(isPresented)
-            .accessibilityHidden(isPresented)
-            .overlay {
-                ZStack {
-                    if isPresented {
-                        Color.scrim
-                            .clipShape(RoundedRectangle(cornerRadius: Metrics.tankRadius, style: .circular))
-                            .contentShape(Rectangle())
-                            .onTapGesture { isPresented = false }
-                            .accessibilityHidden(true)
-                            .transition(.opacity)
-                        card()
-                            .padding(18)
-                            .frame(width: width)
-                            .background(Color.card, in: RoundedRectangle(cornerRadius: 22, style: .circular))
-                            .accessibilityElement(children: .contain)
-                            .accessibilityAddTraits(.isModal)
-                            .transition(.scale(scale: 0.9).combined(with: .opacity))
-                            .background {
-                                Button("") { isPresented = false }
-                                    .keyboardShortcut(.cancelAction)
-                                    .opacity(0)
-                                    .accessibilityHidden(true)
-                            }
-                    }
-                }
-                .animation(isStill ? nil : Motion.card, value: isPresented)
+    var body: some View {
+        tank(TankLayer(id: "step\(step)", percent: 0, color: .clear))
+            .task(id: inputs) {
+                try? await Task.sleep(for: .milliseconds(30))
+                if !Task.isCancelled { step = 1 - step }
             }
     }
 }

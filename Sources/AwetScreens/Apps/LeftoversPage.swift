@@ -43,7 +43,7 @@ private struct LeftoversContent: View {
             }
             .onChange(of: isStill) { ghosts.isStill = isStill }
             .onDisappear { ghosts.settle() }
-            .appsModal(isPresented: $asks, width: 330) {
+            .modalCard(isPresented: $asks, width: 330) {
                 AppsQuestion(
                     title: t("Buang sisa %ld app?", leftovers.chosen.count), detail: question, button: t("Buang"),
                     icon: .trash2,
@@ -54,7 +54,7 @@ private struct LeftoversContent: View {
                     },
                     cancel: { asks = false })
             }
-            .appsModal(isPresented: Binding(get: { shownGroup != nil }, set: { if !$0 { shownGroup = nil } }), width: 440) {
+            .modalCard(isPresented: Binding(get: { shownGroup != nil }, set: { if !$0 { shownGroup = nil } }), width: 440) {
                 if let group = shownGroup {
                     PathList(
                         title: group.name, detail: "", rows: group.leftovers.flatMap(\.paths).map { ($0, "") },
@@ -109,18 +109,21 @@ private struct LeftoversContent: View {
         let colors: [Color] = [.sand1, .sand2, .sand3]
         let layers = leftovers.sand.enumerated().map { TankLayer(id: "s\($0)", percent: $1.share * 50, color: colors[$0]) }
         let height = roomSize.height
-        return Tank(
-            level: leftovers.chosen.isEmpty ? 0 : 62, label: t("Sisa app yang dipilih"), spoken: Fmt.bytes(bytes),
-            number: TankNumber(
-                bytes == 0 ? "0" : number.value, unit: bytes == 0 ? "GB" : number.unit, size: 54, unitSize: 18,
-                place: .fixed(height - 31)),
-            layers: layers, action: { ghosts.greet() })
-            .overlay(alignment: .top) {
-                Icon(.ghost, size: 34, color: bytes == 0 ? .onTank : .onWater)
-                    .offset(y: height - 122 + ghosts.bob)
-                    .allowsHitTesting(false)
-            }
-            .overlay(alignment: .top) { failureNote }
+        let level: Double = leftovers.chosen.isEmpty ? 0 : 62
+        return CaughtUpTank(inputs: [level] + layers.map(\.percent)) { step in
+            Tank(
+                level: level, label: t("Sisa app yang dipilih"), spoken: Fmt.bytes(bytes),
+                number: TankNumber(
+                    bytes == 0 ? "0" : number.value, unit: bytes == 0 ? "GB" : number.unit, size: 54, unitSize: 18,
+                    place: .fixed(height - 31)),
+                layers: layers + [step], action: { ghosts.greet() })
+                .overlay(alignment: .top) {
+                    Icon(.ghost, size: 34, color: bytes == 0 ? .onTank : .onWater)
+                        .offset(y: height - 122 + ghosts.bob)
+                        .allowsHitTesting(false)
+                }
+                .overlay(alignment: .top) { failureNote }
+        }
     }
 
     @ViewBuilder private var failureNote: some View {
@@ -157,9 +160,9 @@ private struct LeftoversContent: View {
     private var hero: some View {
         HeroTile(
             leftovers.isRemoving ? t("Lagi dibuang") : leftovers.chosen.isEmpty ? t("Pilih dulu") : t("Buang"),
-            icon: .trash2, size: CGSize(width: cellWidth, height: tileHeight)
+            icon: .trash2, size: CGSize(width: cellWidth, height: tileHeight), isBusy: leftovers.isRemoving
         ) { asks = true }
-            .disabled(leftovers.chosen.isEmpty || leftovers.isRemoving)
+            .disabled(leftovers.chosen.isEmpty)
     }
 
     private func tile(_ group: OrphanGroup) -> some View {
