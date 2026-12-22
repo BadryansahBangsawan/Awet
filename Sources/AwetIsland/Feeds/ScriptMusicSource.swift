@@ -33,7 +33,7 @@ struct ScriptMusicSource: MusicSource {
             return (player state as text) & s & name of current track & s & artist of current track & s & p & s & d
             end tell
             """
-        guard let answer = await run(script) else { return .failed(app) }
+        guard case .ok(let answer) = await AppScript.run(script) else { return .failed(app) }
         return Self.parse(answer, app: app, at: Date())
     }
 
@@ -60,7 +60,8 @@ struct ScriptMusicSource: MusicSource {
             case .previous: "previous track"
             case .seek(let seconds): "set player position to \(Int(seconds))"
             }
-        return await run("tell application id \"\(app.rawValue)\" to \(words)") != nil
+        if case .ok = await AppScript.run("tell application id \"\(app.rawValue)\" to \(words)") { return true }
+        return false
     }
 
     private func permission(_ app: MusicApp, ask: Bool) async -> OSStatus {
@@ -69,27 +70,6 @@ struct ScriptMusicSource: MusicSource {
                 let target = NSAppleEventDescriptor(bundleIdentifier: app.rawValue)
                 guard let address = target.aeDesc else { return done.resume(returning: OSStatus(procNotFound)) }
                 done.resume(returning: AEDeterminePermissionToAutomateTarget(address, typeWildCard, typeWildCard, ask))
-            }
-        }
-    }
-
-    /// Runs outside the app's own process so a player that hangs cannot block the island.
-    private func run(_ script: String) async -> String? {
-        await withCheckedContinuation { done in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let process = Process()
-                let output = Pipe()
-                process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-                process.arguments = ["-e", script]
-                process.standardOutput = output
-                process.standardError = FileHandle.nullDevice
-                guard (try? process.run()) != nil else { return done.resume(returning: nil) }
-                let limit = DispatchWorkItem { process.terminate() }
-                DispatchQueue.global().asyncAfter(deadline: .now() + 4, execute: limit)
-                let data = output.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                limit.cancel()
-                done.resume(returning: process.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil)
             }
         }
     }

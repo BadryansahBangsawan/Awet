@@ -6,7 +6,10 @@ extension CompanionController {
     /// Named states with fixed data, for comparing with the design. Nothing is shown on screen.
     public static let snapshotNames = [
         "closed", "working", "finished", "needs-you", "quota-low", "cutoff-failed", "quota", "monitor", "battery", "music", "cleaning",
-        "timer", "all", "mascot-bubble",
+        "timer", "notifications", "notifications-empty", "calendar", "calendar-empty", "calendar-ask",
+        "calendar-denied", "downloads", "downloads-idle", "downloads-empty", "downloads-denied",
+        "sound", "sound-muted", "sound-screen", "sound-none",
+        "controls", "controls-awake", "controls-open", "controls-denied", "all", "all-pages", "mascot-bubble",
     ]
 
     public static func snapshot(name: String) -> NSImage {
@@ -33,7 +36,7 @@ private struct SnapshotScene: View {
         let agents = DemoAgents(), battery = DemoBattery(level: 80, watts: 0, phase: .holding(at: 80))
         isTalking = name == "mascot-bubble"
         switch name {
-        case "closed", "finished", "monitor", "battery", "music", "cleaning", "timer", "all":
+        case "closed", "finished", "monitor", "battery", "music", "cleaning", "timer", "all", "all-pages":
             agents.sessions = []
             agents.quotas.removeLast()
         case "working":
@@ -52,9 +55,8 @@ private struct SnapshotScene: View {
         let notch = NotchGeometry(
             screen: desk, safeTop: 32, left: CGRect(x: 0, y: 408, width: side, height: 32),
             right: CGRect(x: side + 179, y: 408, width: side, height: 32), menuBar: 32)
-        let song = Track(
-            app: .spotify, title: "Hujan di Serui", artist: "Contoh artis", isPlaying: true, position: 100, length: 228, readAt: Demo.now)
-        model = IslandModel(services: services, notch: notch, music: MusicModel(fixed: .playing(song)), timer: TimerModel())
+        model = IslandModel(services: services, notch: notch, models: SnapshotData.models(name), isLive: false,
+            only: name == "all" || Self.isFirst(name) ? IslandPage.initial : Set(IslandPage.allCases))
         model.now = { Demo.now }
         model.show(sheet: sheet)
         chat = ChatModel(services: services)
@@ -69,8 +71,11 @@ private struct SnapshotScene: View {
         case "quota-low": model.announce([.quotaLow(.codex, remaining: 0.18, resetsAt: Demo.now.addingTimeInterval(2880))])
         case "cutoff-failed": model.announce([.cutoffFailed])
         case "quota": model.open(.page(.agent))
-        case "all": model.open(.all)
-        default: if let page = IslandPage(rawValue: name) { model.open(.page(page)) }
+        case "all", "all-pages": model.open(.all)
+        default:
+            // "calendar-denied" is the calendar page in its denied state.
+            let page = name.prefix { $0 != "-" }
+            if let page = IslandPage(rawValue: String(page)) { model.open(.page(page)) }
         }
         if isTalking {
             chat.say(t("Boleh jalanin %@?", "bun test"), actions: [
@@ -78,6 +83,9 @@ private struct SnapshotScene: View {
             ])
         }
     }
+
+    /// Scenes of the first six pages keep the tab row of the design.
+    private static func isFirst(_ name: String) -> Bool { IslandPage.initial.contains { $0.rawValue == name } }
 
     var body: some View {
         ZStack(alignment: .topLeading) {

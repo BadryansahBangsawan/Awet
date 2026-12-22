@@ -1,0 +1,94 @@
+import AwetCore
+import Foundation
+
+/// Invented contents for the pages in pictures. Nothing here reads the Mac.
+@MainActor
+enum SnapshotData {
+    static func models(_ name: String) -> PageModels {
+        let song = Track(
+            app: .spotify, title: "Hujan di Serui", artist: "Contoh artis", isPlaying: true, position: 100, length: 228, readAt: Demo.now)
+        var models = PageModels()
+        models.music = MusicModel(fixed: .playing(song))
+        if name == "notifications" { fill(models.log) }
+        models.agenda = AgendaModel(fixed: agenda(name))
+        models.downloads = DownloadsModel(fixed: downloads(name))
+        models.sound = SoundModel(fixed: sound(name))
+        models.control = control(name)
+        return models
+    }
+
+    private static func agenda(_ name: String) -> AgendaModel.State {
+        func event(_ id: String, _ title: String, in minutes: Double, long: Double = 60, color: [Double], link: String? = nil, day: Bool = false) -> AgendaEvent {
+            let start = Demo.now + minutes * 60
+            return AgendaEvent(
+                id: id, title: title, start: start, end: start + long * 60, isAllDay: day, color: color, link: link.flatMap(URL.init(string:)))
+        }
+        return switch name {
+        case "calendar-ask": .needsPermission
+        case "calendar-denied": .denied
+        case "calendar-empty": .ready([])
+        default: .ready([
+            event("1", "Bahas stok akhir tahun", in: 24, color: [0.98, 0.45, 0.35], link: "https://meet.google.com/abc-defg-hij"),
+            event("2", "Kontrol gigi", in: 174, color: [0.45, 0.75, 0.98]),
+            event("3", "Rapat koordinasi seluruh cabang Papua, Maluku dan Sulawesi bagian utara", in: 1224, long: 90, color: [0.55, 0.85, 0.5],
+                  link: "https://zoom.us/j/1"),
+            event("4", "Hari Ibu", in: 1100, color: [0.8, 0.6, 0.95], day: true),
+        ])
+        }
+    }
+
+    /// Two looks, so the meter has a speed to show.
+    private static func downloads(_ name: String) -> [DownloadScan] {
+        func file(_ name: String, _ bytes: Int64?, minutesAgo: Double, total: Int64? = nil, running: Bool = false) -> DownloadItem {
+            DownloadItem(
+                url: URL(fileURLWithPath: "/demo/\(name)"), name: name, bytes: bytes, added: Demo.now - minutesAgo * 60, isRunning: running, total: total)
+        }
+        let done = [
+            file("Laporan-penjualan-toko-bangunan-cabang-serui-kuartal-empat-2026.pdf", 2_400_000, minutesAgo: 12),
+            file("Foto stok.zip", 184_000_000, minutesAgo: 95), file("Undangan.docx", 48_000, minutesAgo: 2000), file("Font", nil, minutesAgo: 3000),
+        ]
+        func running(_ part: Int64) -> [DownloadItem] {
+            [file("Xcode.xip", 1_300_000_000 + part, minutesAgo: 3, total: 3_100_000_000, running: true),
+             file("video-katalog.mp4", 52_000_000 + part / 6, minutesAgo: 1, running: true)]
+        }
+        return switch name {
+        case "downloads-denied": [.denied]
+        case "downloads-empty": [.items([])]
+        case "downloads-idle": [.items(done)]
+        default: [.items(running(0) + done), .items(running(7_200_000) + done)]
+        }
+    }
+
+    private static func sound(_ name: String) -> SoundState {
+        let outputs = [
+            SoundDevice(id: 1, name: "Speaker MacBook Pro", kind: .builtIn), SoundDevice(id: 2, name: "TWS", kind: .wireless),
+            SoundDevice(id: 3, name: "Monitor meja kasir lantai dua dengan nama yang panjang sekali", kind: .screen),
+        ]
+        return switch name {
+        case "sound-none": SoundState()
+        case "sound-screen": SoundState(outputs: outputs, current: 3)
+        case "sound-muted": SoundState(outputs: outputs, current: 1, volume: 0.62, isMuted: true, isMicMuted: true)
+        default: SoundState(outputs: outputs, current: 2, volume: 0.62, isMicMuted: false)
+        }
+    }
+
+    private static func control(_ name: String) -> ControlModel {
+        switch name {
+        case "controls-awake": ControlModel(awake: .hour, ends: Demo.now + 41 * 60)
+        case "controls-open": ControlModel(awake: .open)
+        case "controls-denied": ControlModel(problem: .appearanceDenied)
+        default: ControlModel()
+        }
+    }
+
+    private static func fill(_ log: NewsLog) {
+        func session(_ project: String, _ tool: AgentTool) -> AgentSession {
+            AgentSession(id: project, tool: tool, project: project, state: .done, since: Demo.now)
+        }
+        log.add([.finished(session("landing-page-toko-bangunan-cabang-serui-utama", .claudeCode), worked: 300)], at: Demo.now - 18000)
+        log.add([.timerDone(minutes: 25)], at: Demo.now - 9000)
+        log.add([.quotaLow(.codex, remaining: 0.18, resetsAt: nil)], at: Demo.now - 5400)
+        log.add([.finished(session("toko-online", .claudeCode), worked: 840)], at: Demo.now - 1500)
+        log.add([.needsYou(session("api-kasir", .codex))], at: Demo.now - 240)
+    }
+}

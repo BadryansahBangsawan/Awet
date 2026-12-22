@@ -5,7 +5,7 @@ import Observation
 /// Loaded only while the music page is on screen: `start` begins listening, `stop` ends it.
 @MainActor
 @Observable
-final class MusicModel {
+final class MusicModel: PageFeed {
     private(set) var state: MusicState?
     private(set) var isBusy = false
     @ObservationIgnored private let source: any MusicSource
@@ -34,9 +34,10 @@ final class MusicModel {
     }
 
     func stop() {
+        reading?.cancel()
+        guard isListening else { return }
         observers.forEach(DistributedNotificationCenter.default().removeObserver)
         observers = []
-        reading?.cancel()
     }
 
     func refresh(askPermission: Bool = false) {

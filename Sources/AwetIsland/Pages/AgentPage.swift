@@ -158,7 +158,7 @@ private struct QuotaTank: View {
             VStack {
                 Spacer()
                 HStack(spacing: 7) {
-                    IconView(icon: .clock, size: 18)
+                    Icon(.clock, size: 18)
                     Ticking(model: model, every: 60) { Text(Fmt.duration(resets.timeIntervalSince($0))).font(.awet(16, .semibold)) }
                 }
                 .frame(height: 38)
@@ -173,7 +173,7 @@ private struct QuotaTank: View {
                 Spacer()
                 if let weekly = quota?.weekly, quota?.session != nil {
                     HStack(spacing: 5) {
-                        IconView(icon: .calendar, size: 14).foregroundStyle(Ink.text2)
+                        Icon(.calendarDays, size: 14).foregroundStyle(Ink.text2)
                         Text(Words.percent(weekly.remaining)).font(.awet(13, .semibold))
                             .foregroundStyle(weekly.remaining <= Quota.low ? Ink.floatText : Ink.text)
                     }
