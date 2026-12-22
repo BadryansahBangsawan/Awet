@@ -28,6 +28,12 @@ export async function check(dir: string): Promise<boolean> {
     colours.push(`${id} ${used.size - 1}`)
     if (used.size > 800) fail(`${used.size} colours`)
     for (const v of used) if (v !== 0 && v >>> 24 !== 255) { fail('half-transparent pixel'); break }
+    // the app swaps between these while the pointer moves or the eyes blink: nothing but the face may differ
+    const cell = (name: string, i: number) => Array.from({length: H}, (_, y) => {
+      const from = ((meta.states[name]?.row ?? 0) * H + y) * png.width + i * W
+      return pixels.subarray(from, from + W).join()
+    }).join()
+    if (cell('lirik', 1) !== cell('santai', 0)) fail('lirik middle differs from santai frame 0')
     for (const [name, count] of Object.entries(STATES)) {
       const state = meta.states[name]
       if (!state || state.frames !== count || meta.jar[name]?.length !== count) { fail(`${name}: frame count`); continue }

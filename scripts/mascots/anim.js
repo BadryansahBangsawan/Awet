@@ -25,10 +25,10 @@ const STATES = {
     telinga: at([0, 0, 0, 0, 0, .16, -.09, .02], i),
     lenganK: at([.22, .22, .25, .29, .31, .28, .23, .2], i), lenganN: at([.22, .22, .25, .29, .31, .28, .23, .2], i)})},
   kedip: {frames: 4, fps: 12, loop: false, pose: i => ({
-    emosi: i === 0 || i === 3 ? 'fokus' : 'biasa', kedip: i === 1 || i === 2,
+    u: 0, emosi: i === 0 || i === 3 ? 'fokus' : 'biasa', kedip: i === 1 || i === 2,
     gep: at([.995, .985, .99, 1], i), angguk: at([.5, 1.5, 1, 0], i), lenganK: .22, lenganN: .22})},
   lirik: {frames: 3, fps: 1, loop: false, pose: i => ({
-    arah: at([-.55, 0, .55], i), lirik: [i - 1, 0], miringK: at([-.03, 0, .03], i),
+    u: 0, arah: at([-.55, 0, .55], i), lirik: [i - 1, 0], miringK: at([-.03, 0, .03], i),
     gep: 1, angguk: 1.5, lenganK: .22, lenganN: .22})},
   jalan: {frames: JALAN_FRAME, fps: 12, loop: true, stride: LANGKAH * JALAN_FRAME, pose: i => {
     const geser = KAKI_X[i] / 4
