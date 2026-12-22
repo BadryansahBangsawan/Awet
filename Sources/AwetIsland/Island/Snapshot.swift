@@ -1,0 +1,100 @@
+import AppKit
+import AwetCore
+import SwiftUI
+
+extension CompanionController {
+    /// Named states with fixed data, for comparing with the design. Nothing is shown on screen.
+    public static let snapshotNames = [
+        "closed", "working", "finished", "needs-you", "quota-low", "cutoff-failed", "quota", "monitor", "battery", "music", "cleaning",
+        "timer", "all", "mascot-bubble",
+    ]
+
+    public static func snapshot(name: String) -> NSImage {
+        snapshot(name: name, mascotFolder: AwetResources.url("mascots"))
+    }
+
+    static func snapshot(name: String, mascotFolder: URL) -> NSImage {
+        let scene = SnapshotScene(name: name, sheet: SpriteSheet(id: "oyen", folder: mascotFolder))
+        let renderer = ImageRenderer(content: scene.environment(\.isStill, true).environment(\.colorScheme, .dark))
+        renderer.scale = 2
+        return renderer.nsImage ?? NSImage(size: SnapshotScene.size)
+    }
+}
+
+/// The desk of the design previews: 808 x 440, a notch of 179 x 32.
+@MainActor
+private struct SnapshotScene: View {
+    static let size = CGSize(width: 808, height: 440)
+    private let model: IslandModel
+    private let chat: ChatModel
+    private let isTalking: Bool
+
+    init(name: String, sheet: SpriteSheet?) {
+        let agents = DemoAgents(), battery = DemoBattery(level: 80, watts: 0, phase: .holding(at: 80))
+        isTalking = name == "mascot-bubble"
+        switch name {
+        case "closed", "finished", "monitor", "battery", "music", "cleaning", "timer", "all":
+            agents.sessions = []
+            agents.quotas.removeLast()
+        case "working":
+            agents.sessions = agents.sessions.map {
+                var session = $0
+                session.state = .working
+                return session
+            }
+            agents.quotas.removeLast()
+        case "cutoff-failed": battery.status?.phase = .stillCharging
+        default: break
+        }
+        let services = Demo.services(battery: battery, agents: agents)
+        let desk = CGRect(origin: .zero, size: Self.size)
+        let side = (desk.width - 179) / 2
+        let notch = NotchGeometry(
+            screen: desk, safeTop: 32, left: CGRect(x: 0, y: 408, width: side, height: 32),
+            right: CGRect(x: side + 179, y: 408, width: side, height: 32), menuBar: 32)
+        let song = Track(
+            app: .spotify, title: "Hujan di Serui", artist: "Contoh artis", isPlaying: true, position: 100, length: 228, readAt: Demo.now)
+        model = IslandModel(services: services, notch: notch, music: MusicModel(fixed: .playing(song)), timer: TimerModel())
+        model.now = { Demo.now }
+        model.show(sheet: sheet)
+        chat = ChatModel(services: services)
+        chat.typesOut = false
+        chat.announce = { _ in }
+        let facts = CompanionFacts(services)
+        let done = AgentSession(id: "3", tool: .claudeCode, project: "toko-online", state: .done, since: Demo.now)
+        model.update(facts, mood: .resolve(facts), news: [])
+        switch name {
+        case "finished": model.announce([.finished(done, worked: 840)])
+        case "needs-you", "mascot-bubble": model.announce(facts.waiting.map(News.needsYou))
+        case "quota-low": model.announce([.quotaLow(.codex, remaining: 0.18, resetsAt: Demo.now.addingTimeInterval(2880))])
+        case "cutoff-failed": model.announce([.cutoffFailed])
+        case "quota": model.open(.page(.agent))
+        case "all": model.open(.all)
+        default: if let page = IslandPage(rawValue: name) { model.open(.page(page)) }
+        }
+        if isTalking {
+            chat.say(t("Boleh jalanin %@?", "bun test"), actions: [
+                BubbleAction(title: t("Boleh"), isPrimary: true) {}, BubbleAction(title: t("Jangan")) {},
+            ])
+        }
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color(hex: 0xEAD3A9)
+            WaterShape(level: 0.45, wave: 26).fill(Color(hex: 0xDFBE87))
+            WaterShape(level: 0.25, wave: 18, flipped: true).fill(Color(hex: 0xD1A768))
+            if isTalking { talk }
+            IslandView(model: model)
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+    }
+
+    private var talk: some View {
+        ZStack(alignment: .topLeading) {
+            SpriteView(sheet: model.sheet, state: .butuh, quota: 0.62, pixel: 2.5).offset(x: 560, y: 209)
+            BubbleView(chat: chat, tail: .right).offset(x: 268, y: 206)
+            FieldView(chat: chat).offset(x: 194, y: 384)
+        }
+    }
+}

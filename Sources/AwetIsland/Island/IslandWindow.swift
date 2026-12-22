@@ -1,0 +1,199 @@
+import AppKit
+import AwetCore
+import SwiftUI
+
+/// The panel at the camera. At rest it is exactly as large as the drawn island, so every click beside it reaches the app
+/// below. It is larger only for the moment the shape is moving.
+@MainActor
+final class IslandWindow {
+    private let model: IslandModel
+    private let panel = CompanionPanel(
+        level: NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3),
+        behaviour: [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle])
+    private let host: IslandHost
+    private var settling: Task<Void, Never>?
+    private var leaving: Task<Void, Never>?
+    private var monitors: [Any] = []
+    private var swipe = SwipeReader()
+    private var wasInside = false
+    /// An island opened from elsewhere stays until the pointer has been in it once.
+    private var hasEntered = false
+    private(set) var isShown = false
+    var onFrame: () -> Void = {}
+
+    init(model: IslandModel) {
+        self.model = model
+        host = IslandHost(rootView: IslandView(model: model))
+        host.sizingOptions = []
+        panel.contentView = host
+        host.onHover = { [weak self] in self?.pointerMoved() }
+        host.onSwipe = { [weak self] in self?.swiped($0) }
+    }
+
+    /// What the bubble must stay clear of.
+    var frame: CGRect? { isShown && model.stage != .hidden ? model.notch.frame(model.look.size) : nil }
+
+    func show() {
+        guard !isShown else { return }
+        isShown = true
+        panel.setFrame(target, display: true)
+        panel.orderFrontRegardless()
+        track()
+    }
+
+    func hide() {
+        guard isShown else { return }
+        isShown = false
+        settling?.cancel()
+        leaving?.cancel()
+        stopListening()
+        panel.orderOut(nil)
+    }
+
+    func screenChanged(_ notch: NotchGeometry) {
+        model.notch = notch
+        if isShown { panel.setFrame(target, display: true) }
+    }
+
+    /// Never empty: a window without area cannot be shown.
+    private var target: CGRect {
+        let frame = model.notch.frame(model.look.size)
+        return frame.height >= 1 ? frame : CGRect(x: frame.minX, y: frame.maxY - 1, width: frame.width, height: 1)
+    }
+
+    private func track() {
+        withObservationTracking { _ = (model.look, model.stage) } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.isShown else { return }
+                self.track()
+                self.follow()
+            }
+        }
+    }
+
+    private func follow() {
+        let next = target
+        // Room for the spring to go a little past its goal.
+        let room = panel.frame.union(next)
+        panel.setFrame(CGRect(x: room.minX - 20, y: room.minY - 24, width: room.width + 40, height: room.height + 24), display: true)
+        if model.stage.isOpen { startListening() } else { stopListening() }
+        settling?.cancel()
+        settling = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.75))
+            guard !Task.isCancelled, let self else { return }
+            self.panel.setFrame(self.target, display: true)
+            self.pointerMoved()
+        }
+        onFrame()
+    }
+
+    // MARK: hand
+
+    private func pointerMoved() {
+        let inside = model.notch.frame(model.look.size).insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
+        if inside != wasInside {
+            wasInside = inside
+            if inside, model.stage == .closed { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+            model.hover(inside)
+        }
+        leaving?.cancel()
+        guard !inside, model.stage.isOpen, hasEntered else {
+            if inside, model.stage.isOpen { hasEntered = true }
+            return
+        }
+        leaving = Task { [weak self] in
+            // Long enough to forgive a pointer that slips over the edge.
+            try? await Task.sleep(for: .seconds(0.45))
+            if !Task.isCancelled { self?.model.close() }
+        }
+    }
+
+    private func swiped(_ event: NSEvent) {
+        // `scrollingDelta` follows the content; natural scrolling moves content with the fingers.
+        let sign: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1
+        let phase: SwipeReader.Phase =
+            event.phase == .began ? .began : event.phase.isEmpty || event.phase.contains(.ended) || event.phase.contains(.cancelled) ? .ended : .moved
+        guard let step = swipe.read(dx: event.scrollingDeltaX * sign, dy: event.scrollingDeltaY * sign, phase: phase) else { return }
+        model.step(step)
+    }
+
+    // MARK: while open
+
+    private func startListening() {
+        guard monitors.isEmpty else { return }
+        hasEntered = wasInside
+        panel.takesKeys = true
+        panel.makeKey()
+        let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let used = MainActor.assumeIsolated { self?.pressed(event) ?? false }
+            return used ? nil : event
+        }
+        // A list inside a page would keep the swipe for itself, so the panel reads it first and passes it on.
+        let swipes = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            MainActor.assumeIsolated {
+                if let self, event.window === self.panel { self.swiped(event) }
+            }
+            return event
+        }
+        let clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.model.close() }
+        }
+        monitors = [keys, swipes, clicks].compactMap { $0 }
+    }
+
+    private func pressed(_ event: NSEvent) -> Bool {
+        guard event.window === panel else { return false }
+        switch event.keyCode {
+        case 53: model.close()
+        case 123: model.step(.previous)
+        case 124: model.step(.next)
+        default: return false
+        }
+        return true
+    }
+
+    private func stopListening() {
+        guard !monitors.isEmpty else { return }
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors = []
+        hasEntered = false
+        panel.returnKeys()
+        panel.takesKeys = false
+    }
+}
+
+final class IslandHost: NSHostingView<IslandView> {
+    var onHover: () -> Void = {}
+    var onSwipe: (NSEvent) -> Void = { _ in }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas where area.owner === self && area.userInfo?["island"] != nil { removeTrackingArea(area) }
+        addTrackingArea(
+            NSTrackingArea(
+                rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self,
+                userInfo: ["island": true]))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        onHover()
+    }
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        onHover()
+    }
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        onHover()
+    }
+    override func scrollWheel(with event: NSEvent) {
+        if !rootView.isOpen { onSwipe(event) }
+        super.scrollWheel(with: event)
+    }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+extension IslandView {
+    @MainActor var isOpen: Bool { model.stage.isOpen }
+}
