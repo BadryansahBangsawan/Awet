@@ -19,6 +19,7 @@ private struct PageCard<Card: View>: ViewModifier {
     let card: () -> Card
     @Environment(\.roomSize) private var roomSize: CGSize
     @Environment(\.isStill) private var isStill: Bool
+    @FocusState private var cardFocused: Bool
 
     func body(content: Content) -> some View {
         content
@@ -45,6 +46,11 @@ private struct PageCard<Card: View>: ViewModifier {
                     .padding(.top, top ?? 0)
                     .frame(maxHeight: .infinity, alignment: top == nil ? .center : .top)
                     .accessibilityAddTraits(.isModal)
+                    // Disabling the page leaves its focused view focused; Return would still act on it.
+                    .focusable()
+                    .focused($cardFocused)
+                    .focusEffectDisabled()
+                    .onAppear { cardFocused = true }
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
                 Button("") { isPresented = false }
                     .keyboardShortcut(.cancelAction)

@@ -49,8 +49,9 @@ private struct HistoryContent: View {
                 RangeBar(range: $range).padding(.top, 8).padding(.trailing, 10)
             }
             .frame(height: 332 + spare)
-            EventRow(events: record?.events ?? [], rules: battery.rules, loaded: record != nil, width: roomSize.width)
-            HealthStrip(reading: status.reading)
+            EventRow(events: record?.events ?? [], rules: battery.rules, loaded: record != nil, now: status.reading.date, width: roomSize.width)
+            // While the record loads this strip is all that can take focus, and a focused reading opens its tip.
+            HealthStrip(reading: status.reading).disabled(record == nil)
         }
         .overlay(alignment: .bottom) { BatteryNotice(battery: battery).padding(.bottom, 60) }
         // A new record every few minutes at most; reading again each quarter hour is enough.
@@ -108,6 +109,7 @@ private struct EventRow: View {
     let events: [BatteryEvent]
     let rules: [ChargeRule]
     let loaded: Bool
+    let now: Date
     let width: CGFloat
 
     var body: some View {
@@ -122,7 +124,7 @@ private struct EventRow: View {
             } else {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: Metrics.gap) {
-                        ForEach(shown) { event in EventTile(event: event, place: RuleClock.active(rules, at: event.date)?.place, width: tile) }
+                        ForEach(shown) { event in EventTile(event: event, place: RuleClock.active(rules, at: event.date)?.place, now: now, width: tile) }
                     }
                 }
                 .scrollIndicators(shown.count > 5 ? .visible : .hidden)
@@ -138,12 +140,13 @@ private struct EventTile: View {
     let event: BatteryEvent
     /// Where the rule in force then was set for, so a rule start shows the place.
     let place: PlaceKind?
+    let now: Date
     let width: CGFloat
 
     var body: some View {
         let mark = HistoryMark(event: event)
         let clock: String = Fmt.clock(event.date)
-        let today: Bool = Calendar.current.isDate(event.date, inSameDayAs: Date())
+        let today: Bool = Calendar.current.isDate(event.date, inSameDayAs: now)
         ShelfTile(
             mark.reading, word: today ? clock : "\(HistoryChart.day(event.date, "d MMM")) \(clock)",
             size: CGSize(width: width, height: 120), objectSize: CGSize(width: 63, height: 63),
