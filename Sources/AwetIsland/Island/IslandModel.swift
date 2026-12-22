@@ -7,7 +7,7 @@ import Observation
 @Observable
 final class IslandModel {
     /// Pages that exist. A page that is not built is absent everywhere instead of being an empty page.
-    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard, .notes, .camera, .capture]
+    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard, .notes, .camera, .capture, .files]
 
     let services: AppServices
     let models: PageModels
@@ -198,6 +198,20 @@ final class IslandModel {
             close()
             services.agents.open(session)
         case .quotaLow, .cutoffFailed, .timerDone: follow(news)
+        }
+    }
+
+    /// Files that come near open the shelf, whatever the island was showing.
+    func files(_ drop: FileDrop) {
+        guard pages.contains(.files) else { return }
+        switch drop {
+        case .near:
+            if stage != .open(.page(.files)) { open(.page(.files)) }
+            models.shelf.isInviting = true
+        case .gone: models.shelf.isInviting = false
+        case .dropped(let urls):
+            models.shelf.isInviting = false
+            models.shelf.add(urls)
         }
     }
 

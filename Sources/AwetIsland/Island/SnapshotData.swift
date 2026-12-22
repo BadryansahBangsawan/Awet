@@ -19,6 +19,7 @@ enum SnapshotData {
         models.note = note(name)
         models.camera = CameraModel(fixed: camera(name))
         models.capture = capture(name)
+        models.shelf = shelf(name)
         return models
     }
 
@@ -132,6 +133,19 @@ enum SnapshotData {
         ])
         }
         return CaptureModel(fixed: scan, needsPermission: name == "capture-ask", hasFailed: name == "capture-failed")
+    }
+
+    private static func shelf(_ name: String) -> ShelfModel {
+        func file(_ name: String, folder: Bool = false, missing: Bool = false) -> ShelfFile {
+            ShelfFile(url: URL(fileURLWithPath: "/demo/\(name)"), isFolder: folder, isMissing: missing)
+        }
+        let files = [
+            file("Katalog produk toko bangunan cabang Serui dan Biak edisi akhir tahun 2026.pdf"), file("Foto rak", folder: true),
+            file("nota-lama.xlsx", missing: true),
+        ]
+        let shelf = ShelfModel(saved: SavedFile(nil), fixed: name == "files" ? files : [])
+        shelf.isInviting = name == "files-drop"
+        return shelf
     }
 
     private static func fill(_ log: NewsLog) {

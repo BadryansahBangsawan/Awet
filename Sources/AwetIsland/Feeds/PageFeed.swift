@@ -23,6 +23,7 @@ struct PageModels {
     var note = NoteModel()
     var camera = CameraModel()
     var capture = CaptureModel()
+    var shelf = ShelfModel()
 
     func feed(_ page: IslandPage) -> (any PageFeed)? {
         switch page {
@@ -33,6 +34,7 @@ struct PageModels {
         case .notes: note
         case .camera: camera
         case .capture: capture
+        case .files: shelf
         default: nil
         }
     }
