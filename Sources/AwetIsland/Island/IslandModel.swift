@@ -66,7 +66,7 @@ final class IslandModel {
 
     var pages: [IslandPage] { Self.built.filter((only ?? services.preferences.islandPages).contains) }
     var isWide: Bool { !facts.working.isEmpty || !facts.waiting.isEmpty || timer.isRunning }
-    var look: IslandLook { .of(stage, notch: notch.notch, isReal: notch.isReal, wide: isWide, pages: pages.count) }
+    var look: IslandLook { .of(stage, notch: notch.notch, isReal: notch.isReal, wide: isWide, pages: pages) }
 
     func show(sheet: SpriteSheet?) { self.sheet = sheet }
 

@@ -31,6 +31,8 @@ struct CameraPage: View {
                 IslandVessel(.camera, size: 74, level: 0)
             }
         }
+        // The shape of the picture; a wider mirror would cut off the top of a head.
+        .frame(maxWidth: 428)
         .animation(Motion.settle, value: camera.state)
         .accessibilityElement()
         .accessibilityLabel(camera.feed == nil ? t("Kamera lagi nyala...") : t("Cermin dari kamera"))

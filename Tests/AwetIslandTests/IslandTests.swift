@@ -34,6 +34,16 @@ struct NotchTests {
         #expect(screen.contains(drawn.frame(CGSize(width: 580, height: 290))))
     }
 
+    @Test func everyPageLeavesRoomForItsTabsBesideTheCamera() {
+        // Setup, music, all and settings stand right of the camera.
+        let needed: CGFloat = 16 + 4 * 38 + 3 * 5
+        for tab in IslandPage.allCases.map(IslandTab.page) + [.all] {
+            let look = IslandLook.of(.open(tab), notch: laptop.notch, isReal: true, wide: false, pages: IslandPage.allCases)
+            let side: CGFloat = (look.size.width - laptop.notch.width) / 2
+            #expect(side >= needed, "\(tab)")
+        }
+    }
+
     @Test func aFullScreenAppHidesItInTheNotch() {
         let look = IslandLook.of(.hidden, notch: laptop.notch, isReal: true, wide: false)
         #expect(look.size == laptop.notch.size)

@@ -55,15 +55,15 @@ private struct TabRow: View {
     @Namespace private var space
 
     var body: some View {
-        HStack(spacing: 5) {
-            ForEach([IslandPage.agent, .monitor, .battery].filter(model.pages.contains)) { button(.page($0)) }
+        let tabs = IslandTabs(model.pages)
+        HStack(spacing: IslandTabs.gap) {
+            ForEach(tabs.left) { button(.page($0)) }
             Spacer(minLength: model.notch.notch.width)
-            if model.pages.contains(.setups) { button(.page(.setups)) }
-            if model.pages.contains(.music) { button(.page(.music)) }
+            ForEach(tabs.right) { button(.page($0)) }
             button(.all)
             IslandTabButton(icon: .settings2, tip: t("Setelan"), selected: false, space: space) { model.leave(for: "settings") }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, IslandTabs.margin)
         .padding(.top, 7)
         .frame(height: max(32, model.notch.notch.height))
     }
@@ -92,7 +92,7 @@ private struct IslandTabButton: View {
         Button(action: action) {
             Icon(icon, size: 16)
                 .foregroundStyle(selected ? Ink.onLight : Ink.text)
-                .frame(width: 38, height: 26)
+                .frame(width: IslandTabs.button, height: 26)
                 .background {
                     if selected {
                         Capsule().fill(Ink.text).matchedGeometryEffect(id: "selected", in: space)

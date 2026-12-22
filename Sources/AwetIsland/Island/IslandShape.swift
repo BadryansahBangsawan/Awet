@@ -23,7 +23,7 @@ struct IslandLook: Equatable {
     var size: CGSize
     var radius: CGFloat
 
-    static func of(_ stage: IslandStage, notch: CGRect, isReal: Bool, wide: Bool, pages: Int = 0) -> IslandLook {
+    static func of(_ stage: IslandStage, notch: CGRect, isReal: Bool, wide: Bool, pages: [IslandPage] = []) -> IslandLook {
         let sides: CGFloat = wide ? 188 : 152
         switch stage {
         case .hidden: return IslandLook(size: CGSize(width: notch.width, height: isReal ? notch.height : 0), radius: 10)
@@ -31,9 +31,30 @@ struct IslandLook: Equatable {
         case .hint: return IslandLook(size: CGSize(width: notch.width + sides + 14, height: notch.height + 7), radius: 18)
         case .news: return IslandLook(size: CGSize(width: 420, height: notch.height + 80), radius: 28)
         case .open(let tab):
-            let inner = tab.size(pages: pages)
-            return IslandLook(size: CGSize(width: inner.width, height: notch.height + inner.height), radius: 30)
+            let inner = tab.size(pages: pages.count)
+            return IslandLook(size: CGSize(width: max(inner.width, IslandTabs(pages).width(around: notch.width)), height: notch.height + inner.height), radius: 30)
         }
+    }
+}
+
+/// The tabs left and right of the camera.
+struct IslandTabs {
+    static let button: CGFloat = 38
+    static let gap: CGFloat = 5
+    static let margin: CGFloat = 16
+    var left: [IslandPage]
+    /// "Semua" and the settings follow these.
+    var right: [IslandPage]
+
+    init(_ pages: [IslandPage]) {
+        left = [.agent, .monitor, .battery].filter(pages.contains)
+        right = [.setups, .music].filter(pages.contains)
+    }
+
+    /// The narrowest island that keeps every tab clear of the camera, which is always in the middle.
+    func width(around camera: CGFloat) -> CGFloat {
+        let most = CGFloat(max(left.count, right.count + 2))
+        return camera + 2 * (Self.margin + most * (Self.button + Self.gap))
     }
 }
 
