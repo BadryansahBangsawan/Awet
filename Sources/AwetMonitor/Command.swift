@@ -1,3 +1,4 @@
+import AwetCore
 import Foundation
 
 struct CommandOutput: Sendable, Equatable {
@@ -33,7 +34,7 @@ enum CommandRunner {
         }
         let outRead = Task.detached { outPipe.fileHandleForReading.readDataToEndOfFile() }
         let errRead = Task.detached { errPipe.fileHandleForReading.readDataToEndOfFile() }
-        let exit = Task.detached { process.waitUntilExit(); return process.terminationStatus }
+        let exit = Task.detached { await process.waitForEnd(); return process.terminationStatus }
         let timedOut = await withTaskGroup(of: Bool.self) { group -> Bool in
             group.addTask {
                 _ = await exit.value
