@@ -162,7 +162,6 @@ public final class LiveSaverService: SaverService {
                 for app in running where app.bundleID == front.bundleID {
                     for pid in family(app, running, processes) { wanted[pid] = nil }
                 }
-                for pid in family(front, running, processes) { wanted[pid] = nil }
             }
             for pid in SaverFamily.withDescendants([mac.ownPID], in: processes) { wanted[pid] = nil }
         }

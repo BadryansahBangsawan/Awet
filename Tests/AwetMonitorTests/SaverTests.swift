@@ -86,13 +86,7 @@ private final class Rig {
     private var kept: [LiveSaverService] = []
     let mac = FakeSaverMac()
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("awet-saver-\(UUID().uuidString)")
-    let defaults: UserDefaults
-
-    init() {
-        let suite = "awet.saver.test.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite) ?? .standard
-        defaults.removePersistentDomain(forName: suite)
-    }
+    let defaults: UserDefaults = MemoryDefaults()
 
     func service(listing apps: [SaverRunningApp] = [], start: Bool = true) -> LiveSaverService {
         let service = LiveSaverService(folder: folder, defaults: defaults, mac: mac)
@@ -284,6 +278,16 @@ struct SaverTests {
         #expect(offered.isEmpty)
     }
 
+    /// Run from a shell during development, Awet is not among the running apps.
+    @Test func awetStartedByAListedAppIsNotSlowedWithIt() {
+        let rig = Rig()
+        let terminal = rig.mac.launch("Terminal", pid: 50)
+        rig.mac.spawn(500, parent: 50, path: "/build/Awet")
+        rig.mac.spawn(52, parent: 500, path: "/bin/sleep")
+        _ = rig.service(listing: [terminal])
+        #expect(rig.mac.slow == [50])
+    }
+
     @Test func anAppStartedByAListedOneIsItsOwnApp() {
         let rig = Rig()
         let terminal = rig.mac.launch("Terminal", pid: 50)
@@ -362,7 +366,7 @@ struct SaverTests {
 /// The real calls, on a process this test starts itself.
 @MainActor
 struct SaverRealProcessTests {
-    private func priority(of pid: Int32) async throws -> String {
+    fileprivate func priority(of pid: Int32) async throws -> String {
         let ps = Process()
         let output = Pipe()
         ps.executableURL = URL(fileURLWithPath: "/bin/ps")
@@ -390,5 +394,86 @@ struct SaverRealProcessTests {
         #expect(try await priority(of: pid) == "4")
         #expect(mac.setBackground(pid, false))
         #expect(try await priority(of: pid) == normal)
+    }
+}
+
+/// The real process list and the real calls, with the apps and the power source made up, so only this test's shell
+/// and its children can ever be in reach.
+@MainActor
+private final class OwnProcessesMac: SaverMac {
+    let real = LiveSaverMac()
+    var app: SaverRunningApp?
+    var ownPID: Int32 { Int32.max }
+    var ownUID: UInt32 { real.ownUID }
+    func processes() -> [SaverProcess] { real.processes() }
+    func startTime(of pid: Int32) -> ProcessStart? { real.startTime(of: pid) }
+    func setBackground(_ pid: Int32, _ on: Bool) -> Bool { real.setBackground(pid, on) }
+    func cpuSeconds(of pid: Int32) -> Double { real.cpuSeconds(of: pid) }
+    func runningApps() -> [SaverRunningApp] { app.map { [$0] } ?? [] }
+    func installedApps() async -> [SaverRunningApp] { [] }
+    func frontApp() -> SaverRunningApp? { nil }
+    func onBattery() -> Bool { true }
+    func watchPower(_ changed: @escaping @MainActor () -> Void) -> AnyObject { NSObject() }
+    func watchApps(_ changed: @escaping @MainActor () -> Void) -> AnyObject { NSObject() }
+    func every(_ seconds: TimeInterval, _ tick: @escaping @MainActor () -> Void) -> AnyObject { NSObject() }
+}
+
+extension SaverRealProcessTests {
+    @Test func theServiceSlowsAShellAndRestoresTheChildItBoreMeanwhile() async throws {
+        let shell = Process()
+        let input = Pipe()
+        shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        // One child now, one when told: the second is born while the shell is slowed.
+        shell.arguments = ["-c", "/bin/sleep 30 & read line; /bin/sleep 30 & wait"]
+        shell.standardInput = input
+        try shell.run()
+        let mac = OwnProcessesMac()
+        var children: [Int32] = []
+        defer {
+            children.forEach { kill($0, SIGTERM) }
+            shell.terminate()
+        }
+        func waitForChildren(_ count: Int) async throws {
+            for _ in 0..<200 where children.count < count {
+                try await Task.sleep(for: .milliseconds(20))
+                children = mac.processes().filter { $0.parent == shell.processIdentifier }.map(\.pid)
+            }
+            try #require(children.count == count)
+        }
+        try await waitForChildren(1)
+        let normal = try await priority(of: shell.processIdentifier)
+        mac.app = SaverRunningApp(
+            bundleID: "test.shell", name: "Shell", path: "/nonexistent/Shell.app", pid: shell.processIdentifier, isRegular: true)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("awet-saver-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let service = LiveSaverService(folder: folder, defaults: MemoryDefaults(), mac: mac)
+        service.add(SaverChoice(bundleID: "test.shell", name: "Shell"))
+        service.set("test.shell", on: true)
+        service.start()
+        let first = children[0]
+        #expect(try await priority(of: shell.processIdentifier) == "4")
+        #expect(try await priority(of: first) == "4")
+
+        input.fileHandleForWriting.write(Data("go\n".utf8))
+        try await waitForChildren(2)
+        let late = try #require(children.first { $0 != first })
+        #expect(try await priority(of: late) == "4", "born slowed")
+
+        service.stop()
+        for pid in [shell.processIdentifier, first, late] {
+            #expect(try await priority(of: pid) == normal)
+        }
+    }
+
+    /// The calls that only read, and the watches, on the real Mac.
+    @Test func readsAppsAndPower() async {
+        let mac = LiveSaverMac()
+        let installed = await mac.installedApps()
+        #expect(!installed.isEmpty)
+        #expect(installed.allSatisfy { !$0.bundleID.isEmpty && $0.path.hasSuffix(".app") })
+        _ = mac.onBattery()
+        _ = mac.watchPower {}
+        _ = mac.watchApps {}
+        _ = mac.every(30) {}
     }
 }
