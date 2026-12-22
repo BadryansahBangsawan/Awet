@@ -11,10 +11,11 @@ public final class LiveAppsService: AppsService {
     public var requestedUninstall: URL?
 
     @ObservationIgnored private let env: AppEnvironment
+    /// What was read from an app's bundle, kept for a second try after the bundle itself is gone.
     @ObservationIgnored private var evidenceCache: [String: AppEvidence] = [:]
-    @ObservationIgnored private var summaryCache: [String: [InstalledAppSummary]] = [:]
     @ObservationIgnored private var updateOffers: [String: AppUpdateOffer] = [:]
-    @ObservationIgnored private var lastOrphanSummaries: [InstalledAppSummary] = []
+    /// Items that went with the password, by their path in the Trash, so that exactly those can come back.
+    @ObservationIgnored private var adminItems: [String: FileIdentity] = [:]
 
     public init() {
         self.env = .live()
@@ -36,28 +37,22 @@ public final class LiveAppsService: AppsService {
     }
 
     public func measure(_ app: AppInfo) async {
-        let (evidence, others) = await planInputs(for: app)
+        let (evidence, others) = await planInputs(for: app, among: apps.value)
         let environment = env
-        let leftovers = await Task.detached(priority: .userInitiated) {
+        let measured = await Task.detached(priority: .userInitiated) { () -> (app: Int64, proven: [Leftover], opensAtLogin: Bool) in
             let context = AppLeftoverScanner.Context(evidence: evidence, otherSummaries: others)
-            return AppLeftoverScanner(env: environment).scan(context: context)
+            let proven = AppLeftoverScanner(env: environment).scan(context: context).filter(\.tickedByDefault)
+            return (PrivateSize.total(of: app.url), proven, LoginAgents(env: environment, evidence: evidence).areOn)
         }.value
-        let proven = leftovers.filter(\.tickedByDefault)
-        let appBytes = PrivateSize.total(of: app.url)
-        let cacheBytes = proven.filter { $0.kind == .cache }.reduce(Int64(0)) { $0.saturatedSum($1.bytes) }
-        let dataBytes = proven.filter {
-            switch $0.kind {
-            case .settings, .login, .background: return true
-            default: return false
-            }
-        }.reduce(Int64(0)) { $0.saturatedSum($1.bytes) }
-        let opensAtLogin = !evidence.launchJobs.filter { $0.domain == .userAgent }.isEmpty
+        func sum(_ kinds: Set<LeftoverKind>) -> Int64 {
+            measured.proven.filter { kinds.contains($0.kind) }.reduce(0) { $0.saturatedSum($1.bytes) }
+        }
         updateApp(app.id) { current in
             var copy = current
-            copy.appBytes = appBytes
-            copy.cacheBytes = cacheBytes
-            copy.dataBytes = dataBytes
-            copy.opensAtLogin = opensAtLogin
+            copy.appBytes = measured.app
+            copy.cacheBytes = sum([.cache])
+            copy.dataBytes = sum([.settings, .login, .background])
+            copy.opensAtLogin = measured.opensAtLogin
             return copy
         }
     }
@@ -73,97 +68,43 @@ public final class LiveAppsService: AppsService {
     }
 
     public func uninstall(_ plan: AwetCore.UninstallPlan, only ids: Set<String>) async -> AwetCore.UninstallResult {
-        let evidence: AppEvidence
-        let others: [InstalledAppSummary]
-        if let cached = evidenceCache[plan.app.id], let cachedOthers = summaryCache[plan.app.id] {
-            evidence = cached
-            others = cachedOthers
-        } else {
-            (evidence, others) = await planInputs(for: plan.app)
+        let (evidence, others) = await planInputs(for: plan.app)
+        let environment = env
+        let outcome = await Task.detached(priority: .userInitiated) {
+            await AppUninstaller(env: environment).uninstall(plan: plan, only: ids, evidence: evidence, otherSummaries: others)
+        }.value
+        adminItems.merge(outcome.identities) { _, new in new }
+        // A trashed app is no longer installed, and a failed removal keeps it.
+        if case .ready(let list) = apps, FileIdentity(path: plan.app.url.path) == nil {
+            apps = .ready(list.filter { $0.url.path != plan.app.url.path })
         }
-        let outcome = await AppUninstaller(env: env).uninstall(
-            plan: plan,
-            only: ids,
-            evidence: evidence,
-            otherSummaries: others
-        )
-        // Refresh the visible app list: a trashed bundle is no longer
-        // installed, and a failed removal keeps it.
-        if case .ready(var list) = apps {
-            let appStillThere = FileManager.default.fileExists(atPath: plan.app.url.path)
-            if !appStillThere {
-                list.removeAll { $0.url.path == plan.app.url.path }
-                apps = .ready(list)
-            }
-        }
-        return outcome
+        return outcome.result
     }
 
     public func putBack(_ result: AwetCore.UninstallResult) async -> Bool {
-        await AppRestorer(env: env).putBack(result)
+        let environment = env, identities = adminItems
+        return await Task.detached(priority: .userInitiated) {
+            await AppRestorer(env: environment).putBack(result, identities: identities)
+        }.value
     }
 
     public func clearCache(of app: AppInfo) async -> CleanResult {
         let (evidence, others) = await planInputs(for: app)
         let environment = env
-        let leftovers = await Task.detached(priority: .userInitiated) {
+        let result = await Task.detached(priority: .userInitiated) { () -> CleanResult in
+            var removal = Removal(env: environment)
+            if environment.isRunning(app.bundleID, app.url) {
+                removal.fail(app.url.path, t("App-nya masih kebuka. Tutup dulu, terus coba lagi."))
+                return CleanResult(failures: removal.failures)
+            }
             let context = AppLeftoverScanner.Context(evidence: evidence, otherSummaries: others)
-            return AppLeftoverScanner(env: environment).scan(context: context)
+            let caches = AppLeftoverScanner(env: environment).scan(context: context).filter { $0.kind == .cache && $0.tickedByDefault }
+            for url in caches.flatMap(\.paths) { removal.add(url, app: app) }
+            if await removal.runAdmin() != nil { removal.runOwn() }
+            return CleanResult(
+                trashedBytes: caches.filter { $0.paths.allSatisfy(removal.moved) }.reduce(0) { $0.saturatedSum($1.bytes) },
+                failures: removal.failures, trashed: removal.trashed)
         }.value
-        let cacheLeftovers = leftovers.filter { $0.kind == .cache && $0.tickedByDefault }
-
-        var result = CleanResult()
-        var adminMoves: [AdminMove] = []
-        var adminBytes: [String: Int64] = [:]
-        var seenAdmin: Set<String> = []
-
-        for leftover in cacheLeftovers {
-            for url in leftover.paths {
-                if let refusal = PathGuard.refusal(for: url, env: env, app: app) {
-                    result.failures.append(CleanResult.Failure(path: url.path, reason: refusal))
-                    continue
-                }
-                if env.requiresAdmin(url) {
-                    guard let destination = TrashLocation.destination(for: url, env: env) else {
-                        result.failures.append(CleanResult.Failure(
-                            path: url.path,
-                            reason: t("Gagal memindahkan ke Tempat Sampah.")
-                        ))
-                        continue
-                    }
-                    if seenAdmin.insert(url.standardizedFileURL.path).inserted {
-                        adminMoves.append(AdminMove(source: url, destination: destination))
-                        adminBytes[url.standardizedFileURL.path] = leftover.bytes
-                    }
-                    continue
-                }
-                do {
-                    if let destination = try env.trash(url) {
-                        result.trashed[url] = destination
-                    }
-                    result.trashedBytes = result.trashedBytes.saturatedSum(leftover.bytes)
-                } catch {
-                    result.failures.append(CleanResult.Failure(
-                        path: url.path,
-                        reason: t("Gagal memindahkan ke Tempat Sampah.")
-                    ))
-                }
-            }
-        }
-
-        if !adminMoves.isEmpty {
-            let outcome = await AdminTrashExecutor(env: env).run(moves: adminMoves, receiptIDs: [])
-            for move in adminMoves {
-                if let destination = outcome.trashed[move.source] {
-                    result.trashed[move.source] = destination
-                    result.trashedBytes = result.trashedBytes.saturatedSum(
-                        adminBytes[move.source.standardizedFileURL.path] ?? 0
-                    )
-                }
-            }
-            result.failures.append(contentsOf: outcome.failures)
-        }
-
         if result.failures.isEmpty {
             updateApp(app.id) { current in
                 var copy = current
@@ -175,34 +116,19 @@ public final class LiveAppsService: AppsService {
     }
 
     public func setOpensAtLogin(_ on: Bool, app: AppInfo) async -> Bool {
-        let inventory = await planInputs(for: app)
-        let evidence = inventory.0
-        let jobs = evidence.launchJobs.filter { $0.domain == .userAgent }
-        guard !jobs.isEmpty else { return false }
-        var allGood = true
-        for job in jobs {
-            if on {
-                let result = env.runner.run(
-                    executable: env.runtimeTools.launchctl,
-                    arguments: ["bootstrap", "gui/\(env.uid)", job.plistURL.path],
-                    timeout: 20
-                )
-                if !result.succeeded { allGood = false }
-            } else {
-                let target = LaunchJobStopper.userTarget(label: job.label, env: env)
-                if case .failed = LaunchJobStopper.stopIfLoaded(target: target, env: env) {
-                    allGood = false
-                }
-            }
-        }
-        if allGood {
+        let evidence = await planInputs(for: app, among: apps.value).0
+        let environment = env
+        let changed = await Task.detached(priority: .userInitiated) {
+            LoginAgents(env: environment, evidence: evidence).set(on)
+        }.value
+        if changed {
             updateApp(app.id) { current in
                 var copy = current
                 copy.opensAtLogin = on
                 return copy
             }
         }
-        return allGood
+        return changed
     }
 
     // MARK: - Orphans
@@ -214,41 +140,24 @@ public final class LiveAppsService: AppsService {
         orphans = .loading(progress: nil)
         let allApps = apps.value ?? []
         let environment = env
-        let result = await Task.detached(priority: .userInitiated) { () -> ([OrphanGroup], [InstalledAppSummary]) in
-            let summaries = InstalledAppSummaryBuilder.summaries(for: allApps)
-            let scanner = OrphanScanner(env: environment)
-            let groups = await scanner.scan(installedSummaries: summaries)
-            return (groups, summaries)
-        }.value
-        lastOrphanSummaries = result.1
-        orphans = .ready(result.0)
+        orphans = .ready(await Task.detached(priority: .userInitiated) {
+            OrphanScanner(env: environment).scan(installedSummaries: InstalledAppSummaryBuilder.summaries(for: allApps))
+        }.value)
     }
 
     public func remove(_ groups: [OrphanGroup]) async -> CleanResult {
-        let summaries: [InstalledAppSummary]
-        if lastOrphanSummaries.isEmpty {
-            let allApps = apps.value ?? []
-            summaries = InstalledAppSummaryBuilder.summaries(for: allApps)
-        } else {
-            summaries = lastOrphanSummaries
-        }
-        let result = await OrphanCleaner(env: env).remove(groups, installedSummaries: summaries)
-        if case .ready(var current) = orphans {
-            let removedIDs = Set(result.trashed.keys.map { $0.standardizedFileURL.path })
-            current = current.compactMap { group in
-                let left = group.leftovers.filter { leftover in
-                    leftover.paths.contains { !removedIDs.contains($0.standardizedFileURL.path) }
-                }
-                guard !left.isEmpty else { return nil }
-                return OrphanGroup(
-                    id: group.id,
-                    name: group.name,
-                    bundleID: group.bundleID,
-                    leftovers: left,
-                    suggested: group.suggested
-                )
-            }
-            orphans = .ready(current)
+        let environment = env
+        let result = await Task.detached(priority: .userInitiated) {
+            // Read again: an app may have been installed since the scan.
+            let installed = InstalledAppSummaryBuilder.summaries(for: LiveAppsService.scanApplications(in: environment))
+            return await OrphanCleaner(env: environment).remove(groups, installedSummaries: installed)
+        }.value
+        if case .ready(let current) = orphans {
+            orphans = .ready(current.compactMap { group in
+                var group = group
+                group.leftovers.removeAll { !$0.paths.isEmpty && $0.paths.allSatisfy { result.trashed[$0] != nil } }
+                return group.leftovers.isEmpty ? nil : group
+            })
         }
         return result
     }
@@ -336,25 +245,19 @@ public final class LiveAppsService: AppsService {
         apps = .ready(list)
     }
 
-    private func planInputs(for app: AppInfo) async -> (AppEvidence, [InstalledAppSummary]) {
-        if let cached = evidenceCache[app.id], let summaries = summaryCache[app.id] {
-            return (cached, summaries)
-        }
-        if apps.value == nil {
-            await loadApps()
-        }
-        let allApps = apps.value ?? []
+    /// Evidence from the bundle, read again as long as the bundle is there, and the other apps installed right now.
+    /// `known` saves the search for apps where nothing gets removed.
+    private func planInputs(for app: AppInfo, among known: [AppInfo]? = nil) async -> (AppEvidence, [InstalledAppSummary]) {
         let environment = env
+        let remembered = FileIdentity(path: app.url.path) == nil ? evidenceCache[app.id] : nil
         let result = await Task.detached(priority: .userInitiated) { () -> (AppEvidence, [InstalledAppSummary]) in
-            let collector = BundleEvidenceCollector(env: environment)
-            let evidence = collector.collect(app: app)
-            var summaries = InstalledAppSummaryBuilder.summaries(for: allApps)
-                .filter { $0.url.standardizedFileURL.path != app.url.standardizedFileURL.path }
-            summaries = InstalledAppSummaryBuilder.withSharedAppGroups(summaries, target: evidence, env: environment)
-            return (evidence, summaries)
+            let evidence = remembered ?? BundleEvidenceCollector(env: environment).collect(app: app)
+            let path = app.url.standardizedFileURL.path
+            let others = InstalledAppSummaryBuilder.summaries(
+                for: (known ?? LiveAppsService.scanApplications(in: environment)).filter { $0.url.standardizedFileURL.path != path })
+            return (evidence, InstalledAppSummaryBuilder.withSharedParts(others, target: evidence, env: environment))
         }.value
         evidenceCache[app.id] = result.0
-        summaryCache[app.id] = result.1
         return result
     }
 
@@ -391,5 +294,44 @@ public final class LiveAppsService: AppsService {
             }
         }
         return result.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+}
+
+/// The files that start an app for this user, switched on and off the way macOS remembers it.
+struct LoginAgents {
+    let env: AppEnvironment
+    let evidence: AppEvidence
+
+    private var jobs: [LaunchJob] { evidence.launchJobs.filter { $0.domain == .userAgent } }
+
+    var areOn: Bool {
+        guard !jobs.isEmpty else { return false }
+        let list = launchctl(["print-disabled", "gui/\(env.uid)"]).stdout
+        return jobs.contains { !list.contains("\"\($0.label)\" => disabled") }
+    }
+
+    /// Stopping alone lasts until the next login; `disable` stays.
+    func set(_ on: Bool) -> Bool {
+        guard !jobs.isEmpty else { return false }
+        var worked = true
+        for job in jobs {
+            let target = LaunchJobStopper.target(job, env: env)
+            guard launchctl([on ? "enable" : "disable", target]).succeeded else {
+                worked = false
+                continue
+            }
+            if on {
+                // Already loaded is fine: `print` finds it.
+                _ = launchctl(["bootstrap", "gui/\(env.uid)", job.plistURL.path])
+                worked = launchctl(["print", target]).succeeded && worked
+            } else {
+                worked = LaunchJobStopper.stop(target: target, env: env) && worked
+            }
+        }
+        return worked
+    }
+
+    private func launchctl(_ arguments: [String]) -> ProcessResult {
+        env.runner.run(executable: env.runtimeTools.launchctl, arguments: arguments, timeout: 20)
     }
 }

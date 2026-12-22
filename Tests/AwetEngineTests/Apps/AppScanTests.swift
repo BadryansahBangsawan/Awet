@@ -188,7 +188,7 @@ import AwetCore
     })
     #expect(matched.tickedByDefault)
     if case .proven(let proof) = matched.ownership {
-        #expect(proof.contains("CrProductDirName"))
+        #expect(proof == t("Folder data yang disebut di dalam app ini."))
     } else {
         Issue.record("expected CrProductDirName proof, got \(matched.ownership)")
     }

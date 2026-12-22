@@ -92,11 +92,18 @@ struct AppEnvironment {
     /// Paths whose removal or job control needs the administrator prompt.
     var privilegedRoots: [URL]
     var trash: (URL) throws -> URL?
-    var escalate: (String) async -> Bool
+    var escalate: (String) async -> AdminAnswer
+    /// Who may own the folders the administrator step works in.
+    var systemOwners: Set<uid_t> = [0]
     var quitApp: (AppInfo) -> Bool
     var isRunning: (String, URL?) -> Bool
     var openURL: (URL) -> Void
+    /// Every place macOS knows an app with this id, also outside the Applications folders.
+    var appLocations: (String) -> [URL] = { _ in [] }
+    /// Folders the user told Awet to leave alone.
+    var excludedPaths: () -> [String] = { CleanupExclusions.paths() }
     var runtimeTools: RuntimeTools
+    let appGroups = AppGroupCache()
 
     struct RuntimeTools {
         var launchctl: String = "/bin/launchctl"
@@ -105,10 +112,12 @@ struct AppEnvironment {
         var pkgutil: String = "/usr/sbin/pkgutil"
         var systemextensionsctl: String = "/usr/bin/systemextensionsctl"
         var mv: String = "/bin/mv"
-        var chown: String = "/usr/sbin/chown"
+        var mkdir: String = "/bin/mkdir"
+        var rmdir: String = "/bin/rmdir"
+        var stat: String = "/usr/bin/stat"
+        var sudo: String = "/usr/bin/sudo"
         var ditto: String = "/usr/bin/ditto"
         var hdiutil: String = "/usr/bin/hdiutil"
-        var osascript: String = "/usr/bin/osascript"
     }
 
     func requiresAdmin(_ url: URL) -> Bool {
@@ -120,6 +129,16 @@ struct AppEnvironment {
             if path.hasPrefix(prefix) { return true }
         }
         return false
+    }
+
+    /// Under a system folder, or somewhere the user has no right to move it from.
+    func needsAdmin(_ url: URL) -> Bool {
+        if requiresAdmin(url) { return true }
+        let parent = url.deletingLastPathComponent().path
+        guard let item = FileIdentity(path: url.path), let folder = FileIdentity(path: parent) else { return false }
+        if access(parent, W_OK) != 0 { return true }
+        if folder.mode & S_ISVTX != 0, item.owner != uid, folder.owner != uid { return true }
+        return item.isFolder && access(url.path, W_OK) != 0
     }
 
     static func live() -> AppEnvironment {
@@ -158,30 +177,17 @@ struct AppEnvironment {
             },
             escalate: { script in
                 let appleScript = ShellQuoting.appleScript(running: script) + " with administrator privileges"
-                return runner.run(
-                    executable: "/usr/bin/osascript",
-                    arguments: ["-e", appleScript],
-                    timeout: 180
-                ).succeeded
+                let result = runner.run(executable: "/usr/bin/osascript", arguments: ["-e", appleScript], timeout: 900)
+                if result.succeeded { return .ran(result.stdout) }
+                // -128 is "user canceled" in every language.
+                return result.stderr.contains("(-128)") ? .cancelled : .failed
             },
             quitApp: { app in
                 let appPath = app.url.standardizedFileURL.path
-                func runningInsideBundle() -> [NSRunningApplication] {
-                    NSWorkspace.shared.runningApplications.filter { running in
-                        if let executable = running.executableURL?.standardizedFileURL.path,
-                           executable.hasPrefix(appPath + "/") { return true }
-                        if let bundle = running.bundleURL?.standardizedFileURL.path,
-                           bundle.hasPrefix(appPath + "/") { return true }
-                        return false
-                    }
-                }
-                func isStillRunning() -> Bool {
-                    RunningAppGuard(bundleIdentifier: app.bundleID, appURL: app.url).isRunning
-                        || !runningInsideBundle().isEmpty
-                }
+                func isStillRunning() -> Bool { isRunning(app.bundleID, app.url) }
                 guard isStillRunning() else { return true }
                 _ = RunningAppGuard(bundleIdentifier: app.bundleID, appURL: app.url).requestQuit()
-                for helper in runningInsideBundle() { _ = helper.terminate() }
+                for helper in running(inside: appPath) { _ = helper.terminate() }
                 let deadline = Date().addingTimeInterval(10)
                 while Date() < deadline {
                     if !isStillRunning() { return true }
@@ -189,12 +195,25 @@ struct AppEnvironment {
                 }
                 return !isStillRunning()
             },
-            isRunning: { bundleID, url in
-                RunningAppGuard.systemIsRunning(bundleIdentifier: bundleID, appURL: url)
-            },
+            isRunning: isRunning,
             openURL: { url in NSWorkspace.shared.open(url) },
+            appLocations: { NSWorkspace.shared.urlsForApplications(withBundleIdentifier: $0) },
             runtimeTools: RuntimeTools()
         )
+    }
+
+    /// Running, or one of its helpers inside the bundle is.
+    private static func isRunning(_ bundleID: String, _ url: URL?) -> Bool {
+        RunningAppGuard.systemIsRunning(bundleIdentifier: bundleID, appURL: url)
+            || url.map { !running(inside: $0.standardizedFileURL.path).isEmpty } ?? false
+    }
+
+    private static func running(inside appPath: String) -> [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications.filter { running in
+            [running.executableURL, running.bundleURL].contains {
+                $0?.standardizedFileURL.path.hasPrefix(appPath + "/") == true
+            }
+        }
     }
 
     static func darwinCacheAndTemp(home: URL) -> (URL, URL) {

@@ -19,23 +19,37 @@ import AwetCore
     ])
     _ = try fixture.writeFile("private/var/db/receipts/com.example.fixture.bom")
 
+    try fixture.useRealShell()
+
     let service = LiveAppsService(environment: fixture.env)
     let plan = await service.plan(for: app)
     let selected = Set(plan.leftovers.filter(\.tickedByDefault).map(\.id))
+    let execute = fixture.admin.execute
+    fixture.admin.execute = { script in
+        fixture.log.append("admin")
+        return execute?(script) ?? .failed
+    }
     let result = await service.uninstall(plan, only: selected)
 
     #expect(result.failures.isEmpty)
     let entries = fixture.log.entries
     let quitIndex = try #require(fixture.log.index(ofPrefix: "quit "))
     let bootoutIndex = try #require(entries.firstIndex { $0.contains("launchctl") && $0.contains("bootout") })
-    let tccIndex = try #require(entries.firstIndex { $0.contains("tccutil") && $0.contains("reset All com.example.fixture") })
-    let trashAppIndex = try #require(entries.firstIndex { $0 == "trash Fixture.app" })
-    let forgetIndex = try #require(entries.firstIndex { $0.contains("pkgutil") && $0.contains("--forget com.example.fixture") })
+    let passwordIndex = try #require(entries.firstIndex(of: "admin"))
+    let trashIndex = try #require(entries.firstIndex { $0.hasPrefix("trash ") })
+    // The password comes before anything is touched, services stop before their files move.
+    #expect(quitIndex < passwordIndex)
+    #expect(passwordIndex < bootoutIndex)
+    #expect(bootoutIndex < trashIndex)
 
-    #expect(quitIndex < bootoutIndex)
-    #expect(bootoutIndex < tccIndex)
-    #expect(tccIndex < trashAppIndex)
-    #expect(trashAppIndex < forgetIndex)
+    // The install record goes with the app, so the app is in the password step: permissions, app, record.
+    let script = try #require(fixture.admin.scripts.first)
+    let resetRange = try #require(script.range(of: "'reset' 'All' 'com.example.fixture'"))
+    let appRange = try #require(script.range(of: "'./"))
+    let forgetRange = try #require(script.range(of: "'--forget' 'com.example.fixture'"))
+    #expect(resetRange.lowerBound < appRange.lowerBound)
+    #expect(appRange.lowerBound < forgetRange.lowerBound)
+    #expect(!fixture.exists("Applications/Fixture.app"))
     #expect(!entries.contains { $0.contains("sfltool") })
 }
 
@@ -88,6 +102,7 @@ import AwetCore
     ])
     _ = try fixture.writeFile("private/var/db/receipts/com.example.fixture.bom")
 
+    try fixture.useRealShell()
     let service = LiveAppsService(environment: fixture.env)
     let plan = await service.plan(for: app)
     let selected = Set(plan.leftovers.filter(\.tickedByDefault).map(\.id))
@@ -137,7 +152,7 @@ import AwetCore
         "ProgramArguments": [app.url.appendingPathComponent("Contents/MacOS/Fixture").path],
     ])
     _ = try fixture.writeFile("private/var/db/receipts/com.example.fixture.bom")
-    fixture.admin.execute = { script in fixture.simulateAdminScript(script) }
+    try fixture.useRealShell()
 
     let service = LiveAppsService(environment: fixture.env)
     let plan = await service.plan(for: app)
@@ -155,25 +170,22 @@ import AwetCore
     let script = try #require(fixture.admin.scripts.first)
     let quotedSupport = ShellQuoting.singleQuoted(supportItem.standardizedFileURL.path)
     let quotedDaemon = ShellQuoting.singleQuoted(daemon.standardizedFileURL.path)
-    let quotedPkg = ShellQuoting.singleQuoted("com.example.fixture")
     #expect(script.contains(quotedSupport))
     #expect(script.contains(quotedDaemon))
-    #expect(script.contains(quotedPkg))
     #expect(!script.contains("'/bin/rm'"))
     #expect(script.contains("'/bin/mv' '-n' '--'"))
-    #expect(script.contains("'/usr/sbin/chown' '-R' '-h' '501'"))
-    #expect(script.contains(ShellQuoting.singleQuoted("system/\(daemonLabel)")))
-    #expect(script.contains("'/bin/launchctl' 'print'"))
-    #expect(script.contains("'/usr/sbin/pkgutil' '--forget'"))
+    #expect(!script.contains("chown"))
+    #expect(fixture.adminCalls.contains("launchctl print system/\(daemonLabel)"))
+    #expect(!fixture.exists("pwned"))
 
     let bootoutRange = try #require(script.range(of: ShellQuoting.singleQuoted("system/\(daemonLabel)")))
     let daemonRange = try #require(script.range(of: quotedDaemon))
     let dashRange = try #require(script.range(of: "'--'"))
     let supportRange = try #require(script.range(of: quotedSupport))
-    let forgetRange = try #require(script.range(of: "'/usr/sbin/pkgutil' '--forget'"))
     #expect(bootoutRange.lowerBound < daemonRange.lowerBound)
     #expect(dashRange.lowerBound < supportRange.lowerBound)
-    #expect(supportRange.lowerBound < forgetRange.lowerBound)
+    // The app was not ticked, so its install record has to stay.
+    #expect(!script.contains("--forget"))
 }
 
 @MainActor
@@ -183,7 +195,7 @@ import AwetCore
     let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
     fixture.configureCodesign()
     let supportItem = try fixture.createDirectory("Library/Application Support/Fixture")
-    fixture.admin.execute = { script in fixture.simulateAdminScript(script) }
+    try fixture.useRealShell()
 
     let service = LiveAppsService(environment: fixture.env)
     let plan = await service.plan(for: app)
@@ -208,7 +220,7 @@ import AwetCore
     #expect(!FileManager.default.fileExists(atPath: trashed.path))
     #expect(fixture.admin.scripts.count == 2)
     #expect(fixture.admin.scripts[1].contains("'/bin/mv' '-n' '--'"))
-    #expect(fixture.admin.scripts[1].contains("'/usr/sbin/chown' '-R' '-h' '0'"))
+    #expect(!fixture.admin.scripts[1].contains("chown"))
 }
 
 @MainActor
@@ -248,7 +260,7 @@ import AwetCore
     let baseHandler = fixture.runner.handler
     fixture.runner.handler = { executable, arguments in
         if URL(fileURLWithPath: executable).lastPathComponent == "launchctl" {
-            return ProcessResult(status: 1, stdout: "", stderr: "Could not find service")
+            return ProcessResult(status: 113, stdout: "", stderr: "Could not find service")
         }
         return baseHandler(executable, arguments)
     }
@@ -371,15 +383,7 @@ import AwetCore
         "ProgramArguments": [app.url.appendingPathComponent("Contents/MacOS/Fixture").path],
     ])
     let supportItem = try fixture.createDirectory("Library/Application Support/Fixture")
-    let baseHandler = fixture.runner.handler
-    fixture.runner.handler = { executable, arguments in
-        if URL(fileURLWithPath: executable).lastPathComponent == "launchctl" {
-            if arguments.first == "print" { return ProcessResult(status: 0, stdout: "", stderr: "") }
-            if arguments.first == "bootout" { return ProcessResult(status: 1, stdout: "", stderr: "busy") }
-        }
-        return baseHandler(executable, arguments)
-    }
-    fixture.admin.execute = { script in fixture.simulateAdminScript(script) }
+    try fixture.useRealShell(loaded: ["system/com.example.fixture.daemon"], stuck: ["system/com.example.fixture.daemon"])
 
     let service = LiveAppsService(environment: fixture.env)
     let plan = await service.plan(for: app)
@@ -414,11 +418,11 @@ import AwetCore
     let baseHandler = fixture.runner.handler
     fixture.runner.handler = { executable, arguments in
         if URL(fileURLWithPath: executable).lastPathComponent == "launchctl" {
-            return ProcessResult(status: 1, stdout: "", stderr: "Could not find service")
+            return ProcessResult(status: 113, stdout: "", stderr: "Could not find service")
         }
         return baseHandler(executable, arguments)
     }
-    fixture.admin.execute = { script in fixture.simulateAdminScript(script) }
+    try fixture.useRealShell()
 
     let service = LiveAppsService(environment: fixture.env)
     let plan = await service.plan(for: app)

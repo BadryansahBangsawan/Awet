@@ -6,7 +6,7 @@ import AwetCore
 @MainActor
 @Test func orphansUseEvidenceNeverOfferInstalledOrAppleItems() async throws {
     let fixture = try Fixture()
-    _ = try fixture.makeApp(at: "Applications/Installed.app", bundleID: "com.example.installed", name: "Installed")
+    _ = try fixture.makeApp(at: "Applications/Installed.app", bundleID: "com.other.installed", name: "Installed")
     fixture.configureCodesign(
         extensionsOutput: "*\t*\tTEAMX\tcom.example.gone.extension (1.0/1.0)\tGone Extension\t[activated enabled]"
     )
@@ -25,7 +25,7 @@ import AwetCore
         "Label": "com.example.gone.updater",
         "ProgramArguments": ["/Applications/Gone.app/Contents/MacOS/Gone"],
     ])
-    let installedOwned = try fixture.createDirectory("home/Library/Caches/com.example.installed")
+    let installedOwned = try fixture.createDirectory("home/Library/Caches/com.other.installed")
     let appleOwned = try fixture.createDirectory("home/Library/Caches/com.apple.something")
 
     let service = LiveAppsService(environment: fixture.env)
@@ -55,7 +55,7 @@ import AwetCore
     })
     #expect(jobLeftover.layer == .root)
     if case .proven(let jobProof) = jobLeftover.ownership {
-        #expect(jobProof.contains("sudah tidak ada"))
+        #expect(jobProof.contains("udah nggak ada"))
     }
 
     let extensionGroup = try #require(groups.first { group in
@@ -108,7 +108,7 @@ import AwetCore
         "Label": "com.example.gone.daemon",
         "ProgramArguments": ["/Applications/Gone.app/Contents/MacOS/Gone"],
     ])
-    fixture.admin.execute = { script in fixture.simulateAdminScript(script) }
+    try fixture.useRealShell(loaded: ["system/com.example.gone.daemon"])
 
     let service = LiveAppsService(environment: fixture.env)
     await service.loadApps()
@@ -127,7 +127,8 @@ import AwetCore
     #expect(result.trashed[plist] != nil)
     let script = try #require(fixture.admin.scripts.first)
     #expect(!script.contains("'/bin/rm'"))
-    #expect(script.contains("'/bin/launchctl' 'print'"))
-    #expect(script.contains(ShellQuoting.singleQuoted("system/com.example.gone.daemon")))
-    #expect(script.contains("'/bin/mv' '-n' '--'"))
+    #expect(fixture.adminCalls == [
+        "launchctl print system/com.example.gone.daemon", "launchctl bootout system/com.example.gone.daemon",
+        "launchctl print system/com.example.gone.daemon",
+    ])
 }

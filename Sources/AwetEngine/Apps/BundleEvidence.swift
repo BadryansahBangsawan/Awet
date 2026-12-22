@@ -75,7 +75,8 @@ enum BundleMetadataReader {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// Nested bundle identifiers (extensions, XPC services, helper apps).
+    /// Nested bundle identifiers (extensions, XPC services, helper apps). Parts of another maker, such as an updater many
+    /// apps carry, say nothing about this app and are left out.
     static func nestedBundleIDs(in appURL: URL, primary: String) -> [String] {
         let bundleExtensions: Set<String> = ["app", "appex", "xpc", "systemextension"]
         var ids: Set<String> = []
@@ -98,6 +99,10 @@ enum BundleMetadataReader {
                   let nested = (info["CFBundleIdentifier"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !nested.isEmpty,
                   nested.lowercased() != primaryLower
+            else { continue }
+            let vendor = InstalledAppSummaryBuilder.vendorPrefix(primary)
+            guard nested.lowercased().hasPrefix(primaryLower + ".")
+                || (vendor != nil && InstalledAppSummaryBuilder.vendorPrefix(nested) == vendor)
             else { continue }
             ids.insert(nested)
         }
@@ -178,8 +183,9 @@ enum LaunchdScanner {
 
 struct PackageReceipt: Equatable, Sendable {
     let packageID: String
-    let files: [String]
     let receiptURLs: [URL]
+    /// Other apps the same installer put in place and that are still there.
+    let otherApps: [String]
 }
 
 struct SystemExtensionInfo: Equatable, Sendable {
@@ -247,9 +253,10 @@ struct AppEvidence: Equatable {
         return ids
     }
 
+    /// An app without a real id is known by its file name; that is a name, not an id.
     func matchesBundleID(_ candidate: String) -> Bool {
         let lower = candidate.lowercased()
-        return allBundleIDs.contains { $0.lowercased() == lower }
+        return lower.contains(".") && allBundleIDs.contains { $0.lowercased() == lower }
     }
 
     func matchesBundleIDPrefix(_ candidate: String) -> Bool {
@@ -279,22 +286,15 @@ struct BundleEvidenceCollector {
         let jobs = LaunchdScanner.jobs(in: env)
 
         let allIDs = Set(([bundleID] + nested).map { $0.lowercased() })
-        let appURLPath = app.url.standardizedFileURL.path
         let provenJobs = jobs.filter { job in
             if LaunchdScanner.programIsInsideBundle(job.program, bundleURL: app.url) { return true }
             return allIDs.contains(job.label.lowercased())
         }
 
         let receipts = includeReceipts ? receipts(for: bundleID, nested: nested, appURL: app.url) : []
-        let extensions = includeExtensions ? matchingExtensions(
-            for: bundleID,
-            nested: nested,
-            teamID: team,
-            appName: meta?.displayName ?? app.name
-        ) : []
+        let extensions = includeExtensions ? SystemExtensionScanner.installed(in: env) : []
 
         let productNames = Array(Set([meta?.name, meta?.displayName].compactMap { $0 })).sorted()
-        _ = appURLPath
         return AppEvidence(
             appURL: app.url,
             bundleID: bundleID,
@@ -314,12 +314,17 @@ struct BundleEvidenceCollector {
     }
 
     func entitlementsAppGroups(at appURL: URL) -> [String] {
+        env.appGroups.groups(of: appURL) { readAppGroups(at: appURL) } ?? []
+    }
+
+    /// Nil when the signature could not be read; that says nothing about what the app shares.
+    private func readAppGroups(at appURL: URL) -> [String]? {
         let result = env.runner.run(
             executable: env.runtimeTools.codesign,
             arguments: ["-d", "--entitlements", "-", "--xml", appURL.path],
             timeout: 20
         )
-        guard result.succeeded, !result.stdout.isEmpty else { return [] }
+        guard result.succeeded else { return nil }
         guard let data = result.stdout.data(using: .utf8),
               let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
               let dictionary = plist as? [String: Any],
@@ -371,9 +376,6 @@ struct BundleEvidenceCollector {
         let lowerID = bundleID.lowercased()
         let nestedLower = Set(nested.map { $0.lowercased() })
         let appBundleName = appURL.lastPathComponent.lowercased()
-        let appPathNoLeadingSlash = appURL.standardizedFileURL.path
-            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            .lowercased()
         let nameKey = appURL.deletingPathExtension().lastPathComponent.lowercased()
 
         var receipts: [PackageReceipt] = []
@@ -381,64 +383,24 @@ struct BundleEvidenceCollector {
             let lowerPackage = packageID.lowercased()
             let isDirectID = lowerPackage == lowerID || nestedLower.contains(lowerPackage)
             let looksRelated = isDirectID
-                || lowerPackage.hasPrefix(lowerID + ".")
                 || (lowerID.count >= 4 && lowerPackage.contains(lowerID))
                 || (nameKey.count >= 4 && lowerPackage.contains(nameKey))
             guard looksRelated else { continue }
 
             let listed = env.runner.run(
-                executable: env.runtimeTools.pkgutil,
-                arguments: ["--files", packageID],
-                timeout: 20
-            )
-            var verified = false
-            var files: [String] = []
-            if listed.succeeded {
-                files = listed.stdout.split(whereSeparator: \.isNewline).map { String($0).trimmingCharacters(in: .whitespaces) }
-                verified = files.contains { file in
-                    let lower = file.lowercased()
-                    return lower.hasPrefix("applications/\(appBundleName)")
-                        || lower.contains("/\(appBundleName)/")
-                        || lower.hasSuffix("/\(appBundleName)")
-                        || lower == appBundleName
-                        || lower.contains(appPathNoLeadingSlash)
-                }
+                executable: env.runtimeTools.pkgutil, arguments: ["--files", packageID], timeout: 20)
+            let files = listed.succeeded ? listed.stdout.split(whereSeparator: \.isNewline).map { $0.lowercased() } : []
+            let apps = Set(files.compactMap { file in
+                file.split(separator: "/").first { $0.hasSuffix(".app") }.map(String.init)
+            })
+            // A record named exactly like the app counts even when its list of files cannot be read.
+            guard apps.contains(appBundleName) || isDirectID else { continue }
+            let others = apps.subtracting([appBundleName]).filter { name in
+                env.applications.contains { FileIdentity(path: $0.appendingPathComponent(name).path) != nil }
             }
-            // A receipt whose identifier equals the bundle identifier is
-            // strong enough on its own when the receipt database is readable
-            // but pkgutil cannot list its payload.
-            guard verified || isDirectID else { continue }
-            receipts.append(PackageReceipt(
-                packageID: packageID,
-                files: files,
-                receiptURLs: receiptURLs
-            ))
+            receipts.append(PackageReceipt(packageID: packageID, receiptURLs: receiptURLs, otherApps: others.sorted()))
         }
         return receipts
-    }
-
-    // MARK: - System extensions
-
-    private func matchingExtensions(
-        for bundleID: String,
-        nested: [String],
-        teamID: String?,
-        appName: String
-    ) -> [SystemExtensionInfo] {
-        let all = SystemExtensionScanner.installed(in: env)
-        guard !all.isEmpty else { return [] }
-        let ids = ([bundleID] + nested).map { $0.lowercased() }
-        let team = teamID?.lowercased()
-        return all.filter { extensionInfo in
-            guard extensionInfo.active else { return false }
-            let extID = extensionInfo.bundleID.lowercased()
-            if ids.contains(where: { id in
-                extID == id || extID.hasPrefix(id + ".") || id.hasPrefix(extID + ".")
-            }) { return true }
-            if let team, !team.isEmpty, extensionInfo.teamID.lowercased() == team { return true }
-            _ = appName
-            return false
-        }
     }
 }
 
@@ -450,7 +412,8 @@ struct InstalledAppSummary: Equatable {
     let bundleID: String
     let name: String
     let claimedNames: Set<String>
-    let appGroups: Set<String>
+    var appGroups: Set<String> = []
+    var nestedIDs: [String] = []
 }
 
 enum InstalledAppSummaryBuilder {
@@ -462,46 +425,57 @@ enum InstalledAppSummaryBuilder {
                 url: app.url,
                 bundleID: meta.bundleID,
                 name: meta.displayName,
-                claimedNames: meta.claimedNames,
-                appGroups: []
+                claimedNames: meta.claimedNames
             )
         }
     }
 
-    /// Only apps that could plausibly share an app group with the target are
-    /// asked for their entitlements: same vendor prefix (two leading bundle
-    /// components) or their bundle id appears in the group identifier.
-    static func withSharedAppGroups(
-        _ summaries: [InstalledAppSummary],
-        target: AppEvidence,
-        env: AppEnvironment
+    /// Adds what the target may share with others: app groups of every app, and the parts inside apps of the same maker.
+    static func withSharedParts(
+        _ summaries: [InstalledAppSummary], target: AppEvidence, env: AppEnvironment
     ) -> [InstalledAppSummary] {
-        guard !target.appGroups.isEmpty else { return summaries }
-        let targetVendor = vendorPrefix(target.bundleID)
+        let own = target.bundleID.lowercased() + "."
+        let hasForeignParts = target.nestedBundleIDs.contains { !$0.lowercased().hasPrefix(own) }
+        let vendor = vendorPrefix(target.bundleID)
         let collector = BundleEvidenceCollector(env: env)
         return summaries.map { summary in
-            guard summary.url.standardizedFileURL != target.appURL.standardizedFileURL else { return summary }
-            let candidateVendor = vendorPrefix(summary.bundleID)
-            let groupMentionsApp = target.appGroups.contains { group in
-                let lower = group.lowercased()
-                return lower.contains(summary.bundleID.lowercased())
+            var summary = summary
+            if !target.appGroups.isEmpty {
+                summary.appGroups = Set(collector.entitlementsAppGroups(at: summary.url).map { $0.lowercased() })
             }
-            let sameVendor = targetVendor != nil && targetVendor == candidateVendor
-            guard sameVendor || groupMentionsApp else { return summary }
-            let groups = Set(collector.entitlementsAppGroups(at: summary.url).map { $0.lowercased() })
-            return InstalledAppSummary(
-                url: summary.url,
-                bundleID: summary.bundleID,
-                name: summary.name,
-                claimedNames: summary.claimedNames,
-                appGroups: groups
-            )
+            if hasForeignParts, vendor != nil, vendorPrefix(summary.bundleID) == vendor {
+                summary.nestedIDs = BundleMetadataReader.nestedBundleIDs(in: summary.url, primary: summary.bundleID)
+            }
+            return summary
         }
     }
 
+    /// `com.docker` of `com.docker.docker`. Behind a code host the account counts too: `com.github.someone`.
     static func vendorPrefix(_ bundleID: String) -> String? {
         let parts = bundleID.lowercased().split(separator: ".")
+        let hosts: Set<String> = ["com.github", "io.github", "com.gitlab", "com.electron", "net.sourceforge", "com.googlecode"]
+        let length = hosts.contains(parts.prefix(2).joined(separator: ".")) ? 3 : 2
         guard parts.count >= 3 else { return nil }
-        return parts.prefix(2).joined(separator: ".")
+        return parts.prefix(length).joined(separator: ".")
+    }
+}
+
+/// The app groups of each installed app. Reading them starts a process, so each version of an app is asked once.
+final class AppGroupCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var known: [String: [String]] = [:]
+
+    func groups(of app: URL, read: () -> [String]?) -> [String]? {
+        let info = app.appendingPathComponent("Contents/Info.plist").path
+        let key = "\(app.path)|\(FileIdentity(path: info)?.inode ?? 0)"
+        lock.lock()
+        let cached = known[key]
+        lock.unlock()
+        if let cached { return cached }
+        guard let groups = read() else { return nil }
+        lock.lock()
+        known[key] = groups
+        lock.unlock()
+        return groups
     }
 }
