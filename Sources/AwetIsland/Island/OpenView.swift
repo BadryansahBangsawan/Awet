@@ -30,6 +30,8 @@ struct OpenView: View {
         case .page(.cleaning): CleaningPage(model: model)
         case .page(.music): MusicPage(model: model)
         case .page(.timer): TimerPage(model: model)
+        case .page(.calendar): CalendarPage(model: model)
+        case .page(.notifications): NotificationsPage(model: model)
         case .page, .all: AllPage(model: model)
         }
     }
@@ -56,8 +58,8 @@ private struct TabRow: View {
 
     private var shown: IslandTab {
         switch tab {
-        case .page(.cleaning), .page(.timer): .all
-        default: tab
+        case .page(.agent), .page(.monitor), .page(.battery), .page(.music), .all: tab
+        case .page: .all
         }
     }
 

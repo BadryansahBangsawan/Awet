@@ -27,7 +27,7 @@ struct NewsView: View {
             HStack(spacing: 14) {
                 mark.frame(width: 58, height: 64)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.awet(17, .semibold)).lineLimit(1)
+                    Text(news.title).font(.awet(17, .semibold)).lineLimit(1)
                     detail.font(.awet(13, .medium)).foregroundStyle(Ink.text2).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -40,17 +40,7 @@ struct NewsView: View {
         .contentShape(Rectangle())
         .onTapGesture { model.follow(news) }
         .accessibilityElement(children: .contain)
-        .onAppear { Announcer.say(title) }
-    }
-
-    private var title: String {
-        switch news {
-        case .needsYou(let s): t("%@ butuh kamu", s.project)
-        case .cutoffFailed: t("Masih ngecas")
-        case .finished: t("Selesai")
-        case .quotaLow(let tool, let left, _): t("Kuota %@ tinggal %@", Words.short(tool), Words.percent(left))
-        case .timerDone: t("Timer selesai")
-        }
+        .onAppear { Announcer.say(news.title) }
     }
 
     @ViewBuilder
@@ -108,6 +98,18 @@ struct NewsView: View {
             .opacity(retrying ? 0.5 : 1)
         case .quotaLow, .timerDone:
             IconButton(icon: .x, tip: t("Tutup"), prominent: true) { model.dismissNews() }
+        }
+    }
+}
+
+extension News {
+    var title: String {
+        switch self {
+        case .needsYou(let s): t("%@ butuh kamu", s.project)
+        case .cutoffFailed: t("Masih ngecas")
+        case .finished: t("Selesai")
+        case .quotaLow(let tool, let left, _): t("Kuota %@ tinggal %@", Words.short(tool), Words.percent(left))
+        case .timerDone: t("Timer selesai")
         }
     }
 }

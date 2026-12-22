@@ -2,10 +2,8 @@ import AwetCore
 import AwetUI
 import SwiftUI
 
-/// Holds the reader's token only while it is on screen.
 struct MonitorPage: View {
     let model: IslandModel
-    @State private var token: AnyObject?
 
     var body: some View {
         Group {
@@ -30,8 +28,6 @@ struct MonitorPage: View {
         }
         .frame(height: 150)
         .offset(y: 12)
-        .onAppear { token = model.services.system.startVitals() }
-        .onDisappear { token = nil }
     }
 
     private func item(_ kind: VesselKind, _ level: Double, _ value: String, _ label: String, hot: Bool) -> some View {

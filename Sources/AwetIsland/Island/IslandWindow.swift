@@ -102,8 +102,8 @@ final class IslandWindow {
             return
         }
         leaving = Task { [weak self] in
-            // Long enough to forgive a pointer that slips over the edge.
-            try? await Task.sleep(for: .seconds(0.45))
+            // Long enough to forgive a pointer that slips over the edge, and never in the middle of a drag.
+            repeat { try? await Task.sleep(for: .seconds(0.45)) } while !Task.isCancelled && NSEvent.pressedMouseButtons != 0
             if !Task.isCancelled { self?.model.close() }
         }
     }
@@ -114,6 +114,7 @@ final class IslandWindow {
         let phase: SwipeReader.Phase =
             event.phase == .began ? .began : event.phase.isEmpty || event.phase.contains(.ended) || event.phase.contains(.cancelled) ? .ended : .moved
         guard let step = swipe.read(dx: event.scrollingDeltaX * sign, dy: event.scrollingDeltaY * sign, phase: phase) else { return }
+        if model.keepsVerticalSwipe, step == .up || step == .down { return }
         model.step(step)
     }
 
@@ -147,6 +148,10 @@ final class IslandWindow {
         case 53: model.close()
         case 123: model.step(.previous)
         case 124: model.step(.next)
+        case 125: return model.keys.move(1)
+        case 126: return model.keys.move(-1)
+        case 36, 76: return model.keys.press(isSpace: false)
+        case 49: return model.keys.press(isSpace: true)
         default: return false
         }
         return true

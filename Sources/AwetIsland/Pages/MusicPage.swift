@@ -4,7 +4,6 @@ import SwiftUI
 
 struct MusicPage: View {
     let model: IslandModel
-    @Environment(\.isStill) private var isStill
     private var music: MusicModel { model.music }
 
     var body: some View {
@@ -27,8 +26,6 @@ struct MusicPage: View {
             }
         }
         .frame(height: 154, alignment: .center)
-        .onAppear { if !isStill { music.start() } }
-        .onDisappear { music.stop() }
     }
 
     private func player(_ track: Track) -> some View {

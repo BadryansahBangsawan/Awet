@@ -23,7 +23,7 @@ struct IslandLook: Equatable {
     var size: CGSize
     var radius: CGFloat
 
-    static func of(_ stage: IslandStage, notch: CGRect, isReal: Bool, wide: Bool) -> IslandLook {
+    static func of(_ stage: IslandStage, notch: CGRect, isReal: Bool, wide: Bool, pages: Int = 0) -> IslandLook {
         let sides: CGFloat = wide ? 188 : 152
         switch stage {
         case .hidden: return IslandLook(size: CGSize(width: notch.width, height: isReal ? notch.height : 0), radius: 10)
@@ -31,7 +31,7 @@ struct IslandLook: Equatable {
         case .hint: return IslandLook(size: CGSize(width: notch.width + sides + 14, height: notch.height + 7), radius: 18)
         case .news: return IslandLook(size: CGSize(width: 420, height: notch.height + 80), radius: 28)
         case .open(let tab):
-            let inner = tab.size
+            let inner = tab.size(pages: pages)
             return IslandLook(size: CGSize(width: inner.width, height: notch.height + inner.height), radius: 30)
         }
     }
@@ -39,7 +39,7 @@ struct IslandLook: Equatable {
 
 extension IslandTab {
     /// Width, and height below the notch.
-    var size: CGSize {
+    func size(pages: Int) -> CGSize {
         switch self {
         case .page(.agent): CGSize(width: 580, height: 258)
         case .page(.monitor): CGSize(width: 580, height: 194)
@@ -47,7 +47,8 @@ extension IslandTab {
         case .page(.cleaning): CGSize(width: 460, height: 172)
         case .page(.music): CGSize(width: 460, height: 186)
         case .page(.timer): CGSize(width: 520, height: 172)
-        case .page, .all: CGSize(width: 620, height: 134)
+        case .page(.notifications), .page(.calendar): CGSize(width: 580, height: 218)
+        case .page, .all: CGSize(width: 620, height: AllPage.rows(pages) > 1 ? 242 : 134)
         }
     }
 }

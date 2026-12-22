@@ -7,12 +7,20 @@ import Observation
 @Observable
 final class IslandModel {
     /// Pages that exist. A page that is not built is absent everywhere instead of being an empty page.
-    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .timer]
+    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer]
 
     let services: AppServices
-    let timer: TimerModel
-    let music: MusicModel
-    private(set) var stage: IslandStage = .closed
+    let models: PageModels
+    let keys = PageKeys()
+    private let vitals: VitalsFeed
+    /// Pictures and tests show a page without starting its reader.
+    private let isLive: Bool
+    /// A fixed choice of pages for pictures, instead of the user's own.
+    private let only: Set<IslandPage>?
+    private(set) var stage: IslandStage = .closed { didSet { followPage() } }
+    /// A list longer than its page scrolls instead of closing the island.
+    @ObservationIgnored var keepsVerticalSwipe = false
+    @ObservationIgnored private var livePage: IslandPage?
     private(set) var facts: CompanionFacts
     private(set) var mood: CompanionMood = .relaxed
     private(set) var sheet: SpriteSheet?
@@ -25,18 +33,24 @@ final class IslandModel {
     @ObservationIgnored private var lastTab: IslandTab?
     @ObservationIgnored private var isHovering = false
 
-    init(services: AppServices, notch: NotchGeometry, music: MusicModel, timer: TimerModel) {
+    init(services: AppServices, notch: NotchGeometry, models: PageModels? = nil, isLive: Bool = true, only: Set<IslandPage>? = nil) {
         self.services = services
         self.notch = notch
-        self.music = music
-        self.timer = timer
+        self.models = models ?? PageModels()
+        self.only = only
+        self.isLive = isLive
+        vitals = VitalsFeed(system: services.system)
         facts = CompanionFacts(services)
         timer.onDone = { [weak self] in self?.announce([.timerDone(minutes: $0)]) }
     }
 
-    var pages: [IslandPage] { Self.built.filter(services.preferences.islandPages.contains) }
+    var timer: TimerModel { models.timer }
+    var music: MusicModel { models.music }
+    var log: NewsLog { models.log }
+
+    var pages: [IslandPage] { Self.built.filter((only ?? services.preferences.islandPages).contains) }
     var isWide: Bool { !facts.working.isEmpty || !facts.waiting.isEmpty || timer.isRunning }
-    var look: IslandLook { .of(stage, notch: notch.notch, isReal: notch.isReal, wide: isWide) }
+    var look: IslandLook { .of(stage, notch: notch.notch, isReal: notch.isReal, wide: isWide, pages: pages.count) }
 
     func show(sheet: SpriteSheet?) { self.sheet = sheet }
 
@@ -46,13 +60,37 @@ final class IslandModel {
         waiting.removeAll { !$0.stillHolds(facts) }
         if case .news(let shown) = stage, !shown.stillHolds(facts) { nextNews() }
         announce(news)
+        unload()
         if case .open(.page(let page)) = stage, !pages.contains(page) { show(pages.first.map(IslandTab.page) ?? .all) }
+    }
+
+    // MARK: readers
+
+    /// Exactly one page is loaded: the one on screen.
+    private func followPage() {
+        var page: IslandPage?
+        if case .open(.page(let shown)) = stage { page = shown }
+        guard page != livePage else { return }
+        livePage.flatMap(feed)?.stop()
+        livePage = page
+        keys.reset()
+        keepsVerticalSwipe = false
+        if isLive { page.flatMap(feed)?.start() }
+    }
+
+    func feed(_ page: IslandPage) -> (any PageFeed)? { page == .monitor ? vitals : models.feed(page) }
+
+    /// Ends what a page may leave running in the background once the page is switched off.
+    private func unload() {
+        if !pages.contains(.timer), timer.isActive { timer.reset() }
+        if !pages.contains(.notifications), !log.entries.isEmpty { log.clear() }
     }
 
     // MARK: news
 
     /// News never closes a page the user has open; it is already visible there.
     func announce(_ news: [News]) {
+        if pages.contains(.notifications) { log.add(news, at: now()) }
         guard !news.isEmpty, !stage.isOpen else { return }
         waiting.append(contentsOf: news.filter { !waiting.contains($0) })
         waiting.sort { $0.rank < $1.rank }
@@ -134,6 +172,16 @@ final class IslandModel {
         case .timerDone: page = .timer
         }
         open(pages.contains(page) ? .page(page) : nil)
+    }
+
+    /// From the list of today's news: straight to the agent itself, or to the page that explains it.
+    func openEntry(_ news: News) {
+        switch news {
+        case .needsYou(let session), .finished(let session, _):
+            close()
+            services.agents.open(session)
+        case .quotaLow, .cutoffFailed, .timerDone: follow(news)
+        }
     }
 
     func hover(_ inside: Bool) {
