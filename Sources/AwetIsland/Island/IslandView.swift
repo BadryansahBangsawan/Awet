@@ -99,10 +99,10 @@ struct ClosedBar: View {
         } else if let quota = model.facts.shownQuota?.shown {
             Text(Words.percent(quota.remaining)).foregroundStyle(quota.remaining <= Quota.low ? Ink.floatText : Ink.text)
                 .contentTransition(.numericText())
-        } else if let level = model.services.battery.status?.reading.level {
+        } else if let reading = model.services.battery.status?.reading {
             HStack(spacing: 6) {
                 Icon(.batteryMedium, size: 17)
-                Text(Words.percent(level / 100))
+                Text(Words.battery(reading))
             }
         }
     }

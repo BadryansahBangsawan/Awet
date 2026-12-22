@@ -7,7 +7,7 @@ import Observation
 @Observable
 final class IslandModel {
     /// Pages that exist. A page that is not built is absent everywhere instead of being an empty page.
-    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls]
+    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard, .notes, .camera, .capture, .files, .tools, .watch]
 
     let services: AppServices
     let models: PageModels
@@ -25,8 +25,14 @@ final class IslandModel {
     private(set) var mood: CompanionMood = .relaxed
     private(set) var sheet: SpriteSheet?
     var notch: NotchGeometry
+    /// The island is part of the desktop now. Without it nothing reads in the background.
+    var isRunning = false { didSet { if isRunning != oldValue { followBackground() } } }
+    /// Nobody is at the Mac: screen asleep or session locked.
+    var isAway = false { didSet { if isAway != oldValue { followBackground() } } }
     var isCovered = false { didSet { if isCovered != oldValue { settle() } } }
     @ObservationIgnored var openMainWindow: (String) -> Void = { _ in }
+    /// Until the shape of the island has settled.
+    @ObservationIgnored var aside = Duration.milliseconds(600)
     @ObservationIgnored var now: () -> Date = Date.init
     @ObservationIgnored private var waiting: [News] = []
     @ObservationIgnored private var dismissal: Task<Void, Never>?
@@ -41,6 +47,7 @@ final class IslandModel {
         self.isLive = isLive
         vitals = VitalsFeed(system: services.system)
         facts = CompanionFacts(services)
+        self.models.watch.onNews = { [weak self] in self?.announce([.watched($0)]) }
         timer.onDone = { [weak self] in self?.announce([.timerDone(minutes: $0)]) }
     }
 
@@ -61,6 +68,7 @@ final class IslandModel {
         if case .news(let shown) = stage, !shown.stillHolds(facts) { nextNews() }
         announce(news)
         unload()
+        followBackground()
         if case .open(.page(let page)) = stage, !pages.contains(page) { show(pages.first.map(IslandTab.page) ?? .all) }
     }
 
@@ -78,12 +86,21 @@ final class IslandModel {
         if isLive { page.flatMap(feed)?.start() }
     }
 
+    private func followBackground() {
+        for page in Self.built {
+            guard let feed = models.background(page) else { continue }
+            let wanted = isLive && isRunning && !isAway && pages.contains(page)
+            if wanted != feed.isListening { wanted ? feed.start() : feed.stop() }
+        }
+    }
+
     func feed(_ page: IslandPage) -> (any PageFeed)? { page == .monitor ? vitals : models.feed(page) }
 
     /// Ends what a page may leave running in the background once the page is switched off.
     private func unload() {
         if !pages.contains(.timer), timer.isActive { timer.reset() }
         if !pages.contains(.controls), models.control.awake != nil { models.control.sleepAgain() }
+        if !pages.contains(.clipboard), !models.clipboard.clips.isEmpty { models.clipboard.clear() }
         if !pages.contains(.notifications), !log.entries.isEmpty { log.clear() }
     }
 
@@ -171,6 +188,7 @@ final class IslandModel {
         case .needsYou, .finished, .quotaLow: page = .agent
         case .cutoffFailed: page = .battery
         case .timerDone: page = .timer
+        case .watched: page = .watch
         }
         open(pages.contains(page) ? .page(page) : nil)
     }
@@ -181,7 +199,52 @@ final class IslandModel {
         case .needsYou(let session), .finished(let session, _):
             close()
             services.agents.open(session)
-        case .quotaLow, .cutoffFailed, .timerDone: follow(news)
+        case .quotaLow, .cutoffFailed, .timerDone, .watched: follow(news)
+        }
+    }
+
+    /// Files that come near open the shelf, whatever the island was showing.
+    func files(_ drop: FileDrop) {
+        guard pages.contains(.files) else { return }
+        switch drop {
+        case .near:
+            if stage != .open(.page(.files)) { open(.page(.files)) }
+            models.shelf.isInviting = true
+        case .gone: models.shelf.isInviting = false
+        case .dropped(let urls):
+            models.shelf.isInviting = false
+            models.shelf.add(urls)
+        }
+    }
+
+    func pickWatchedFolder() {
+        close()
+        Task {
+            guard let folder = await FolderPicker.pick(button: t("Pantau folder ini"), words: t("Folder mana yang mau dipantau?")) else { return }
+            models.watch.add(.folder(folder.standardizedFileURL))
+            if pages.contains(.watch) { open(.page(.watch)) }
+        }
+    }
+
+    /// The magnifier of macOS needs the screen; the island comes back with the colour.
+    func pickColor() {
+        Task {
+            let found = await models.tools.pickColor()
+            if found, pages.contains(.tools) { open(.page(.tools)) }
+        }
+        close()
+    }
+
+    /// The island steps aside for the picture and comes back with it.
+    func take(_ kind: CaptureKind) {
+        guard models.capture.isReady() else { return }
+        close()
+        Task {
+            try? await Task.sleep(for: aside)
+            let result = await models.capture.take(kind)
+            guard result != .cancelled, pages.contains(.capture) else { return }
+            open(.page(.capture))
+            if result == .failed { models.capture.fail() }
         }
     }
 

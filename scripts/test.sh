@@ -1,14 +1,46 @@
 #!/bin/bash
 # Run the tests. Usage: scripts/test.sh [filter]   e.g. scripts/test.sh AwetBatteryTests
 # Never use plain `swift test`: without Xcode it builds an empty runner, runs nothing and exits 0.
-# The last check fails this script when no test was executed.
+# Builds once, then runs the groups as separate processes at the same time (SwiftPM itself would queue them).
+# Fails when a group fails or runs no test. The last group takes whatever the others leave out,
+# so a new test target is never missed.
 set -uo pipefail
 source "$(dirname "$0")/env.sh"
 cd "$ROOT"
-[ $# -gt 0 ] && SWIFT_FLAGS+=(--filter "$1")
-OUT="$SCRATCH/last-test.txt"
-swift test --scratch-path "$SCRATCH" --disable-xctest "${SWIFT_FLAGS[@]}" 2>&1 | tee "$OUT" | grep -vE '^(◇|✔|\[[0-9]+/)'
-status=${PIPESTATUS[0]}
-ran=$(grep -oE 'Test run with [0-9]+ tests?' "$OUT" | grep -oE '[0-9]+' | tail -1)
-echo "tests run: ${ran:-0}, exit: $status"
-[ "$status" -eq 0 ] && [ "${ran:-0}" -gt 0 ]
+swift build --build-tests --scratch-path "$SCRATCH" "${SWIFT_FLAGS[@]}" 2>&1 | grep -vE '^\[[0-9]+/'
+[ "${PIPESTATUS[0]}" -eq 0 ] || { echo "tests run: 0, build failed"; exit 1; }
+
+BUNDLE="$(swift build --show-bin-path --scratch-path "$SCRATCH")/AwetPackageTests.xctest/Contents/MacOS/AwetPackageTests"
+HELPER="$(dirname "$(dirname "$(xcrun --find swift)")")/libexec/swift/pm/swiftpm-testing-helper"
+OUT="$SCRATCH/test-output"
+rm -rf "$OUT" && mkdir -p "$OUT"
+
+group() { # name, then the runner's own arguments
+  local name=$1; shift
+  "$HELPER" --test-bundle-path "$BUNDLE" "$@" "$BUNDLE" --testing-library swift-testing >"$OUT/$name.txt" 2>&1
+  echo $? >"$OUT/$name.exit"
+}
+if [ $# -gt 0 ]; then
+  group filter --filter "$1"
+else
+  LIVE='AwetScreensTests\..*Live'
+  # The live tests play animations in real windows; hundreds of drawing tests on the same main thread starve them.
+  # The engine tests share the user's settings, so they run one after another.
+  group engine --filter AwetEngineTests --no-parallel &
+  group live --filter "$LIVE" &
+  group screens --filter AwetScreensTests --skip "$LIVE" &
+  group rest --skip AwetEngineTests --skip AwetScreensTests &
+  wait
+fi
+
+total=0 failed=0
+for file in "$OUT"/*.txt; do
+  name=$(basename "$file" .txt)
+  status=$(cat "$OUT/$name.exit")
+  ran=$(grep -oE 'Test run with [0-9]+ tests?' "$file" | grep -oE '[0-9]+' | tail -1)
+  total=$((total + ${ran:-0}))
+  if [ "$status" -ne 0 ] || [ "${ran:-0}" -eq 0 ]; then failed=1; grep -vE '^(◇|✔)' "$file"; fi
+  echo "$name: $(grep -E 'Test run with' "$file" | tail -1 | sed 's/^[^T]*//') exit $status"
+done
+echo "tests run: $total, exit: $failed"
+exit $failed

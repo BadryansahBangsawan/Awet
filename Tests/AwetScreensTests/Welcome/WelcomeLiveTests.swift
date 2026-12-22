@@ -31,6 +31,12 @@ struct WelcomeLiveTests {
             navigator.open(.apps)
             stage = WelcomeStage(ShellView(services: services, registry: registry, navigator: navigator, reduceMotion: still))
         }
+
+        /// Waits for a step and for its water to be gone, then lets the objects land where a click expects them.
+        func arrives(at step: WelcomeStep) async {
+            await stage.until { model.step == step && !model.isWashing }
+            await stage.rest(0.6)
+        }
     }
 
     private static let folder = ProcessInfo.processInfo.environment["AWET_FRAMES"]
@@ -42,21 +48,20 @@ struct WelcomeLiveTests {
 
     @Test(arguments: [true, false]) func keysWalkThroughAndEscapeOnlyGoesBack(still: Bool) async throws {
         let run = try Run(still: still)
-        let wash = still ? 0.2 : 2.0
         await run.stage.rest(0.5)
         await run.stage.press(.escape)
         #expect(run.model.step == .hello && !run.services.preferences.onboardingDone)
         await run.stage.press(.returnKey)
-        await run.stage.rest(wash)
+        await run.arrives(at: .permissions)
         #expect(run.model.step == .permissions)
         await run.stage.press(.returnKey)
-        await run.stage.rest(0.6)
+        await run.arrives(at: .limit)
         #expect(run.model.step == .limit)
         await run.stage.press(.escape)
-        await run.stage.rest(0.6)
+        await run.arrives(at: .permissions)
         #expect(run.model.step == .permissions)
         await run.stage.press(.escape)
-        await run.stage.rest(wash)
+        await run.arrives(at: .hello)
         #expect(run.model.step == .hello && !run.services.preferences.onboardingDone)
         run.stage.window.close()
     }
@@ -65,20 +70,20 @@ struct WelcomeLiveTests {
         let run = try Run(still: still)
         await run.stage.rest(0.5)
         await run.stage.click(404, 526)
-        await run.stage.rest(still ? 0.2 : 2.0)
+        await run.arrives(at: .permissions)
         #expect(run.model.step == .permissions)
         // "Izinkan" under the plug.
         await run.stage.click(552, 404)
-        await run.stage.rest(0.5)
+        await run.stage.until { run.model.battery == .given }
         #expect(run.model.battery == .given)
         await run.stage.click(404, 548)
-        await run.stage.rest(0.6)
+        await run.arrives(at: .limit)
         #expect(run.model.step == .limit)
         // The house: 60%.
         await run.stage.click(234, 430)
         #expect(run.services.battery.settings.limit == 60 && run.services.battery.settings.resume == 50)
         await run.stage.click(404, 548)
-        await run.stage.rest(still ? 0.2 : 2.5)
+        await run.stage.until { run.services.preferences.onboardingDone }
         #expect(run.services.preferences.onboardingDone && run.navigator.room == .summary)
         run.stage.window.close()
     }

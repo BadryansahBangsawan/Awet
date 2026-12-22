@@ -1,0 +1,121 @@
+import Testing
+import Foundation
+import AwetCore
+@testable import AwetAgents
+
+@Suite("Sessions")
+struct SessionsTests {
+    let now = Date(timeIntervalSince1970: Fixtures.nowEpoch)
+
+    @Test func claudeSessionsMapStatesAndHideDeadProcesses() throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let folder = home.appendingPathComponent(".claude/sessions")
+        let baseMs = Fixtures.startedEpoch * 1000
+        try TempHome.write(folder.appendingPathComponent("4242.json"),
+                           Fixtures.claudeSession(pid: 4242, id: "sess-busy", startedAtMs: baseMs + 3000, status: "busy"))
+        try TempHome.write(folder.appendingPathComponent("4243.json"),
+                           Fixtures.claudeSession(pid: 4243, id: "sess-dead", startedAtMs: baseMs + 2000, status: "busy"))
+        try TempHome.write(folder.appendingPathComponent("4244.json"),
+                           Fixtures.claudeSession(pid: 4244, id: "sess-idle", cwd: "/home/person/other", startedAtMs: baseMs + 1000, status: "idle"))
+        try TempHome.write(folder.appendingPathComponent("4245.json"),
+                           Fixtures.claudeSession(pid: 4245, id: "sess-blocked", startedAtMs: baseMs, status: "blocked"))
+        try TempHome.write(folder.appendingPathComponent("broken.json"), "{not json")
+
+        let reader = SessionsReader(homeDirectory: home, isProcessAlive: { [4242, 4244, 4245].contains($0) })
+        let sessions = reader.read(now: now)
+
+        #expect(sessions.count == 3)
+        let busy = try #require(sessions.first { $0.id == "sess-busy" })
+        #expect(busy.tool == .claudeCode)
+        #expect(busy.state == .working)
+        #expect(busy.project == "project")
+        #expect(busy.folder?.path == "/home/person/project")
+        #expect(abs(busy.since.timeIntervalSince1970 - (Fixtures.startedEpoch + 3)) < 0.001)
+
+        let idle = try #require(sessions.first { $0.id == "sess-idle" })
+        #expect(idle.state == .done)
+        #expect(idle.project == "other")
+
+        let blocked = try #require(sessions.first { $0.id == "sess-blocked" })
+        #expect(blocked.state == .needsYou)
+
+        #expect(!sessions.contains { $0.id == "sess-dead" })
+        #expect(sessions.first?.id == "sess-busy")
+    }
+
+    @Test func codexRolloutsMapWorkingDoneAndStale() throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let folder = home.appendingPathComponent(".codex/sessions/2026/12/22")
+
+        let activeURL = folder.appendingPathComponent("rollout-2026-12-22T09-00-00-active.jsonl")
+        try TempHome.write(activeURL, Fixtures.codexRollout(
+            id: "rollout-active",
+            completed: false,
+            extraLines: ["not json at all", #"{"type":"mystery","payload":{"x":1}}"#]
+        ))
+        try TempHome.touch(activeURL, modified: now.addingTimeInterval(-30))
+
+        let doneURL = folder.appendingPathComponent("rollout-2026-12-22T08-00-00-done.jsonl")
+        try TempHome.write(doneURL, Fixtures.codexRollout(
+            id: "rollout-done", startedISO: "2026-12-22T09:30:00.000Z", completed: true
+        ))
+        try TempHome.touch(doneURL, modified: now.addingTimeInterval(-10))
+
+        let staleURL = folder.appendingPathComponent("rollout-2026-12-22T07-00-00-stale.jsonl")
+        try TempHome.write(staleURL, Fixtures.codexRollout(id: "rollout-stale", completed: false))
+        try TempHome.touch(staleURL, modified: now.addingTimeInterval(-600))
+
+        let oldURL = folder.appendingPathComponent("rollout-2026-12-21T08-00-00-old.jsonl")
+        try TempHome.write(oldURL, Fixtures.codexRollout(id: "rollout-old", completed: true))
+        try TempHome.touch(oldURL, modified: now.addingTimeInterval(-25 * 3600))
+
+        let reader = SessionsReader(homeDirectory: home, isProcessAlive: { _ in false })
+        let sessions = reader.read(now: now)
+
+        let active = try #require(sessions.first { $0.id == "rollout-active" })
+        #expect(active.tool == .codex)
+        #expect(active.state == .working)
+        #expect(active.project == "project")
+        #expect(active.folder?.path == "/home/person/project")
+        #expect(active.since == Date(timeIntervalSince1970: Fixtures.startedEpoch))
+
+        let done = try #require(sessions.first { $0.id == "rollout-done" })
+        #expect(done.state == .done)
+
+        let stale = try #require(sessions.first { $0.id == "rollout-stale" })
+        #expect(stale.state == .done)
+
+        #expect(!sessions.contains { $0.id == "rollout-old" })
+        #expect(sessions.first?.id == "rollout-done")
+    }
+
+    @Test func missingFoldersGiveNoSessions() throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let reader = SessionsReader(homeDirectory: home, isProcessAlive: { _ in true })
+        #expect(reader.read(now: now).isEmpty)
+    }
+
+    @Test func fsEventsWatcherNotifiesAndStops() async throws {
+        let root = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("watched")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        let counter = Counter()
+        let watcher = FSEventSessionWatcher()
+        watcher.start(watching: [folder]) { counter.increment() }
+        defer { watcher.stop() }
+
+        try TempHome.write(folder.appendingPathComponent("a.json"), "{}")
+        #expect(await waitFor(timeout: 5) { counter.value >= 1 })
+
+        watcher.stop()
+        let afterStop = counter.value
+        try TempHome.write(folder.appendingPathComponent("b.json"), "{}")
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        #expect(counter.value == afterStop)
+    }
+}

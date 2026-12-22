@@ -13,6 +13,9 @@
 - Unmounting is always the normal kind, never forced. No defragmenting, no switching off swap: both do harm or nothing.
 - Unusual writing: one app writes 5 GB in 10 minutes. One notice per app per 6 hours. "Biarkan app ini" silences it for good.
 
+## Where it lives
+- Tab SSD in the room Mac, second after Kinerja. Screens: `riset-app-baterai/design`, `app-baterai.fig` page "Layar", previews 50 to 56 (dark: 50b to 56b).
+
 ## Milestone 1: engine (`StorageService` in the core, own module)
 - [ ] Reports the internal SSD's health; a test feeds recorded raw reports, including a broken and an empty one
 - [ ] Lists external disks with "health not readable"; a disk that comes or goes appears and disappears without polling

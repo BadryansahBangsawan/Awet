@@ -48,6 +48,7 @@ struct NewsView: View {
         switch news {
         case .cutoffFailed: IslandVessel(.batteryMedium, size: 54, level: (model.services.battery.status?.reading.level ?? 90) / 100, color: Ink.float)
         case .timerDone: IslandVessel(.timer, size: 54, level: 1)
+        case .watched(let news): IslandVessel(.eye, size: 54, level: 0.7, color: news.kind == .down ? Ink.float : Ink.water)
         case .needsYou: SpriteView(sheet: model.sheet, state: .butuh, quota: model.facts.lowestQuota)
         case .finished: SpriteView(sheet: model.sheet, state: .selesai, quota: model.facts.lowestQuota)
         case .quotaLow: SpriteView(sheet: model.sheet, state: .tipis, quota: model.facts.lowestQuota)
@@ -74,6 +75,8 @@ struct NewsView: View {
                 Text(t("Harusnya berhenti di %d%%", model.services.battery.status?.effectiveLimit ?? 80))
             case .timerDone(let minutes):
                 Text(t("%d menit", minutes))
+            case .watched(let news):
+                Text(news.name).truncationMode(.middle)
             }
         }
     }
@@ -96,7 +99,7 @@ struct NewsView: View {
                 }
             }
             .opacity(retrying ? 0.5 : 1)
-        case .quotaLow, .timerDone:
+        case .quotaLow, .timerDone, .watched:
             IconButton(icon: .x, tip: t("Tutup"), prominent: true) { model.dismissNews() }
         }
     }
@@ -110,6 +113,13 @@ extension News {
         case .finished: t("Selesai")
         case .quotaLow(let tool, let left, _): t("Kuota %@ tinggal %@", Words.short(tool), Words.percent(left))
         case .timerDone: t("Timer selesai")
+        case .watched(let news):
+            switch news.kind {
+            case .changed: t("Foldernya berubah")
+            case .down: t("Webnya mati")
+            case .up: t("Webnya nyala lagi")
+            case .ended: t("Prosesnya selesai")
+            }
         }
     }
 }

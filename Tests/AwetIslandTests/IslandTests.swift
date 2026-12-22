@@ -84,7 +84,7 @@ struct IslandModelTests {
     }
 
     @Test func aPageThatIsOffIsNowhere() {
-        let island = model { $1.islandPages = [.battery, .watch] }
+        let island = model { $1.islandPages = [.battery] }
         #expect(island.pages == [.battery])
         island.show(.page(.agent))
         #expect(island.stage == .closed)
@@ -141,9 +141,9 @@ struct IslandModelTests {
         #expect(island.stage == .closed)
     }
 
-    @Test func onlyBuiltPagesHaveANameInTheGrid() {
+    @Test func everyPageIsBuiltOnce() {
         #expect(IslandModel.built.count == Set(IslandModel.built).count)
-        #expect(IslandPage.initial.isSubset(of: IslandModel.built))
+        #expect(Set(IslandModel.built) == Set(IslandPage.allCases))
     }
 }
 

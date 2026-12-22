@@ -1,0 +1,222 @@
+import AppKit
+import AwetCore
+import Foundation
+import Observation
+
+@MainActor
+protocol VitalsClock: AnyObject {
+    func schedule(every seconds: TimeInterval, tick: @escaping @MainActor () -> Void) -> VitalsTimerHandle
+}
+
+protocol VitalsTimerHandle: AnyObject {
+    func cancel()
+}
+
+@MainActor
+final class RunLoopVitalsClock: VitalsClock {
+    func schedule(every seconds: TimeInterval, tick: @escaping @MainActor () -> Void) -> VitalsTimerHandle {
+        let timer = Timer(timeInterval: seconds, repeats: true) { _ in
+            Task { @MainActor in tick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        return RunLoopTimerHandle(timer: timer)
+    }
+}
+
+private final class RunLoopTimerHandle: VitalsTimerHandle {
+    private let timer: Timer
+
+    init(timer: Timer) {
+        self.timer = timer
+    }
+
+    func cancel() {
+        timer.invalidate()
+    }
+}
+
+private final class VitalsToken: AnyObject {
+    private var release: (() -> Void)?
+
+    init(release: @escaping () -> Void) {
+        self.release = release
+    }
+
+    deinit {
+        release?()
+    }
+}
+
+@MainActor
+struct SystemDependencies {
+    var probe: HardwareProbe
+    var clock: any VitalsClock
+    var readProcesses: () async -> [ProcessUse]
+    var readLoginItems: () async -> [LoginItem]
+    var setLoginItem: (String, Bool) async -> Bool
+    var readSnapshots: () async -> [String]?
+    var deleteSnapshot: (String) async -> Bool
+    var readProtection: () async -> [ProtectionCheck]
+    var openURL: (URL) -> Void
+    var openMail: () -> Void
+
+    static func live() -> SystemDependencies {
+        let sampler = ProcessSampler()
+        let runner: CommandRunnerFn = { executable, arguments, timeout in
+            await CommandRunner.run(executable, arguments, timeout: timeout)
+        }
+        let protection = ProtectionProbe.live(run: runner)
+        return SystemDependencies(
+            probe: .live,
+            clock: RunLoopVitalsClock(),
+            readProcesses: { await sampler.sample() },
+            readLoginItems: { await LoginItemsLive.list(run: runner) },
+            setLoginItem: { _, enabled in await OwnLoginItem.set(enabled: enabled) },
+            readSnapshots: { await SnapshotsLive.list(run: runner) },
+            deleteSnapshot: { await SnapshotsLive.delete($0, run: runner) },
+            readProtection: { await protection.all() },
+            openURL: { url in NSWorkspace.shared.open(url) },
+            openMail: {
+                guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.mail") else { return }
+                NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+            }
+        )
+    }
+}
+
+@MainActor
+@Observable
+public final class LiveSystemService: SystemService {
+    public private(set) var vitals: SystemVitals?
+    public private(set) var topProcesses: [ProcessUse] = []
+    public private(set) var loginItems: [LoginItem] = []
+    public private(set) var snapshotCount = 0
+    public private(set) var protection: [ProtectionCheck] = []
+
+    @ObservationIgnored private let dependencies: SystemDependencies
+    @ObservationIgnored private var activeVitals = Set<UUID>()
+    @ObservationIgnored private var timer: VitalsTimerHandle?
+    @ObservationIgnored private var cpuBaseline: CPUCounters?
+
+    static let vitalsInterval: TimeInterval = 2
+
+    public convenience init() {
+        self.init(dependencies: .live())
+    }
+
+    init(dependencies: SystemDependencies) {
+        self.dependencies = dependencies
+    }
+
+    public func startVitals() -> AnyObject {
+        let id = UUID()
+        activeVitals.insert(id)
+        if activeVitals.count == 1 {
+            beginVitals()
+        }
+        return VitalsToken { [weak self] in
+            Task { @MainActor [weak self] in self?.endVitals(id) }
+        }
+    }
+
+    private func beginVitals() {
+        cpuBaseline = nil
+        sampleVitals()
+        timer = dependencies.clock.schedule(every: Self.vitalsInterval) { [weak self] in
+            self?.sampleTimerTick()
+        }
+    }
+
+    private func sampleTimerTick() {
+        guard !activeVitals.isEmpty else { return }
+        sampleVitals()
+    }
+
+    private func endVitals(_ id: UUID) {
+        activeVitals.remove(id)
+        guard activeVitals.isEmpty else { return }
+        timer?.cancel()
+        timer = nil
+        cpuBaseline = nil
+    }
+
+    private func sampleVitals() {
+        let counters = dependencies.probe.cpuCounters()
+        let cpu: Double
+        if let counters {
+            cpu = CPUUsage.busyFraction(previous: cpuBaseline, current: counters) ?? 0
+            cpuBaseline = counters
+        } else {
+            cpu = vitals?.cpu ?? 0
+        }
+        let memory = dependencies.probe.memory()
+        let gpu = dependencies.probe.gpu()
+        let smc = dependencies.probe.smc()
+        vitals = SystemVitals(
+            cpu: cpu,
+            gpu: gpu,
+            memoryUsedBytes: memory.used,
+            memoryTotalBytes: memory.total,
+            temperatureC: smc.temperature,
+            systemWatts: smc.watts
+        )
+    }
+
+    public func refreshProcesses() async {
+        topProcesses = await dependencies.readProcesses()
+    }
+
+    public func refreshLoginItems() async {
+        loginItems = await dependencies.readLoginItems()
+    }
+
+    public func setLoginItem(_ id: String, enabled: Bool) async -> Bool {
+        guard let index = loginItems.firstIndex(where: { $0.id == id }), loginItems[index].canToggle else {
+            return false
+        }
+        guard await dependencies.setLoginItem(id, enabled) else { return false }
+        loginItems[index].enabled = enabled
+        return true
+    }
+
+    public func refreshProtection() async {
+        async let checks = dependencies.readProtection()
+        async let snapshots = dependencies.readSnapshots()
+        let checksValue = await checks
+        let snapshotsValue = await snapshots
+        protection = checksValue
+        if let snapshotsValue {
+            snapshotCount = snapshotsValue.count
+        }
+    }
+
+    public func fix(_ kind: ProtectionCheck.Kind) {
+        dependencies.openURL(SystemSettingsDestination.fixURL(for: kind))
+    }
+
+    public func deleteSnapshots() async -> Bool {
+        guard let snapshots = await dependencies.readSnapshots() else { return false }
+        guard !snapshots.isEmpty else {
+            snapshotCount = 0
+            return true
+        }
+        var failures = 0
+        for snapshot in snapshots {
+            if !(await dependencies.deleteSnapshot(snapshot)) {
+                failures += 1
+            }
+        }
+        snapshotCount = failures
+        return failures == 0
+    }
+
+    public func openAppleFeature(_ id: String) {
+        if id == SystemSettingsDestination.mailFeatureID {
+            dependencies.openMail()
+            return
+        }
+        if let url = SystemSettingsDestination.featureURL(for: id) {
+            dependencies.openURL(url)
+        }
+    }
+}
