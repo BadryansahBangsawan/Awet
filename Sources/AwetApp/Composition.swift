@@ -23,17 +23,21 @@ enum Composition {
             cleanup: EmptyCleanup(), duplicates: EmptyDuplicates(), spaceMap: EmptySpaceMap(), apps: EmptyApps(),
             system: LiveSystemService(), agents: LiveAgentService(),
             storage: LiveStorageService.live(folder: URL.applicationSupportDirectory.appendingPathComponent("Awet", isDirectory: true)),
-            updater: LiveUpdater(), preferences: Preferences())
+            updater: LiveUpdater(),
+            saver: LiveSaverService(folder: URL.applicationSupportDirectory.appendingPathComponent("Awet", isDirectory: true)),
+            preferences: Preferences())
     }
 
     /// Starts what reads in the background.
     static func start(_ services: AppServices) {
         (services.battery as? LiveBatteryService)?.start()
+        (services.saver as? LiveSaverService)?.start()
     }
 
     /// The helper keeps the limit by itself, so stopping never touches charging.
     static func stop(_ services: AppServices) {
         (services.battery as? LiveBatteryService)?.stop()
+        (services.saver as? LiveSaverService)?.stop()
         (services.storage as? LiveStorageService)?.flush()
     }
 

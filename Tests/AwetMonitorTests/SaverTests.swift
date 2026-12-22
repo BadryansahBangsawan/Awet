@@ -1,0 +1,394 @@
+import AwetCore
+import Foundation
+import Testing
+@testable import AwetMonitor
+
+@MainActor
+private final class FakeSaverMac: SaverMac {
+    final class Token {
+        private let end: () -> Void
+        init(_ end: @escaping () -> Void) { self.end = end }
+        deinit { end() }
+    }
+
+    let ownPID: Int32 = 500
+    let ownUID: UInt32 = 501
+    var list: [SaverProcess] = []
+    var running: [SaverRunningApp] = []
+    var installed: [SaverRunningApp] = []
+    var front: SaverRunningApp?
+    var battery = true
+    var slow = Set<Int32>()
+    var touched: [(pid: Int32, on: Bool)] = []
+    var refuses = Set<Int32>()
+    var looks = 0
+    var startOverride: [Int32: ProcessStart] = [:]
+    var power: (@MainActor () -> Void)?
+    var apps: (@MainActor () -> Void)?
+    var tick: (@MainActor () -> Void)?
+    var interval: TimeInterval = 0
+    var beforeSet: (() -> Void)?
+
+    var watching: Int { [power != nil, apps != nil, tick != nil].filter { $0 }.count }
+
+    func processes() -> [SaverProcess] {
+        looks += 1
+        return list
+    }
+    func startTime(of pid: Int32) -> ProcessStart? { startOverride[pid] ?? list.first { $0.pid == pid }?.start }
+    func setBackground(_ pid: Int32, _ on: Bool) -> Bool {
+        beforeSet?()
+        guard !refuses.contains(pid) else { return false }
+        touched.append((pid, on))
+        if on { slow.insert(pid) } else { slow.remove(pid) }
+        return true
+    }
+    func cpuSeconds(of pid: Int32) -> Double { 0 }
+    func runningApps() -> [SaverRunningApp] { running }
+    func installedApps() async -> [SaverRunningApp] { installed }
+    func frontApp() -> SaverRunningApp? { front }
+    func onBattery() -> Bool { battery }
+    func watchPower(_ changed: @escaping @MainActor () -> Void) -> AnyObject {
+        power = changed
+        return Token { [weak self] in MainActor.assumeIsolated { self?.power = nil } }
+    }
+    func watchApps(_ changed: @escaping @MainActor () -> Void) -> AnyObject {
+        apps = changed
+        return Token { [weak self] in MainActor.assumeIsolated { self?.apps = nil } }
+    }
+    func every(_ seconds: TimeInterval, _ tick: @escaping @MainActor () -> Void) -> AnyObject {
+        interval = seconds
+        self.tick = tick
+        return Token { [weak self] in MainActor.assumeIsolated { self?.tick = nil } }
+    }
+
+    func spawn(_ pid: Int32, parent: Int32 = 1, path: String, uid: UInt32 = 501, responsible: Int32? = nil, born: UInt64 = 1) {
+        list.removeAll { $0.pid == pid }
+        list.append(SaverProcess(
+            pid: pid, parent: parent, uid: uid, start: ProcessStart(seconds: born, microseconds: 0), path: path,
+            responsible: responsible ?? pid))
+    }
+
+    /// An app with its main process.
+    @discardableResult
+    func launch(_ name: String, pid: Int32, id: String? = nil, path: String? = nil) -> SaverRunningApp {
+        let path = path ?? "/Applications/\(name).app"
+        let app = SaverRunningApp(bundleID: id ?? "test.\(name.lowercased())", name: name, path: path, pid: pid, isRegular: true)
+        running.append(app)
+        spawn(pid, path: "\(path)/Contents/MacOS/\(name)")
+        return app
+    }
+}
+
+@MainActor
+private final class Rig {
+    /// The app holds its service; one that is dropped stops watching.
+    private var kept: [LiveSaverService] = []
+    let mac = FakeSaverMac()
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("awet-saver-\(UUID().uuidString)")
+    let defaults: UserDefaults
+
+    init() {
+        let suite = "awet.saver.test.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite) ?? .standard
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    func service(listing apps: [SaverRunningApp] = [], start: Bool = true) -> LiveSaverService {
+        let service = LiveSaverService(folder: folder, defaults: defaults, mac: mac)
+        for app in apps {
+            service.add(SaverChoice(bundleID: app.bundleID, name: app.name, url: URL(fileURLWithPath: app.path)))
+            service.set(app.bundleID, on: true)
+        }
+        if start { service.start() }
+        kept.append(service)
+        return service
+    }
+
+    var noted: [Int32] { SaverLedger(file: folder.appendingPathComponent("saver-slowed.json")).load().map(\.pid).sorted() }
+}
+
+@MainActor
+struct SaverTests {
+    // MARK: settings
+
+    @Test func startsEmptyAndAnAddedAppIsOff() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        let service = rig.service()
+        #expect(service.apps.isEmpty)
+        service.add(SaverChoice(bundleID: chrome.bundleID, name: "Chrome"))
+        #expect(service.apps.map(\.isOn) == [false])
+        #expect(rig.mac.slow.isEmpty)
+    }
+
+    @Test func theListIsKeptPerBundleIDWithItsName() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        _ = rig.service(listing: [chrome])
+        let again = rig.service(start: false)
+        #expect(again.apps.map(\.bundleID) == [chrome.bundleID])
+        #expect(again.apps.map(\.name) == ["Chrome"])
+        #expect(again.apps.map(\.isOn) == [true])
+    }
+
+    // MARK: helpers
+
+    @Test func anAppCountsWithItsHelpers() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        rig.mac.spawn(11, path: "/Applications/Chrome.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper")
+        rig.mac.spawn(12, parent: 10, path: "/opt/tool")
+        rig.mac.spawn(13, path: "/System/Library/Frameworks/WebKit.framework/XPCServices/Web.xpc/Contents/MacOS/Web", responsible: 10)
+        rig.mac.spawn(99, path: "/opt/other")
+        _ = rig.service(listing: [chrome])
+        #expect(rig.mac.slow == [10, 11, 12, 13])
+    }
+
+    @Test func aHelperThatStartsLaterIsFoundByTheSlowLook() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        _ = rig.service(listing: [chrome])
+        rig.mac.spawn(14, parent: 10, path: "/Applications/Chrome.app/Contents/MacOS/Renderer")
+        rig.mac.tick?()
+        #expect(rig.mac.slow.contains(14))
+        #expect(rig.mac.interval >= 30)
+    }
+
+    @Test func anAppStartedLaterIsSlowedWhenItStarts() {
+        let rig = Rig()
+        let chrome = SaverRunningApp(bundleID: "test.chrome", name: "Chrome", path: "/Applications/Chrome.app", pid: 10, isRegular: true)
+        _ = rig.service(listing: [chrome])
+        #expect(rig.mac.tick == nil, "no listed app runs, so no look")
+        rig.mac.launch("Chrome", pid: 10)
+        rig.mac.apps?()
+        #expect(rig.mac.slow == [10])
+        #expect(rig.mac.tick != nil)
+        rig.mac.running = []
+        rig.mac.list = []
+        rig.mac.apps?()
+        #expect(rig.mac.tick == nil)
+    }
+
+    // MARK: nothing runs when there is nothing to do
+
+    @Test func nothingIsWatchedWithAnEmptyListOrAllOff() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        let service = rig.service()
+        #expect(rig.mac.watching == 0)
+        service.add(SaverChoice(bundleID: chrome.bundleID, name: "Chrome"))
+        #expect(rig.mac.watching == 0)
+        #expect(rig.mac.looks == 0)
+    }
+
+    @Test func onTheChargerOnlyTheChargerIsWatched() {
+        let rig = Rig()
+        rig.mac.battery = false
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        _ = rig.service(listing: [chrome])
+        #expect(rig.mac.power != nil)
+        #expect(rig.mac.apps == nil)
+        #expect(rig.mac.tick == nil)
+        #expect(rig.mac.looks == 0)
+        #expect(rig.mac.touched.isEmpty)
+    }
+
+    @Test func pluggingInRestoresAndUnpluggingSlowsAgain() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        _ = rig.service(listing: [chrome])
+        rig.mac.battery = false
+        rig.mac.power?()
+        #expect(rig.mac.slow.isEmpty)
+        #expect(rig.mac.apps == nil && rig.mac.tick == nil)
+        #expect(rig.noted.isEmpty)
+        rig.mac.battery = true
+        rig.mac.power?()
+        #expect(rig.mac.slow == [10])
+    }
+
+    @Test func switchingOffRestores() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        let service = rig.service(listing: [chrome])
+        service.set(chrome.bundleID, on: false)
+        #expect(rig.mac.slow.isEmpty)
+        #expect(rig.mac.watching == 0)
+    }
+
+    @Test func removingFromTheListRestores() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        let discord = rig.mac.launch("Discord", pid: 20)
+        let service = rig.service(listing: [chrome, discord])
+        service.remove(chrome.bundleID)
+        #expect(rig.mac.slow == [20])
+        #expect(rig.noted == [20])
+    }
+
+    @Test func quittingRestoresAtOnce() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        let service = rig.service(listing: [chrome])
+        service.stop()
+        #expect(rig.mac.slow.isEmpty)
+        #expect(rig.noted.isEmpty)
+        #expect(rig.mac.watching == 0)
+    }
+
+    /// Seen on the Mac: a child born while its parent is slowed stays slow when only the parent is restored.
+    @Test func restoringCoversChildrenBornWhileSlowed() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        let service = rig.service(listing: [chrome])
+        rig.mac.spawn(15, parent: 10, path: "/opt/tool")
+        rig.mac.slow.insert(15)
+        service.stop()
+        #expect(rig.mac.slow.isEmpty)
+    }
+
+    // MARK: the app in front
+
+    @Test func theAppInFrontRunsNormallyAndSlowsAgainBehind() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        rig.mac.spawn(11, parent: 10, path: "/Applications/Chrome.app/Contents/MacOS/Helper")
+        let notes = rig.mac.launch("Notes", pid: 30)
+        _ = rig.service(listing: [chrome])
+        #expect(rig.mac.slow == [10, 11])
+        rig.mac.front = chrome
+        rig.mac.apps?()
+        #expect(rig.mac.slow.isEmpty)
+        rig.mac.front = notes
+        rig.mac.apps?()
+        #expect(rig.mac.slow == [10, 11])
+    }
+
+    // MARK: never touched
+
+    @Test func awetSystemAndOtherUsersAreNeverTouched() async {
+        let rig = Rig()
+        let finder = rig.mac.launch("Finder", pid: 40, id: "com.apple.finder", path: "/System/Library/CoreServices/Finder.app")
+        let awet = rig.mac.launch("Awet", pid: 500, id: "com.awet.app")
+        let terminal = rig.mac.launch("Terminal", pid: 50)
+        rig.mac.spawn(51, parent: 50, path: "/usr/bin/sudo", uid: 0)
+        rig.mac.spawn(500, parent: 50, path: "/Applications/Awet.app/Contents/MacOS/Awet")
+        rig.mac.spawn(52, parent: 500, path: "/bin/sleep")
+        rig.mac.spawn(53, parent: 50, path: "/usr/libexec/daemon")
+        let service = rig.service(listing: [finder, awet, terminal])
+        #expect(service.apps.map(\.name) == ["Terminal"])
+        #expect(rig.mac.slow == [50])
+        rig.mac.installed = [finder, awet]
+        let offered = await service.choices()
+        #expect(offered.isEmpty)
+    }
+
+    @Test func anAppStartedByAListedOneIsItsOwnApp() {
+        let rig = Rig()
+        let terminal = rig.mac.launch("Terminal", pid: 50)
+        rig.mac.launch("Game", pid: 60)
+        rig.mac.spawn(60, parent: 50, path: "/Applications/Game.app/Contents/MacOS/Game")
+        _ = rig.service(listing: [terminal])
+        #expect(rig.mac.slow == [50])
+    }
+
+    @Test func aReusedNumberIsNeverTouched() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        rig.mac.spawn(11, parent: 10, path: "/opt/tool")
+        let service = rig.service(listing: [chrome])
+        // Helper 11 is gone and another program has its number.
+        rig.mac.spawn(11, path: "/opt/stranger", born: 2)
+        rig.mac.touched = []
+        service.stop()
+        #expect(!rig.mac.touched.contains { $0.pid == 11 })
+        #expect(rig.noted.isEmpty)
+    }
+
+    @Test func aNumberReusedBetweenTheLookAndTheCallIsNotTouched() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        rig.mac.startOverride[10] = ProcessStart(seconds: 9, microseconds: 0)
+        _ = rig.service(listing: [chrome])
+        #expect(rig.mac.touched.isEmpty)
+        #expect(rig.noted.isEmpty)
+    }
+
+    // MARK: after a crash
+
+    @Test func processesAreNotedBeforeTheyAreSlowed() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        var notedAtTheCall: [Int32] = []
+        rig.mac.beforeSet = { notedAtTheCall = rig.noted }
+        _ = rig.service(listing: [chrome])
+        #expect(notedAtTheCall == [10])
+    }
+
+    @Test func theNextStartPutsBackWhatAKilledAwetLeft() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        _ = rig.service(listing: [chrome])
+        rig.mac.spawn(16, parent: 10, path: "/opt/tool")
+        rig.mac.slow.insert(16)
+        // Killed: no stop(). The next run finds the Mac on the charger.
+        rig.mac.battery = false
+        _ = rig.service()
+        #expect(rig.mac.slow.isEmpty)
+        #expect(rig.noted.isEmpty)
+    }
+
+    @Test func nothingIsSlowedWhenItCannotBeNoted() throws {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        // A file where the folder should be.
+        try Data().write(to: rig.folder)
+        let service = rig.service(listing: [chrome])
+        #expect(rig.mac.slow.isEmpty)
+        #expect(service.lastError != nil)
+    }
+
+    @Test func aProcessThatCannotBeRestoredStaysNoted() {
+        let rig = Rig()
+        let chrome = rig.mac.launch("Chrome", pid: 10)
+        let service = rig.service(listing: [chrome])
+        rig.mac.refuses = [10]
+        service.stop()
+        #expect(rig.noted == [10])
+    }
+}
+
+/// The real calls, on a process this test starts itself.
+@MainActor
+struct SaverRealProcessTests {
+    private func priority(of pid: Int32) async throws -> String {
+        let ps = Process()
+        let output = Pipe()
+        ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+        ps.arguments = ["-o", "pri=", "-p", "\(pid)"]
+        ps.standardOutput = output
+        try ps.run()
+        await ps.waitForEnd()
+        return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    @Test func slowsAndRestoresAProcess() async throws {
+        let sleeper = Process()
+        sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        sleeper.arguments = ["30"]
+        try sleeper.run()
+        defer { sleeper.terminate() }
+        let pid = sleeper.processIdentifier
+        let mac = LiveSaverMac()
+        let found = try #require(mac.processes().first { $0.pid == pid })
+        #expect(found.parent == mac.ownPID)
+        #expect(mac.startTime(of: pid) == found.start)
+        let normal = try await priority(of: pid)
+        #expect(mac.setBackground(pid, true))
+        #expect(try await priority(of: pid) == "4")
+        #expect(mac.setBackground(pid, false))
+        #expect(try await priority(of: pid) == normal)
+    }
+}
