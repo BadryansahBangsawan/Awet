@@ -8,7 +8,7 @@ MainActor.assumeIsolated {
     let app = NSApplication.shared
     AwetFont.register()
     if let request = options.snapshot {
-        L10n.load("id")
+        L10n.load(request.language)
         exit(SnapshotRunner.run(request))
     }
     if SingleInstance.handOver() { exit(0) }
