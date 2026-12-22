@@ -69,3 +69,35 @@ struct ProtectionTests {
         #expect(ProtectionCopy(ProtectionCheck(kind: .macOSUpdate, state: .attention, detail: "macOS 26.7.5")).title == "macOS 26.7.5")
     }
 }
+
+@MainActor
+struct BubbleTests {
+    private let spot = BubbleFloat.Spot(center: CGPoint(x: 100, y: 100), radius: 60)
+
+    @Test func aBubbleStepsAwayFromThePointerOnlyWhenNear() {
+        #expect(BubbleFloat.dodge(spot, from: CGPoint(x: 300, y: 100)) == .zero)
+        let left = BubbleFloat.dodge(spot, from: CGPoint(x: 60, y: 100))
+        #expect(left.width > 0 && left.width <= BubbleFloat.push && left.height == 0)
+        #expect(BubbleFloat.dodge(spot, from: spot.center).height == -BubbleFloat.push)
+    }
+
+    @Test func bobbingEndsEvenWithThePointerLeftThere() {
+        let motion = BubbleFloat()
+        motion.appear([spot], still: false)
+        motion.point(at: CGPoint(x: 60, y: 100), still: false)
+        var seconds = 0.0
+        while motion.step(1.0 / 60), seconds < 30 { seconds += 1.0 / 60 }
+        #expect(!motion.isMoving && seconds < 12)
+        #expect(motion.offset(0).width > 0)
+        motion.rest()
+        #expect(motion.offset(0) == .zero)
+    }
+
+    @Test func nothingMovesWithReduceMotion() {
+        let motion = BubbleFloat()
+        motion.appear([spot], still: true)
+        motion.point(at: CGPoint(x: 60, y: 100), still: true)
+        motion.pop(0, still: true)
+        #expect(motion.offset(0) == .zero && !motion.isMoving)
+    }
+}

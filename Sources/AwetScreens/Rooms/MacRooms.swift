@@ -7,9 +7,7 @@ enum MacRooms {
     static func register(in registry: RoomRegistry) {
         registry.add(.mac, id: "performance", title: t("Kinerja"), icon: .gauge, order: 0) { KinerjaPage() }
         registry.add(.mac, id: "protection", title: t("Pengaman"), icon: .shieldCheck, order: 1) { ProtectionPage() }
-        registry.add(.mac, id: "apple", title: t("Fitur Apple"), icon: .sparkles, order: 2) {
-            PlaceholderPage(title: t("Fitur Apple"))
-        }
+        registry.add(.mac, id: "apple", title: t("Fitur Apple"), icon: .sparkles, order: 2) { AppleFeaturesPage() }
 
         registry.snapshot("mac-kinerja", room: .mac, page: "performance")
         registry.snapshot("mac-kinerja-kosong", room: .mac, page: "performance") {
@@ -40,7 +38,8 @@ enum MacRooms {
             services.system = system
             return services
         }
-        for (name, page) in [("mac-kinerja-besar", "performance"), ("mac-pengaman-besar", "protection")] {
+        registry.snapshot("mac-fitur", room: .mac, page: "apple")
+        for (name, page) in [("mac-kinerja-besar", "performance"), ("mac-pengaman-besar", "protection"), ("mac-fitur-besar", "apple")] {
             registry.snapshot(name, size: CGSize(width: 1280, height: 900)) {
                 let navigator = Navigator()
                 navigator.open(.mac, page: page)
