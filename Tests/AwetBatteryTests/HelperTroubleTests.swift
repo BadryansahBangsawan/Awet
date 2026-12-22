@@ -125,6 +125,26 @@ import Testing
         #expect(bench.mac.level > 65 && bench.mac.level <= 80)
     }
 
+    // MARK: Full on request
+
+    @Test func anUnplugNobodySawEndsTheRestAtFull() {
+        let bench = HelperBench(level: 98)
+        bench.core.run(.setMode(.chargeToFull))
+        bench.run(1200)
+        bench.restart()
+        bench.run(3600)
+        // Only restarted: it stays full.
+        #expect(bench.mac.level > 98)
+        bench.core.shutDown()
+        bench.mac.pluggedIn = false
+        bench.mac.advance(900)
+        bench.mac.pluggedIn = true
+        #expect((90..<98).contains(bench.mac.level))
+        bench.restart()
+        bench.run(3 * 3600)
+        #expect(bench.mac.level <= 81)
+    }
+
     // MARK: A sudden end
 
     /// The process dies right after its n-th write, in every phase of a day. Then launchd starts it again, or the

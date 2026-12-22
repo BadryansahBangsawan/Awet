@@ -29,6 +29,7 @@ package struct HoldEngine: Sendable {
     private static let reconnectGrace: TimeInterval = 10
     private static let cutPause: TimeInterval = 600
     static let floorRelease = 5.0
+    private static let stillFull = 98.0
 
     private enum Goal: Equatable { case charge(to: Int), hold, heat, pace, adapterOnly, batteryOnly, drain, unplugged }
     private struct Target: Equatable { var charging: Bool; var adapter: Bool }
@@ -191,6 +192,7 @@ package struct HoldEngine: Sendable {
         let level = reading.level
         let limit = settings.limit
         let pluggedIn = reading.adapterConnected || input.uptime - reconnectedAt < Self.reconnectGrace
+        let isFirstLook = wasPluggedIn == nil
         if let before = wasPluggedIn, before != pluggedIn { out.events.append(pluggedIn ? .plugged : .unplugged) }
         if pluggedIn, wasPluggedIn == false { stopIsBroken = false }
         wasPluggedIn = pluggedIn
@@ -200,7 +202,8 @@ package struct HoldEngine: Sendable {
         updateFilling(settings: settings, reading: reading, input.uptime)
         updateHeat(reading.temperatureC, settings)
         updateBudget(reading, settings, input, dt: dt, pluggedIn: pluggedIn)
-        if level <= Double(limit) { restingAtFull = false }
+        // Clearly below full at the first look: it was unplugged while no helper was running.
+        if level <= Double(limit) || (isFirstLook && level < Self.stillFull) { restingAtFull = false }
 
         if belowFloor {
             if out.mode == .batteryOnly { out.mode = .normal }
