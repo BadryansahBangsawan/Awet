@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import AwetCore
 
@@ -7,12 +8,18 @@ struct AppUpdateOffer: Equatable, Sendable {
     let newVersion: String
     let fromAppStore: Bool
     let enclosureURL: URL?
-    let installedTeamID: String?
 }
 
 struct AppcastItem: Equatable {
-    let version: String
-    let enclosureURL: URL?
+    /// What people read, such as 2.1. Nil when the feed only has a build number.
+    var shortVersion: String?
+    var build: String?
+    var enclosureURL: URL?
+    var minimumSystem: String?
+    /// Betas and other channels are for people who asked for them inside the app.
+    var channel: String?
+
+    var version: String { shortVersion ?? build ?? "" }
 }
 
 enum VersionOrder {
@@ -49,110 +56,62 @@ enum VersionOrder {
 
 final class AppcastParser: NSObject, XMLParserDelegate {
     private var items: [AppcastItem] = []
-    private var insideItem = false
-    private var versionElement = ""
-    private var enclosureVersion = ""
-    private var shortVersion = ""
-    private var enclosureURLString = ""
-    private var currentText = ""
-    private var captureTag = ""
+    private var item: AppcastItem?
+    private var isInDeltas = false
+    private var text = ""
 
     static func parse(_ data: Data) -> [AppcastItem] {
         let parser = AppcastParser()
         let xml = XMLParser(data: data)
         xml.delegate = parser
         xml.parse()
-        return parser.items
+        return parser.items.filter { !$0.version.isEmpty }
     }
 
     func parser(
-        _ parser: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?,
-        attributes attributeDict: [String: String] = [:]
+        _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?,
+        attributes: [String: String] = [:]
     ) {
-        let tag = (qName ?? elementName).lowercased()
-        if tag == "item" {
-            insideItem = true
-            versionElement = ""
-            enclosureVersion = ""
-            shortVersion = ""
-            enclosureURLString = ""
-            currentText = ""
-            captureTag = ""
-            return
-        }
-        guard insideItem else { return }
-        if tag == "enclosure" {
-            for (key, value) in attributeDict {
-                let lowerKey = key.lowercased()
-                if lowerKey == "url" { enclosureURLString = value }
-                if lowerKey.hasSuffix("shortversionstring") { shortVersion = value }
-                if lowerKey == "version" || lowerKey.hasSuffix(":version") || lowerKey.hasSuffix("version") {
-                    if lowerKey != "url" { enclosureVersion = value }
-                }
-            }
-            return
-        }
-        if tag.hasSuffix("shortversionstring") || tag == "version" || tag.hasSuffix(":version") {
-            captureTag = tag
-            currentText = ""
+        text = ""
+        switch (qName ?? elementName).lowercased() {
+        case "item": item = AppcastItem()
+        case "sparkle:deltas": isInDeltas = true
+        case "enclosure" where !isInDeltas:
+            let system = attributes["sparkle:os"] ?? "macos"
+            guard item?.enclosureURL == nil, system == "macos" || system == "osx" else { return }
+            item?.enclosureURL = attributes["url"].flatMap(URL.init(string:))
+            if let version = attributes["sparkle:version"] { item?.build = version }
+            if let version = attributes["sparkle:shortVersionString"] { item?.shortVersion = version }
+        default: break
         }
     }
 
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
-        guard insideItem, !captureTag.isEmpty else { return }
-        currentText += string
-    }
+    func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
 
-    func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
-        guard insideItem, !captureTag.isEmpty, let text = String(data: CDATABlock, encoding: .utf8) else { return }
-        currentText += text
-    }
+    func parser(_ parser: XMLParser, foundCDATA block: Data) { text += String(data: block, encoding: .utf8) ?? "" }
 
-    func parser(
-        _ parser: XMLParser,
-        didEndElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?
-    ) {
-        let tag = (qName ?? elementName).lowercased()
-        if tag == "item" {
-            let trimmed = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let chosen = firstNonEmpty([shortVersion, tagValue(tag: captureTag, text: trimmed), enclosureVersion])
-            if !chosen.isEmpty {
-                items.append(AppcastItem(
-                    version: chosen,
-                    enclosureURL: URL(string: enclosureURLString)
-                ))
-            }
-            insideItem = false
-            captureTag = ""
-            currentText = ""
-            return
-        }
-        if tag == captureTag {
-            currentText = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
-            // The text stays available for didEndElement("item"); for a
-            // standalone sparkle:shortVersionString element store it now.
-            if tag.hasSuffix("shortversionstring") {
-                shortVersion = currentText
-            } else if versionElement.isEmpty {
-                versionElement = currentText
-            }
-            captureTag = ""
+    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        text = ""
+        switch (qName ?? elementName).lowercased() {
+        case "item":
+            if let item { items.append(item) }
+            item = nil
+        case "sparkle:deltas": isInDeltas = false
+        case "sparkle:version" where !value.isEmpty: item?.build = value
+        case "sparkle:shortversionstring" where !value.isEmpty: item?.shortVersion = value
+        case "sparkle:minimumsystemversion" where !value.isEmpty: item?.minimumSystem = value
+        case "sparkle:channel" where !value.isEmpty: item?.channel = value
+        default: break
         }
     }
+}
 
-    private func tagValue(tag: String, text: String) -> String {
-        if tag.hasSuffix("shortversionstring") { return shortVersion.isEmpty ? text : shortVersion }
-        return versionElement.isEmpty ? text : versionElement
-    }
-
-    private func firstNonEmpty(_ values: [String]) -> String {
-        for value in values where !value.isEmpty { return value }
-        return ""
+enum SystemVersion {
+    static func meets(_ minimum: String?) -> Bool {
+        guard let minimum, !minimum.isEmpty else { return true }
+        let now = ProcessInfo.processInfo.operatingSystemVersion
+        return !VersionOrder.isNewer(minimum, than: "\(now.majorVersion).\(now.minorVersion).\(now.patchVersion)")
     }
 }
 
@@ -163,7 +122,6 @@ struct UpdateChecker {
         let meta = BundleMetadataReader.read(at: app.url)
         let info = BundleMetadataReader.infoPlist(at: app.url) ?? [:]
         let installedVersion = meta?.version ?? app.version
-        let teamID = BundleEvidenceCollector(env: env).teamIdentifier(at: app.url)
         let receiptPath = app.url.appendingPathComponent("Contents/_MASReceipt").path
         let isAppStore = FileManager.default.fileExists(atPath: receiptPath)
 
@@ -175,8 +133,7 @@ struct UpdateChecker {
                     app: app,
                     newVersion: version,
                     fromAppStore: true,
-                    enclosureURL: nil,
-                    installedTeamID: teamID
+                    enclosureURL: nil
                 )
             }
             return nil
@@ -185,14 +142,14 @@ struct UpdateChecker {
         if let feedString = info["SUFeedURL"] as? String,
            let feedURL = URL(string: feedString),
            let item = await latestAppcastItem(feedURL: feedURL),
-           VersionOrder.isNewer(item.version, than: installedVersion) {
+           item.shortVersion.map({ VersionOrder.isNewer($0, than: installedVersion) })
+               ?? VersionOrder.isNewer(item.version, than: info["CFBundleVersion"] as? String ?? installedVersion) {
             return AppUpdateOffer(
                 appID: app.id,
                 app: app,
                 newVersion: item.version,
                 fromAppStore: false,
-                enclosureURL: item.enclosureURL,
-                installedTeamID: teamID
+                enclosureURL: item.enclosureURL
             )
         }
         return nil
@@ -216,7 +173,9 @@ struct UpdateChecker {
 
     private func latestAppcastItem(feedURL: URL) async -> AppcastItem? {
         guard let data = try? await env.http.data(from: feedURL) else { return nil }
-        let items = AppcastParser.parse(data)
+        let items = AppcastParser.parse(data).filter {
+            $0.channel == nil && $0.enclosureURL != nil && SystemVersion.meets($0.minimumSystem)
+        }
         return items.max { left, right in VersionOrder.isNewer(right.version, than: left.version) }
     }
 }
@@ -225,234 +184,161 @@ enum UpdateInstallError: LocalizedError, Equatable {
     case appStoreOnly
     case missingDownloadURL
     case missingInstalledSignature
-    case downloadFailed(String)
-    case unsupportedArtifact(String)
-    case extractionFailed(String)
-    case signatureInvalid(String)
-    case teamMismatch(expected: String, got: String)
-    case replaceFailed(String)
+    case stillOpen
+    case downloadFailed
+    case unsupportedArtifact
+    case extractionFailed
+    case signatureInvalid
+    case wrongApp
+    case needsNewerSystem
+    case replaceFailed
 
     var errorDescription: String? {
         switch self {
-        case .appStoreOnly:
-            return t("Perbarui aplikasi ini lewat App Store.")
-        case .missingDownloadURL:
-            return t("Update ini tidak punya tautan unduhan.")
-        case .missingInstalledSignature:
-            return t("Tanda tangan aplikasi terpasang tidak bisa dibaca.")
-        case .downloadFailed(let detail):
-            return t("Unduhan update gagal: %@", detail)
-        case .unsupportedArtifact(let name):
-            return t("Berkas update tidak didukung: %@", name)
-        case .extractionFailed(let detail):
-            return t("Update tidak bisa dibuka: %@", detail)
-        case .signatureInvalid(let detail):
-            return t("Tanda tangan update tidak valid: %@", detail)
-        case .teamMismatch(let expected, let got):
-            return t("Tim update (%@) berbeda dengan aplikasi terpasang (%@).", got, expected)
-        case .replaceFailed(let detail):
-            return t("Gagal mengganti aplikasi: %@", detail)
+        case .appStoreOnly: t("Update app ini lewat App Store, ya.")
+        case .missingDownloadURL: t("Pembuatnya nggak ngasih link unduhan.")
+        case .missingInstalledSignature: t("Pembuat app yang sekarang nggak kebaca, jadi update-nya nggak bisa dicek.")
+        case .stillOpen: t("App-nya masih kebuka. Tutup dulu, terus coba lagi.")
+        case .downloadFailed: t("Unduhannya gagal. Cek internet kamu, terus coba lagi.")
+        case .unsupportedArtifact: t("Jenis file update-nya belum bisa dipasang Awet. Update dari app-nya langsung, ya.")
+        case .extractionFailed: t("File update-nya nggak bisa dibuka.")
+        case .signatureInvalid: t("Update-nya bukan dari pembuat yang sama, jadi nggak dipasang.")
+        case .wrongApp: t("Isi unduhannya bukan versi baru app ini, jadi nggak dipasang.")
+        case .needsNewerSystem: t("Versi barunya butuh macOS yang lebih baru.")
+        case .replaceFailed: t("App-nya nggak bisa diganti. Versi lamanya tetap aman.")
         }
     }
 }
 
+/// Downloads, checks and swaps in a new version. The swap is one step for the disk: after a power cut there is either the
+/// old app or the new one, never none.
 struct UpdateInstaller {
     let env: AppEnvironment
 
-    func install(app: AppInfo, offer: AppUpdateOffer) async -> Result<Void, UpdateInstallError> {
-        if offer.fromAppStore { return .failure(.appStoreOnly) }
-        guard let enclosureURL = offer.enclosureURL else { return .failure(.missingDownloadURL) }
-        let installedURL = app.url.standardizedFileURL
-        let installedTeam: String
-        if let existing = offer.installedTeamID, !existing.isEmpty {
-            installedTeam = existing
-        } else if let collected = BundleEvidenceCollector(env: env).teamIdentifier(at: installedURL), !collected.isEmpty {
-            installedTeam = collected
-        } else {
-            return .failure(.missingInstalledSignature)
-        }
-
-        let downloadURL: URL
+    func install(app: AppInfo, offer: AppUpdateOffer, onInstalling: () async -> Void = {}) async -> Result<Void, UpdateInstallError> {
         do {
-            downloadURL = try await env.http.download(from: enclosureURL)
+            try await run(app: app, offer: offer, onInstalling: onInstalling)
+            return .success(())
         } catch {
-            return .failure(.downloadFailed(error.localizedDescription))
+            return .failure(error as? UpdateInstallError ?? .replaceFailed)
         }
-        var cleanupDirectories: [URL] = []
-        if downloadURL.path.contains("awet-update-") {
-            cleanupDirectories.append(downloadURL.deletingLastPathComponent())
-        }
-        defer {
-            for directory in cleanupDirectories {
-                try? FileManager.default.removeItem(at: directory)
-            }
-        }
-
-        let prepared: URL
-        switch prepareApp(from: downloadURL, cleanupDirectories: &cleanupDirectories) {
-        case .success(let url): prepared = url
-        case .failure(let error): return .failure(error)
-        }
-
-        // Verify the downloaded bundle before touching the installed one.
-        switch verifySignature(of: prepared, expectedTeam: installedTeam) {
-        case .success: break
-        case .failure(let error): return .failure(error)
-        }
-
-        let backupURL = installedURL.deletingLastPathComponent()
-            .appendingPathComponent(".\(installedURL.lastPathComponent).awet-backup-\(UUID().uuidString)")
-        let fileManager = FileManager.default
-        do {
-            try fileManager.moveItem(at: installedURL, to: backupURL)
-        } catch {
-            return .failure(.replaceFailed(error.localizedDescription))
-        }
-
-        func restoreOld() {
-            try? fileManager.removeItem(at: installedURL)
-            try? fileManager.moveItem(at: backupURL, to: installedURL)
-        }
-
-        do {
-            try fileManager.moveItem(at: prepared, to: installedURL)
-        } catch {
-            restoreOld()
-            return .failure(.replaceFailed(error.localizedDescription))
-        }
-
-        // Verify the swapped bundle too: any failure restores the old one.
-        switch verifySignature(of: installedURL, expectedTeam: installedTeam) {
-        case .success:
-            break
-        case .failure(let error):
-            restoreOld()
-            return .failure(error)
-        }
-
-        do {
-            try fileManager.removeItem(at: backupURL)
-        } catch {
-            restoreOld()
-            return .failure(.replaceFailed(error.localizedDescription))
-        }
-
-        return .success(())
     }
 
-    private func prepareApp(from downloadURL: URL, cleanupDirectories: inout [URL]) -> Result<URL, UpdateInstallError> {
-        let ext = downloadURL.pathExtension.lowercased()
-        var isDirectory: ObjCBool = false
-        FileManager.default.fileExists(atPath: downloadURL.path, isDirectory: &isDirectory)
-        if ext == "app", isDirectory.boolValue {
-            return .success(downloadURL)
+    private func run(app: AppInfo, offer: AppUpdateOffer, onInstalling: () async -> Void) async throws {
+        if offer.fromAppStore { throw UpdateInstallError.appStoreOnly }
+        guard let link = offer.enclosureURL else { throw UpdateInstallError.missingDownloadURL }
+        let installed = app.url.standardizedFileURL
+        guard let team = BundleEvidenceCollector(env: env).teamIdentifier(at: installed),
+              team.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) })
+        else { throw UpdateInstallError.missingInstalledSignature }
+        try refuseWhenOpen(app)
+
+        guard let download = try? await env.http.download(from: link) else { throw UpdateInstallError.downloadFailed }
+        var temporary = download.path.contains("awet-update-") ? [download.deletingLastPathComponent()] : []
+        defer { for folder in temporary { try? FileManager.default.removeItem(at: folder) } }
+        await onInstalling()
+
+        let prepared = try unpack(download, temporary: &temporary)
+        // On the disk of the installed app, so that the swap needs no copying.
+        guard let staging = try? FileManager.default.url(
+            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: installed, create: true)
+        else { throw UpdateInstallError.replaceFailed }
+        temporary.append(staging)
+        let new = staging.appendingPathComponent(installed.lastPathComponent)
+        try FileManager.default.moveItem(at: prepared, to: new)
+
+        try checkSignature(of: new, team: team)
+        try checkIsUpdate(new, of: installed)
+        try refuseWhenOpen(app)
+        try swap(new, installed)
+        do {
+            try checkSignature(of: installed, team: team)
+        } catch {
+            try swap(new, installed)
+            throw error
         }
-        if ext == "zip" {
-            let directory = uniqueTempDirectory(prefix: "awet-unzip-")
-            cleanupDirectories.append(directory)
-            let result = env.runner.run(
-                executable: env.runtimeTools.ditto,
-                arguments: ["-x", "-k", downloadURL.path, directory.path],
-                timeout: 180
-            )
-            guard result.succeeded else {
-                return .failure(.extractionFailed(result.stderr.isEmpty ? result.stdout : result.stderr))
-            }
-            guard let app = findAppBundle(in: directory) else {
-                return .failure(.extractionFailed(t("App baru tidak ditemukan di unduhan.")))
-            }
-            return .success(app)
-        }
-        if ext == "dmg" {
-            let mountPoint = uniqueTempDirectory(prefix: "awet-mount-")
-            let extraction = uniqueTempDirectory(prefix: "awet-dmg-")
-            cleanupDirectories.append(mountPoint)
-            cleanupDirectories.append(extraction)
-            let attach = env.runner.run(
-                executable: env.runtimeTools.hdiutil,
-                arguments: ["attach", "-nobrowse", "-readonly", "-mountpoint", mountPoint.path, downloadURL.path],
-                timeout: 120
-            )
-            guard attach.succeeded else {
-                return .failure(.extractionFailed(attach.stderr.isEmpty ? attach.stdout : attach.stderr))
-            }
-            defer {
-                _ = env.runner.run(
-                    executable: env.runtimeTools.hdiutil,
-                    arguments: ["detach", mountPoint.path],
-                    timeout: 60
-                )
-            }
-            guard let mountedApp = findAppBundle(in: mountPoint) else {
-                return .failure(.extractionFailed(t("App baru tidak ditemukan di disk image.")))
-            }
-            let destination = extraction.appendingPathComponent(mountedApp.lastPathComponent)
-            do {
-                try FileManager.default.copyItem(at: mountedApp, to: destination)
-            } catch {
-                return .failure(.extractionFailed(error.localizedDescription))
-            }
-            return .success(destination)
-        }
-        return .failure(.unsupportedArtifact(downloadURL.lastPathComponent))
     }
 
-    private func verifySignature(of appURL: URL, expectedTeam: String) -> Result<Void, UpdateInstallError> {
-        let verify = env.runner.run(
-            executable: env.runtimeTools.codesign,
-            arguments: ["--verify", "--deep", "--strict", appURL.path],
-            timeout: 60
-        )
-        guard verify.succeeded else {
-            return .failure(.signatureInvalid(verify.stderr.isEmpty ? verify.stdout : verify.stderr))
-        }
-        let details = env.runner.run(
-            executable: env.runtimeTools.codesign,
-            arguments: ["-dvv", appURL.path],
-            timeout: 20
-        )
-        let combined = details.stdout + "\n" + details.stderr
-        var team: String?
-        for line in combined.split(whereSeparator: \.isNewline) {
-            let text = line.trimmingCharacters(in: .whitespaces)
-            if text.hasPrefix("TeamIdentifier=") {
-                team = String(text.dropFirst("TeamIdentifier=".count)).trimmingCharacters(in: .whitespaces)
-                break
-            }
-        }
-        guard let team, !team.isEmpty, team.lowercased() != "not set" else {
-            return .failure(.signatureInvalid(t("Tim pembuat tidak ditemukan.")))
-        }
-        guard team.caseInsensitiveCompare(expectedTeam) == .orderedSame else {
-            return .failure(.teamMismatch(expected: expectedTeam, got: team))
-        }
-        return .success(())
+    private func refuseWhenOpen(_ app: AppInfo) throws {
+        if env.isRunning(app.bundleID, app.url) { throw UpdateInstallError.stillOpen }
     }
 
-    private func findAppBundle(in directory: URL) -> URL? {
+    private func swap(_ one: URL, _ other: URL) throws {
+        guard renamex_np(one.path, other.path, UInt32(RENAME_SWAP)) == 0 else { throw UpdateInstallError.replaceFailed }
+    }
+
+    /// The same maker signs several apps, and an old version of this one is signed just as well.
+    private func checkIsUpdate(_ new: URL, of installed: URL) throws {
+        guard let new = BundleMetadataReader.infoPlist(at: new), let old = BundleMetadataReader.infoPlist(at: installed),
+              let id = new["CFBundleIdentifier"] as? String, id == old["CFBundleIdentifier"] as? String
+        else { throw UpdateInstallError.wrongApp }
+        func newer(_ key: String) -> Bool {
+            VersionOrder.isNewer(new[key] as? String ?? "", than: old[key] as? String ?? "")
+        }
+        func older(_ key: String) -> Bool {
+            VersionOrder.isNewer(old[key] as? String ?? "", than: new[key] as? String ?? "")
+        }
+        let short = "CFBundleShortVersionString"
+        guard newer(short) || (!older(short) && newer("CFBundleVersion")) else { throw UpdateInstallError.wrongApp }
+        guard SystemVersion.meets(new["LSMinimumSystemVersion"] as? String) else { throw UpdateInstallError.needsNewerSystem }
+    }
+
+    private func unpack(_ download: URL, temporary: inout [URL]) throws -> URL {
+        switch download.pathExtension.lowercased() {
+        case "app":
+            return download
+        case "zip":
+            let folder = try temporaryFolder("awet-unzip-", &temporary)
+            guard run(env.runtimeTools.ditto, ["-x", "-k", download.path, folder.path], 300), let app = findApp(in: folder)
+            else { throw UpdateInstallError.extractionFailed }
+            return app
+        case "dmg":
+            let mount = try temporaryFolder("awet-mount-", &temporary)
+            let folder = try temporaryFolder("awet-dmg-", &temporary)
+            guard run(env.runtimeTools.hdiutil, ["attach", "-nobrowse", "-readonly", "-mountpoint", mount.path, download.path], 120)
+            else { throw UpdateInstallError.extractionFailed }
+            defer { _ = run(env.runtimeTools.hdiutil, ["detach", mount.path], 60) }
+            guard let app = findApp(in: mount) else { throw UpdateInstallError.extractionFailed }
+            let copy = folder.appendingPathComponent(app.lastPathComponent)
+            guard (try? FileManager.default.copyItem(at: app, to: copy)) != nil else { throw UpdateInstallError.extractionFailed }
+            return copy
+        default:
+            throw UpdateInstallError.unsupportedArtifact
+        }
+    }
+
+    private func run(_ tool: String, _ arguments: [String], _ timeout: TimeInterval) -> Bool {
+        env.runner.run(executable: tool, arguments: arguments, timeout: timeout).succeeded
+    }
+
+    /// Anyone can write a team id into a signature of their own; only a certificate from Apple proves it.
+    private func checkSignature(of app: URL, team: String) throws {
+        let requirement = "-R=anchor apple generic and certificate leaf[subject.OU] = \"\(team)\""
+        guard run(env.runtimeTools.codesign, ["--verify", "--deep", "--strict", requirement, app.path], 300)
+        else { throw UpdateInstallError.signatureInvalid }
+    }
+
+    private func findApp(in directory: URL) -> URL? {
         guard let enumerator = FileManager.default.enumerator(
-            at: directory,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) else { return nil }
+            at: directory, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+        else { return nil }
         var found: [URL] = []
         for case let url as URL in enumerator {
-            if Task.isCancelled { break }
+            let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
             if url.pathExtension.lowercased() == "app" {
-                let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-                if isDir { found.append(url) }
+                if isFolder { found.append(url) }
                 enumerator.skipDescendants()
             } else if enumerator.level >= 4 {
                 enumerator.skipDescendants()
             }
         }
-        return found.sorted { $0.path < $1.path }.first
+        return found.min { $0.path < $1.path }
     }
 
-    private func uniqueTempDirectory(prefix: String) -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(prefix)\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    private func temporaryFolder(_ prefix: String, _ temporary: inout [URL]) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(prefix)\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        temporary.append(url)
         return url
     }
 }

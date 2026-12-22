@@ -172,14 +172,17 @@ public final class LiveAppsService: AppsService {
         let list = apps.value ?? []
         let environment = env
         let offers = await Task.detached(priority: .utility) { () -> [AppUpdateOffer] in
-            var found: [AppUpdateOffer] = []
             let checker = UpdateChecker(env: environment)
-            for app in list {
-                if let offer = await checker.check(app: app) {
-                    found.append(offer)
+            return await withTaskGroup(of: AppUpdateOffer?.self) { group in
+                var found: [AppUpdateOffer] = [], waiting = list[...]
+                for app in waiting.prefix(6) { group.addTask { await checker.check(app: app) } }
+                waiting = waiting.dropFirst(6)
+                while let offer = await group.next() {
+                    if let offer { found.append(offer) }
+                    if let app = waiting.popFirst() { group.addTask { await checker.check(app: app) } }
                 }
+                return found
             }
-            return found
         }.value
         var byID: [String: AppUpdateOffer] = [:]
         for offer in offers { byID[offer.appID] = offer }
@@ -194,16 +197,17 @@ public final class LiveAppsService: AppsService {
     public func update(_ ids: [String]) async {
         for id in ids {
             guard let offer = updateOffers[id] else {
-                setUpdateState(id, .failed(t("Versi update belum dicek.")))
+                setUpdateState(id, .failed(t("Update-nya belum dicek. Cek ulang dulu, ya.")))
                 continue
             }
             if offer.fromAppStore {
-                setUpdateState(id, .failed(t("Perbarui aplikasi ini lewat App Store.")))
+                setUpdateState(id, .failed(UpdateInstallError.appStoreOnly.localizedDescription))
                 continue
             }
-            setUpdateState(id, .downloading(0.1))
-            setUpdateState(id, .installing)
-            let outcome = await UpdateInstaller(env: env).install(app: offer.app, offer: offer)
+            setUpdateState(id, .downloading(0))
+            let outcome = await UpdateInstaller(env: env).install(app: offer.app, offer: offer) { [weak self] in
+                self?.setUpdateState(id, .installing)
+            }
             switch outcome {
             case .success:
                 setUpdateState(id, .done)
