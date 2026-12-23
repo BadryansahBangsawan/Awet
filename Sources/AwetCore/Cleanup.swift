@@ -23,9 +23,11 @@ public struct JunkItem: Sendable, Equatable, Identifiable {
     public var suggested: Bool
     /// Why it is not ticked, or what happens after removal.
     public var note: String?
+    /// On an external disk: it neither fills nor frees the disk of this Mac.
+    public var isOnOtherDisk: Bool
     public init(
         id: String, name: String, bundleID: String? = nil, paths: [URL], bytes: Int64, method: RemovalMethod,
-        suggested: Bool, note: String? = nil
+        suggested: Bool, note: String? = nil, isOnOtherDisk: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -35,7 +37,28 @@ public struct JunkItem: Sendable, Equatable, Identifiable {
         self.method = method
         self.suggested = suggested
         self.note = note
+        self.isOnOtherDisk = isOnOtherDisk
     }
+}
+
+/// A folder the user keeps projects in.
+public struct ProjectFolder: Sendable, Equatable, Identifiable {
+    public var path: String
+    /// False while its disk is unplugged, or when the folder was moved away.
+    public var isReachable: Bool
+    public var id: String { path }
+    public init(path: String, isReachable: Bool = true) {
+        self.path = path
+        self.isReachable = isReachable
+    }
+}
+
+public enum ProjectFolderAnswer: Sendable, Equatable {
+    case added
+    /// It is on the list, or inside a folder that is.
+    case alreadyListed
+    /// The home folder, a system folder or everything at once.
+    case tooBroad
 }
 
 public struct JunkGroup: Sendable, Equatable, Identifiable {
@@ -136,12 +159,15 @@ public protocol CleanupService: AnyObject, Observable {
     var disk: DiskSpace { get }
     /// Always one group per `JunkKind`, in order, also while scanning.
     var groups: [JunkGroup] { get }
+    /// False again once everything but the project folders is in; those can take a minute more on their own.
     var isScanning: Bool { get }
     var isCleaning: Bool { get }
     var lastScan: Date? { get }
     var hasDiskAccess: Bool { get }
     var history: [CleanRecord] { get }
     var excludedPaths: [String] { get }
+    /// Where Awet looks for what projects leave behind.
+    var projectFolders: [ProjectFolder] { get }
     var schedule: CleanSchedule { get }
     /// Since Awet was opened.
     var lastScheduledClean: ScheduledClean? { get }
@@ -153,6 +179,9 @@ public protocol CleanupService: AnyObject, Observable {
     func putBack(_ result: CleanResult) async -> CleanResult
     func exclude(_ path: String)
     func include(_ path: String)
+    /// Looks through the folder right away when there is a scan to add it to.
+    func addProjectFolder(_ url: URL) -> ProjectFolderAnswer
+    func removeProjectFolder(_ path: String)
     func setSchedule(_ schedule: CleanSchedule)
     func openDiskAccessSettings()
     func refreshDiskAccess()

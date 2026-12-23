@@ -42,11 +42,14 @@ struct CleanupServiceBasicsTests {
         #expect(service.groups.allSatisfy { $0.state == .ready })
         #expect(!service.isScanning)
         #expect(service.lastScan != nil)
-        #expect(recorder.snapshots.count == JunkKind.allCases.count)
+        #expect(Set(recorder.snapshots.map(\.kind)) == Set(JunkKind.allCases))
 
-        for (index, snapshot) in recorder.snapshots.enumerated() {
-            #expect(snapshot.kind == JunkKind.allCases[index])
-            for (stateIndex, state) in snapshot.states.enumerated() {
+        // Project folders are looked through next to the others, which go one after another.
+        let position = JunkKind.allCases.firstIndex(of: .project)
+        let others = recorder.snapshots.filter { $0.kind != .project }
+        #expect(others.map(\.kind) == JunkKind.allCases.filter { $0 != .project })
+        for (index, snapshot) in others.enumerated() {
+            for (stateIndex, state) in snapshot.states.enumerated().filter({ $0.offset != position }).map(\.element).enumerated() {
                 if stateIndex < index {
                     #expect(state == .ready)
                 } else if stateIndex == index {

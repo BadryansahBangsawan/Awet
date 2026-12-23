@@ -28,6 +28,7 @@ struct CleanPage: View {
         .overlay { GrainLayer(field: grains) }
         .background { rescanShortcut }
         .modifier(CleanDialogs(model: model))
+        .modifier(ProjectFolderDialogs(model: model))
         .task { await start() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await start() }
@@ -100,7 +101,7 @@ struct CleanPage: View {
     }
 
     private var sandSurface: CGPoint {
-        let bytes = model.selected(in: service.groups).bytes
+        let bytes = service.groups.reduce(0) { $0 + model.sand($1) }
         let level = service.disk.percent(bytes) * Double(roomSize.height - 36) / 100
         return CGPoint(x: SideTank.width / 2, y: roomSize.height - level - 6)
     }

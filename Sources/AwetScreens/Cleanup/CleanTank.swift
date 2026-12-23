@@ -26,14 +26,9 @@ struct CleanTank: View {
 
     /// Ticked sand per kind, minus what has already drained.
     private func layers(focus: JunkKind? = nil) -> [TankLayer] {
-        var list = service.groups.map { group -> TankLayer in
-            var bytes = model.selected(in: group).bytes
-            if model.isCleaning {
-                let asked = model.asked.first { $0.0 == group.kind }?.1.bytes ?? 0
-                bytes = asked - (model.drained[group.kind] ?? 0)
-            }
+        var list = service.groups.map { group in
             let color: Color = focus == nil || focus == group.kind ? group.kind.sand : .waterBack
-            return TankLayer(id: group.kind.rawValue, percent: disk.percent(max(0, bytes)), color: color)
+            return TankLayer(id: group.kind.rawValue, percent: disk.percent(max(0, model.sand(group))), color: color)
         }
         list.append(TankLayer(id: "trash", percent: disk.percent(model.drainedByMethod.trashed), color: .sand2))
         return list
@@ -84,7 +79,7 @@ struct CleanTank: View {
     private var doneTank: some View {
         let trashed = model.report?.trashedBytes ?? 0
         return freeTank(
-            layers: [TankLayer(id: "trash", percent: disk.percent(trashed), color: .sand2)],
+            layers: [TankLayer(id: "trash", percent: disk.percent(model.report?.trashedOnThisDisk ?? 0), color: .sand2)],
             status: trashed > 0 ? [TankStatus(.trash2, Fmt.bytes(trashed))] : []
         )
         .overlay(alignment: .top) {

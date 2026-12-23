@@ -7,7 +7,7 @@ struct FoundItem: Sendable {
     enum Source: Sendable {
         /// One entry per path, each with its own size.
         case files([CleanableItem])
-        case project(ProjectArtifact)
+        case project([ProjectArtifact])
         case backup(DeviceBackup)
     }
 
@@ -60,6 +60,15 @@ struct FoundItem: Sendable {
         copy.source = .files(files)
         copy.item.paths = files.flatMap { [$0.path] + $0.companionPaths }.map { URL(fileURLWithPath: $0) }
         copy.item.bytes = files.reduce(Int64(0)) { $0.saturatedSum($1.size) }
+        return copy
+    }
+
+    /// What is left of a project after only some of its folders went.
+    func keeping(_ artifacts: [ProjectArtifact]) -> FoundItem {
+        var copy = self
+        copy.source = .project(artifacts)
+        copy.item.paths = artifacts.map(\.url)
+        copy.item.bytes = artifacts.reduce(Int64(0)) { $0.saturatedSum($1.size) }
         return copy
     }
 

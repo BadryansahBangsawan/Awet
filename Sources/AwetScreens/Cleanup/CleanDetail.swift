@@ -10,6 +10,7 @@ struct CleanDetail: View {
     @Environment(\.services) private var services: AppServices
 
     private var kind: JunkKind { group.kind }
+    private var isMissingFolder: Bool { kind == .project && services.cleanup.projectFolders.isEmpty }
 
     /// Apps first, then the rest, the largest first.
     private var items: [JunkItem] {
@@ -21,7 +22,16 @@ struct CleanDetail: View {
     var body: some View {
         VStack(spacing: TileGrid.gap) {
             header
-            if group.items.isEmpty {
+            if group.state == .scanning {
+                BigState(
+                    object: Vessel(kind.vessel, size: 130, level: 0), title: t("Lagi dicari..."),
+                    detail: t("Bisa semenit kalau isinya banyak. Yang lain udah bisa dikuras."))
+            } else if isMissingFolder {
+                BigState(
+                    object: Vessel(.folderCode, size: 130, level: 0), title: t("Proyek kamu di folder mana?"),
+                    detail: t("Tarik foldernya ke sini, atau pilih sendiri"), button: t("Pilih folder"), icon: .plus
+                ) { model.picksFolder = true }
+            } else if group.items.isEmpty {
                 BigState(object: Vessel(.sparkles, size: 130, level: 88), title: t("Di sini udah bersih"))
             } else {
                 list
@@ -35,7 +45,12 @@ struct CleanDetail: View {
         .onExitCommand { model.opened = nil }
         .background {
             KeyShortcut(key: .cancelAction) { model.opened = nil }
-                .disabled(model.isConfirming)
+                .disabled(model.isConfirming || model.showsFolders)
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard kind == .project else { return false }
+            model.addFolders(urls, services.cleanup)
+            return !urls.isEmpty
         }
     }
 
@@ -44,10 +59,17 @@ struct CleanDetail: View {
             HStack {
                 RoundButton(.chevronLeft, label: t("Kembali"), size: 36) { model.opened = nil }
                 Spacer()
+                if kind == .project && !isMissingFolder {
+                    RoundButton(.folder, label: t("Folder proyek"), size: 36) { model.showsFolders = true }
+                }
             }
             HStack(spacing: 9) {
                 Icon(kind.icon, size: 20)
-                Text(Fmt.bytes(group.bytes)).font(.value).foregroundStyle(Color.ink)
+                if group.state == .scanning {
+                    Spinner(size: 19)
+                } else {
+                    Text(isMissingFolder ? kind.title : Fmt.bytes(group.bytes)).font(.value).foregroundStyle(Color.ink)
+                }
             }
             .tip("\(kind.title) \(Fmt.bytes(group.bytes))", kind.explanation)
         }

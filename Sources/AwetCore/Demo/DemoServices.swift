@@ -109,6 +109,7 @@ public final class DemoCleanup: CleanupService {
     public var hasDiskAccess = true
     public var history = [CleanRecord(date: Demo.now, title: "Cache", freedBytes: Demo.bytes(4.2), trashedBytes: 0)]
     public var excludedPaths = ["~/Projects/arsip", "~/Library/Caches/penting"]
+    public var projectFolders = [ProjectFolder(path: "/Volumes/SSD/Proyek")]
     public var schedule = CleanSchedule(enabled: true)
     public var lastScheduledClean: ScheduledClean?
     /// Seconds per tile while a demo scan runs. Snapshots use 0.
@@ -126,7 +127,7 @@ public final class DemoCleanup: CleanupService {
                 item("Brave", 11.2, .permanent, id: "com.brave.Browser"), item("Safari", 7.4, .permanent, id: "com.apple.Safari"),
                 item("Spotify", 4.9, .permanent, id: "com.spotify.client"), item("Discord", 2.3, .permanent, id: "com.hnc.Discord"),
                 item("macOS", 3.8, .permanent), item("Log", 1.8, .permanent)]),
-            JunkGroup(kind: .project, state: .ready, items: [item("node_modules", 15.6, .trash), item("target", 9, .trash)]),
+            JunkGroup(kind: .project, state: .ready, items: [item("toko-online", 15.6, .trash), item("kasir", 9, .trash)]),
             JunkGroup(kind: .developer, state: .ready, items: [item("Gradle", 7.8, .permanent), item("Cargo", 4, .permanent)]),
             JunkGroup(kind: .installer, state: .ready, items: [item("Xcode.xip", 4.3, .trash)]),
             JunkGroup(kind: .aiTools, state: .ready, items: [item("Claude", 3.1, .permanent, id: "com.anthropic.claudefordesktop")]),
@@ -134,6 +135,15 @@ public final class DemoCleanup: CleanupService {
             JunkGroup(kind: .phoneBackup, state: .ready, items: [item("iPhone", 6.4, .trash, on: false)]),
             JunkGroup(kind: .mail, state: .ready, items: [item("Lampiran", 1.2, .trash, on: false)]),
         ]
+    }
+    /// A long list, most of it on another disk and some of it in use.
+    public static let projects: [JunkItem] = [
+        ("kasir", 29.4, true), ("toko-online", 18, false), ("absensi-kantor", 7.5, true), ("peta-kampus", 4.1, true),
+        ("website-portofolio-yang-namanya-panjang", 1.9, true), ("bot-telegram", 0.3, false),
+    ].map { name, size, isOld in
+        JunkItem(
+            id: name, name: name, paths: [URL(fileURLWithPath: "/Volumes/SSD/Proyek/\(name)/node_modules")], bytes: Demo.bytes(size),
+            method: .trash, suggested: isOld, isOnOtherDisk: true)
     }
     public func scan() async {
         isScanning = true
@@ -167,6 +177,12 @@ public final class DemoCleanup: CleanupService {
     public func putBack(_ result: CleanResult) async -> CleanResult { CleanResult() }
     public func exclude(_ path: String) { excludedPaths.append(path) }
     public func include(_ path: String) { excludedPaths.removeAll { $0 == path } }
+    public func addProjectFolder(_ url: URL) -> ProjectFolderAnswer {
+        guard !projectFolders.contains(where: { $0.path == url.path }) else { return .alreadyListed }
+        projectFolders.append(ProjectFolder(path: url.path))
+        return .added
+    }
+    public func removeProjectFolder(_ path: String) { projectFolders.removeAll { $0.path == path } }
     public func setSchedule(_ schedule: CleanSchedule) { self.schedule = schedule }
     public func openDiskAccessSettings() {}
     public func refreshDiskAccess() {}

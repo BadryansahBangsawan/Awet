@@ -62,6 +62,9 @@ struct WeeklyCleanTests {
         let project = home.appendingPathComponent("Projects/App")
         try makeFixtureFile(project.appendingPathComponent("package.json"), size: 10)
         let packages = try makeFixtureFile(project.appendingPathComponent("node_modules/a/package.json"))
+        for path in ["node_modules/a/package.json", "node_modules/a", "node_modules", "package.json"] {
+            try setModifiedDaysAgo(project.appendingPathComponent(path), 400)
+        }
         let service = week.service(projects: [project], running: { ["com.spotify.client"] })
         defer { service.setSchedule(CleanSchedule()) }
         service.setSchedule(mondayMorning)

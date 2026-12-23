@@ -14,6 +14,8 @@ final class FakeCleanup: CleanupService {
     var hasDiskAccess = true
     var history: [CleanRecord] = []
     var excludedPaths: [String] = []
+    var projectFolders: [ProjectFolder] = []
+    var answer = ProjectFolderAnswer.added
     var schedule = CleanSchedule()
     var lastScheduledClean: ScheduledClean?
 
@@ -45,6 +47,11 @@ final class FakeCleanup: CleanupService {
     }
     func exclude(_ path: String) {}
     func include(_ path: String) {}
+    func addProjectFolder(_ url: URL) -> ProjectFolderAnswer {
+        if answer == .added { projectFolders.append(ProjectFolder(path: url.path)) }
+        return answer
+    }
+    func removeProjectFolder(_ path: String) { projectFolders.removeAll { $0.path == path } }
     func setSchedule(_ schedule: CleanSchedule) {}
     func openDiskAccessSettings() {}
     func refreshDiskAccess() {}

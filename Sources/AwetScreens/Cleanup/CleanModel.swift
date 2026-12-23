@@ -1,4 +1,5 @@
 import AwetCore
+import AwetUI
 import Foundation
 import Observation
 
@@ -21,6 +22,11 @@ struct CleanReport {
     /// Bytes still sitting in the Trash. They are not free space.
     var trashedBytes: Int64 {
         max(0, result.trashedBytes - outcomes.filter(\.restored).reduce(0) { $0 + $1.trashed.bytes })
+    }
+
+    /// The part of it that still fills the disk of this Mac.
+    var trashedOnThisDisk: Int64 {
+        max(0, trashedBytes - outcomes.filter { !$0.restored }.flatMap(\.trashed).filter(\.isOnOtherDisk).bytes)
     }
 
     /// Permanent ones first, as in the design.
@@ -80,6 +86,10 @@ final class CleanModel {
     /// A kind asked for from outside, such as a search result, until it has been read and can be opened.
     private(set) var wanted: JunkKind?
     var isConfirming = false
+    /// The card with the folders projects are in, and the panel to add one.
+    var showsFolders = false
+    var picksFolder = false
+    var notice: Notice?
     private(set) var asked: [(JunkKind, [JunkItem])] = []
     private(set) var isCleaning = false
     private(set) var report: CleanReport?
@@ -221,18 +231,37 @@ final class CleanModel {
         drainCount += 1
     }
 
-    /// Drained bytes that free space at once; the rest goes to the Trash.
+    /// How far a kind has drained, 0...1.
+    private func share(_ kind: JunkKind, of items: [JunkItem]) -> Double {
+        let total = items.bytes
+        return total > 0 ? Double(min(drained[kind] ?? 0, total)) / Double(total) : 0
+    }
+
+    /// Drained bytes on this disk that free space at once; the rest goes to the Trash.
     var drainedByMethod: (freed: Int64, trashed: Int64) {
         var freed: Int64 = 0, trashed: Int64 = 0
         for (kind, items) in asked {
-            let total = items.bytes
-            guard total > 0, let gone = drained[kind] else { continue }
-            let permanent = items.filter { $0.method == .permanent }.bytes
-            let share = Double(min(gone, total)) / Double(total)
-            freed += Int64(Double(permanent) * share)
-            trashed += Int64(Double(total - permanent) * share)
+            let share = share(kind, of: items), here = items.onThisDisk
+            freed += Int64(Double(here.filter { $0.method == .permanent }.bytes) * share)
+            trashed += Int64(Double(here.filter { $0.method == .trash }.bytes) * share)
         }
         return (freed, trashed)
+    }
+
+    /// The sand of a kind in the tank: what is ticked on this disk, minus what has drained already.
+    func sand(_ group: JunkGroup) -> Int64 {
+        guard isCleaning else { return selected(in: group).onThisDisk.bytes }
+        guard let items = asked.first(where: { $0.0 == group.kind })?.1 else { return 0 }
+        return Int64(Double(items.onThisDisk.bytes) * (1 - share(group.kind, of: items)))
+    }
+
+    // MARK: Project folders
+
+    func addFolders(_ urls: [URL], _ service: any CleanupService) {
+        let answers = urls.map(service.addProjectFolder)
+        notice =
+            answers.contains(.tooBroad) ? Notice(text: t("Pilih folder yang isinya proyek aja"))
+            : answers.contains(.alreadyListed) ? Notice(text: t("Udah ada di daftar"), icon: .check) : nil
     }
 
     /// For snapshots and previews of the finished state.

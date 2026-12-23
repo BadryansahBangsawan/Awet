@@ -80,7 +80,7 @@ enum SearchCatalog {
         let (name, vessel, color, aliases): (String, VesselKind, Color, [String]) =
             switch kind {
             case .cache: (t("Cache"), .fileStack, .sand1, ["Log", "Sampah", "Junk", "Temporary files"])
-            case .project: (t("Proyek"), .folderCode, .sand2, ["Project", "Sisa proyek", "node_modules", "target", "Build"])
+            case .project: (t("Proyek"), .folderCode, .sand2, ["Project", "Sisa proyek", "Folder proyek", "node_modules", "target", "Build"])
             case .developer: (t("Developer"), .codeXml, .sand3, ["Pengembang", "Gradle", "Cargo", "npm", "Xcode", "Homebrew"])
             case .installer: (t("Installer"), .disc3, .sand4, ["Pemasang", "dmg", "pkg", "Xcode.xip"])
             case .aiTools: (t("Alat AI"), .bot, .sand5, ["AI tools", "Kecerdasan buatan", "Model"])

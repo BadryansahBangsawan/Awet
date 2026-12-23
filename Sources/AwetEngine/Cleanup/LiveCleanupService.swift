@@ -18,6 +18,7 @@ public final class LiveCleanupService: CleanupService {
     public var hasDiskAccess: Bool
     public var history: [CleanRecord]
     public var excludedPaths: [String]
+    public private(set) var projectFolders: [ProjectFolder] = []
     public var schedule: CleanSchedule
     public private(set) var lastScheduledClean: ScheduledClean?
 
@@ -31,7 +32,6 @@ public final class LiveCleanupService: CleanupService {
     private let scanEngine: ScanEngine
     private let cleaningEngine: CleaningEngine
     private let varFolderRoots: [URL]
-    private let projectFoldersProvider: () -> [URL]
     private let runningIdentifiersProvider: () -> Set<String>
     private let cleanupLog: CleanupLog
     private let engineCategories: Set<CleaningCategory>
@@ -123,14 +123,7 @@ public final class LiveCleanupService: CleanupService {
         self.beforeGroup = beforeGroup
         self.trashOperation = trashOperation
         self.schedulePollInterval = schedulePollInterval
-        if let projectFolders {
-            let normalized = ProjectFolders.normalized(projectFolders)
-            self.projectFoldersProvider = { normalized }
-        } else {
-            self.projectFoldersProvider = {
-                ProjectFolders.load(defaults: defaults, home: canonicalHome, fileManager: fileManager)
-            }
-        }
+        if let projectFolders { ProjectFolders.save(projectFolders, in: defaults) }
         let store = CleanRecordStore(fileURL: historyFileURL ?? CleanRecordStore.fileURL(home: canonicalHome))
         self.historyStore = store
         self.history = store.load()
@@ -141,6 +134,7 @@ public final class LiveCleanupService: CleanupService {
         self.hasDiskAccess = hasDiskAccess()
         self.disk = diskProvider()
         self.groups = JunkKind.allCases.map { JunkGroup(kind: $0) }
+        refreshProjectFolders()
         restartScheduleLoop()
     }
 
@@ -152,16 +146,16 @@ public final class LiveCleanupService: CleanupService {
         _ = await runScan()
     }
 
-    private func runScan() async -> ScanEnd {
+    private func runScan(_ kinds: [JunkKind] = JunkKind.allCases) async -> ScanEnd {
         scanTask?.cancel()
         let generation = UUID()
         scanGeneration = generation
-        isScanning = true
-        groups = JunkKind.allCases.map { JunkGroup(kind: $0) }
-        found = [:]
+        isScanning = kinds != [.project]
+        for index in groups.indices where kinds.contains(groups[index].kind) { groups[index] = JunkGroup(kind: groups[index].kind) }
+        found = found.filter { !kinds.contains($0.value.kind) }
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.performScan(generation: generation)
+            await self.performScan(kinds, generation: generation)
         }
         scanTask = task
         await task.value
@@ -172,8 +166,9 @@ public final class LiveCleanupService: CleanupService {
     }
 
     public func cancelScan() {
-        guard isScanning else { return }
-        scanTask?.cancel()
+        guard let scanTask else { return }
+        scanTask.cancel()
+        self.scanTask = nil
         stoppedGeneration = scanGeneration
         scanGeneration = UUID()
         isScanning = false
@@ -182,7 +177,7 @@ public final class LiveCleanupService: CleanupService {
         }
     }
 
-    private func performScan(generation: UUID) async {
+    private func performScan(_ kinds: [JunkKind], generation: UUID) async {
         refreshDiskAccess()
         refreshLists()
         guard hasDiskAccess else {
@@ -192,10 +187,24 @@ public final class LiveCleanupService: CleanupService {
         }
         let scanner = JunkScanner(
             home: home, engine: scanEngine, engineCategories: engineCategories, varFolderRoots: varFolderRoots,
-            projectRoots: projectFoldersProvider(), excludedPaths: excludedPaths, cleanupLog: cleanupLog, now: now()
+            projectRoots: projectRoots, excludedPaths: excludedPaths, cleanupLog: cleanupLog, now: now()
         )
-        for (index, kind) in JunkKind.allCases.enumerated() {
-            guard scanGeneration == generation else { return }
+        // Project folders hold millions of files and are often on another disk, so the rest does not wait for them.
+        async let projects: Void = scan(kinds.filter { $0 == .project }, with: scanner, generation: generation)
+        if kinds != [.project] {
+            await scan(kinds.filter { $0 != .project }, with: scanner, generation: generation)
+            if scanGeneration == generation {
+                lastScan = now()
+                isScanning = false
+                refreshDisk()
+            }
+        }
+        await projects
+    }
+
+    private func scan(_ kinds: [JunkKind], with scanner: JunkScanner, generation: UUID) async {
+        for kind in kinds {
+            guard scanGeneration == generation, let index = groups.firstIndex(where: { $0.kind == kind }) else { return }
             groups[index].state = .scanning
             if let beforeGroup { await beforeGroup(kind) }
             guard scanGeneration == generation else { return }
@@ -212,9 +221,6 @@ public final class LiveCleanupService: CleanupService {
             }
             groups[index] = JunkGroup(kind: kind, state: .ready, items: items)
         }
-        lastScan = now()
-        isScanning = false
-        refreshDisk()
     }
 
     private func isExcluded(_ item: JunkItem) -> Bool {
@@ -258,7 +264,7 @@ public final class LiveCleanupService: CleanupService {
         }
         let provider = runningIdentifiersProvider
         let cleaner = JunkCleaner(
-            home: home, engine: cleaningEngine, projectRoots: projectFoldersProvider(), excludedPaths: excludedPaths,
+            home: home, engine: cleaningEngine, projectRoots: projectRoots, excludedPaths: excludedPaths,
             cleanupLog: cleanupLog, trash: trashOperation, isUnattended: isUnattended,
             runningApps: { RunningApps(provider()) }
         )
@@ -353,6 +359,39 @@ public final class LiveCleanupService: CleanupService {
         excludedPaths = CleanupExclusions.paths(in: defaults)
     }
 
+    // MARK: - Project folders
+
+    private var projectRoots: [URL] { ProjectFolders.load(defaults: defaults, home: home, fileManager: fileManager) }
+
+    public func addProjectFolder(_ url: URL) -> ProjectFolderAnswer {
+        guard url.isFileURL, !ProjectFolders.isTooBroad(url, home: home) else { return .tooBroad }
+        let known = projectRoots
+        let next = ProjectFolders.normalized(known + [url])
+        guard next != known else { return .alreadyListed }
+        ProjectFolders.save(next, in: defaults)
+        refreshProjectFolders()
+        guard isScanning || lastScan != nil, !isCleaning, hasDiskAccess else { return .added }
+        // What is still being looked for starts over together with the projects.
+        let unfinished = isScanning ? groups.filter { $0.state != .ready }.map(\.kind) : []
+        let kinds = JunkKind.allCases.filter { $0 == .project || unfinished.contains($0) }
+        Task { _ = await runScan(kinds) }
+        return .added
+    }
+
+    public func removeProjectFolder(_ path: String) {
+        ProjectFolders.save(projectRoots.filter { $0.path != path }, in: defaults)
+        refreshProjectFolders()
+        guard let index = groups.firstIndex(where: { $0.kind == .project }) else { return }
+        let gone = groups[index].items.filter { $0.paths.contains { $0.path.hasPrefix(path + "/") } }
+        for item in gone { found[item.id] = nil }
+        groups[index].items.removeAll { gone.contains($0) }
+    }
+
+    private func refreshProjectFolders() {
+        let folders = projectRoots.map { ProjectFolder(path: $0.path, isReachable: fileManager.fileExists(atPath: $0.path)) }
+        if folders != projectFolders { projectFolders = folders }
+    }
+
     public func openDiskAccessSettings() {
         openSettings()
     }
@@ -363,11 +402,13 @@ public final class LiveCleanupService: CleanupService {
         hasDiskAccess = hasDiskAccessProvider()
         let saved = historyStore.load()
         if saved != history { history = saved }
+        refreshProjectFolders()
     }
 
     private func refreshLists() {
         excludedPaths = CleanupExclusions.paths(in: defaults)
         history = historyStore.load()
+        refreshProjectFolders()
     }
 
     private func refreshDisk() {

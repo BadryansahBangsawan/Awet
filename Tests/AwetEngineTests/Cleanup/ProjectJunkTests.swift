@@ -63,6 +63,44 @@ import Foundation
         #expect(finder().evaluate(venv, roots: [root]).isAccepted)
     }
 
+    // MARK: - One project, one item
+
+    @Test func theFoldersOfOneRepositoryBelongTogether() async throws {
+        let shop = try project("shop", files: ["package.json": "{}", ".gitignore": "node_modules/\ntarget/\n"])
+        let core = try folder(shop, "apps/core", files: ["Cargo.toml": "[package]\n"])
+        try gitCommitAll(shop)
+        let packages = try npmModules(in: shop)
+        let build = try folder(core, "target", files: ["CACHEDIR.TAG": "x", "debug/app": String(repeating: "b", count: 40_960)])
+        let plain = try project("group/plain", files: ["package.json": "{}"])
+        let web = try npmModules(in: plain.appendingPathComponent("packages/web"))
+        try write(["package.json": "{}"], into: plain.appendingPathComponent("packages/web"))
+
+        let found = try await finder().scan(roots: [root]).projects
+
+        #expect(found.map(\.folder.path) == [shop.path, plain.path])
+        #expect(found.first?.artifacts.map(\.url.path) == [build.path, packages.path])
+        #expect(found.last?.artifacts.map(\.url.path) == [web.path])
+        #expect(found.first?.bytes == found.first?.artifacts.reduce(0) { $0 + $1.size })
+    }
+
+    @Test func aProjectIsAsRecentAsItsNewestFileOrBuild() async throws {
+        func aged(_ name: String, touch: String?) throws {
+            let app = try project(name, files: ["package.json": "{}", "src/deep/main.js": "1", ".DS_Store": "x"])
+            _ = try npmModules(in: app)
+            let everything = try #require(fileManager.enumerator(at: app, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }
+            for url in everything + [app] where url.lastPathComponent != ".DS_Store" { try setModifiedDaysAgo(url, 60) }
+            if let touch { try setModifiedDaysAgo(app.appendingPathComponent(touch), 2) }
+        }
+        try aged("a-old", touch: nil)
+        try aged("b-edited", touch: "src/deep/main.js")
+        try aged("c-built", touch: "node_modules/left-pad")
+
+        let found = try await finder().scan(roots: [root]).projects.sorted { $0.folder.path < $1.folder.path }
+
+        let days = found.map { project in project.lastUsed.map { Int((-$0.timeIntervalSinceNow / 86_400).rounded()) } }
+        #expect(days == [60, 2, 2])
+    }
+
     // MARK: - Rejected: not provably generated
 
     @Test func rejectsNodeModulesWithoutPackageJSON() throws {
@@ -322,9 +360,3 @@ private struct UnavailableGit: ProjectGitInspecting {
     func status(ofItemAt relativePath: String, inRepository repository: URL) -> ProjectGitStatus { .unavailable }
 }
 
-private extension ProjectArtifactEvaluation {
-    var isAccepted: Bool {
-        if case .accepted = self { return true }
-        return false
-    }
-}

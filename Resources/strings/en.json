@@ -1406,7 +1406,6 @@
   "Git masih mencatat file di dalamnya.": "Git still tracks files inside it.",
   "Git nggak mengabaikan folder ini.": "Git does not ignore this folder.",
   "Git nggak bisa memastikan folder ini diabaikan.": "Git could not confirm that this folder is ignored.",
-  "Folder ini dibuat ulang sama tool-nya.": "The tool makes this folder again.",
   "Cadangan perangkat kamu, jadi nggak dicentang otomatis.": "A backup of your device, so it is not ticked for you.",
   "Folder yang mau discan nggak ketemu.": "The folders to scan were not found.",
   "Folder ini nggak bisa dibaca.": "This folder could not be read.",
@@ -1453,5 +1452,14 @@
   "Total ditulis %@. Nyala %@ jam, %@ kali mati mendadak, %@ data rusak.": "%@ written in total. On for %@ hours, %@ sudden power losses, %@ data errors.",
   "Turun pas layar dibuka": "Drains once lid is open",
   "Angka macOS telat": "macOS number is late",
-  "Dokumen": "Documents"
+  "Dokumen": "Documents",
+  "%@. Proyeknya baru dipakai, jadi nggak dicentang otomatis.": "%@. You used this project recently, so it is not ticked.",
+  "%@. Dibikin ulang pas proyeknya dibuka lagi.": "%@. Made again when you open the project.",
+  "Proyek kamu di folder mana?": "Where are your projects?",
+  "Tarik foldernya ke sini, atau pilih sendiri": "Drop the folder here, or pick it yourself",
+  "Folder proyek": "Project folders",
+  "Pilih folder yang isinya proyek aja": "Pick a folder that only holds projects",
+  "Jangan cari di %@ lagi": "Stop looking in %@",
+  "Nggak kebaca, disknya dicabut?": "Cannot be read. Disk unplugged?",
+  "Bisa semenit kalau isinya banyak. Yang lain udah bisa dikuras.": "Large folders take about a minute. The rest is ready to clean."
 }

@@ -33,7 +33,7 @@ struct JunkCleaner {
             }
             switch entry.source {
             case .files(let files): await remove(files, of: entry, &outcome)
-            case .project(let artifact): await remove(artifact, of: entry, &outcome)
+            case .project(let artifacts): await remove(artifacts, of: entry, &outcome)
             case .backup(let backup): await remove(backup, of: entry, &outcome)
             }
         }
@@ -87,24 +87,30 @@ struct JunkCleaner {
 
     // MARK: - Project folders
 
-    private func remove(_ artifact: ProjectArtifact, of entry: FoundItem, _ outcome: inout Outcome) async {
+    private func remove(_ artifacts: [ProjectArtifact], of entry: FoundItem, _ outcome: inout Outcome) async {
         let finder = ProjectJunkFinder(
             cleanupLog: cleanupLog, git: GitCommandLine(homeDirectory: home), excludedPaths: excludedPaths
         )
         let roots = projectRoots
-        let destination = LockedBox<String?>(nil)
+        let destinations = LockedBox<[URL: String]>([:])
         let trash = trash
         let report = await runDetached {
-            finder.moveToTrash([artifact], roots: roots) { url in
+            finder.moveToTrash(artifacts, roots: roots) { url in
                 let path = try trash(url)
-                destination.withLock { $0 = path }
+                destinations.withLock { $0[url] = path }
             }
         }
-        if report.moved.isEmpty {
-            let reason = report.failures.first?.reason?.text ?? t("Folder proyek ini gagal dipindah ke Tong Sampah.")
-            fail(artifact.url.path, reason, &outcome)
-        } else {
-            trashed(entry, at: artifact.url, to: destination.withLock { $0 }, &outcome)
+        for failure in report.failures {
+            fail(failure.url.path, failure.reason?.text ?? t("Folder proyek ini gagal dipindah ke Tong Sampah."), &outcome)
+        }
+        for artifact in report.moved {
+            trashed(artifact.size, entry.kind, at: artifact.url, to: destinations.withLock { $0[artifact.url] }, &outcome)
+        }
+        let left = artifacts.filter { artifact in report.failures.contains { $0.url == artifact.url } }
+        if left.isEmpty {
+            outcome.gone.insert(entry.item.id)
+        } else if left.count < artifacts.count {
+            outcome.shrunk.append(entry.keeping(left))
         }
     }
 
@@ -125,19 +131,19 @@ struct JunkCleaner {
         )
         let removal = try? await service.trash([backup])
         if removal?.removedPaths.contains(backup.url.path) == true {
-            trashed(entry, at: backup.url, to: destination.withLock { $0 }, &outcome)
+            outcome.gone.insert(entry.item.id)
+            trashed(entry.item.bytes, entry.kind, at: backup.url, to: destination.withLock { $0 }, &outcome)
         } else {
             fail(backup.url.path, t("Cadangan ini berubah atau nggak bisa dipindah. Scan ulang dulu."), &outcome)
         }
     }
 
-    private func trashed(_ entry: FoundItem, at url: URL, to destination: String?, _ outcome: inout Outcome) {
-        outcome.gone.insert(entry.item.id)
-        outcome.result.trashedBytes = outcome.result.trashedBytes.saturatedSum(entry.item.bytes)
-        count(entry.item.bytes, entry.kind, &outcome)
+    private func trashed(_ bytes: Int64, _ kind: JunkKind, at url: URL, to destination: String?, _ outcome: inout Outcome) {
+        outcome.result.trashedBytes = outcome.result.trashedBytes.saturatedSum(bytes)
+        count(bytes, kind, &outcome)
         guard let destination else { return }
         outcome.result.trashed[url] = URL(fileURLWithPath: destination)
-        outcome.trashedSizes[url] = entry.item.bytes
+        outcome.trashedSizes[url] = bytes
     }
 }
 

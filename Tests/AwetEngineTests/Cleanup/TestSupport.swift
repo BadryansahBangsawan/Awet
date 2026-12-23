@@ -168,7 +168,7 @@ func makeCleanupService(
     sandbox: TestSandbox,
     defaults: UserDefaults,
     varFolderRoots: [URL] = [],
-    projectFolders: [URL] = [],
+    projectFolders: [URL]? = [],
     engineCategories: Set<CleaningCategory>? = nil,
     runningIdentifiers: @escaping () -> Set<String> = { [] },
     hasDiskAccess: @escaping () -> Bool = { true },

@@ -73,6 +73,8 @@ enum ProjectArtifactRejection: Equatable, Sendable {
 enum ProjectArtifactEvaluation: Equatable, Sendable {
     case accepted(kind: String, project: URL, evidence: [String], git: ProjectArtifactGitState)
     case rejected(ProjectArtifactRejection)
+
+    var isAccepted: Bool { if case .accepted = self { true } else { false } }
 }
 
 struct ProjectArtifactSkip: Identifiable, Hashable, Sendable {
@@ -81,12 +83,24 @@ struct ProjectArtifactSkip: Identifiable, Hashable, Sendable {
     var id: URL { url }
 }
 
+/// Everything one project leaves behind: its repository, or the highest folder with a project file.
+struct ProjectLeftovers: Sendable {
+    let folder: URL
+    /// The largest first.
+    let artifacts: [ProjectArtifact]
+    /// The newest change to its own files or its build folders.
+    let lastUsed: Date?
+
+    var bytes: Int64 { artifacts.reduce(Int64(0)) { $0.saturatedSum($1.size) } }
+}
+
 struct ProjectJunkScanResult: Sendable {
     let roots: [URL]
     let artifacts: [ProjectArtifact]
+    /// The same folders per project, the largest project first.
+    let projects: [ProjectLeftovers]
     /// Folders with an artifact name that failed a check, with the reason.
     let skipped: [ProjectArtifactSkip]
-
 }
 
 struct ProjectJunkTrashReport: Sendable {
@@ -418,84 +432,112 @@ struct ProjectJunkFinder: Sendable {
         roots: [URL]
     ) async throws -> ProjectJunkScanResult {
         let normalizedRoots = ProjectFolders.normalized(roots)
-        var candidates: [URL] = []
-        var visited = 0
-        for root in normalizedRoots {
-            try Task.checkCancellation()
-            guard let enumerator = FileManager().enumerator(
-                at: root,
-                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-                options: [.skipsPackageDescendants],
-                errorHandler: { _, _ in true }
-            ) else { continue }
-            while let url = enumerator.nextObject() as? URL {
-                visited += 1
-                if visited % 500 == 0 {
-                    try Task.checkCancellation()
-                }
-                let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-                if values?.isSymbolicLink == true { enumerator.skipDescendants(); continue }
-                guard values?.isDirectory == true else { continue }
-                let name = url.lastPathComponent
-                if name == ".git" || name == ".Trash" || name == ".Trashes" { enumerator.skipDescendants(); continue }
-                if ArtifactRules.isArtifactName(name) {
-                    enumerator.skipDescendants()
-                    candidates.append(url.standardizedFileURL)
-                    continue
-                }
-                if enumerator.level >= maxDepth { enumerator.skipDescendants() }
-            }
-        }
+        let (candidates, newestFile) = look(through: normalizedRoots)
+        try Task.checkCancellation()
 
-        var artifacts: [ProjectArtifact] = []
-        var skipped: [ProjectArtifactSkip] = []
-        var accepted: [(url: URL, kind: String, project: URL, evidence: [String], git: ProjectArtifactGitState)] = []
-        for candidate in candidates {
-            try Task.checkCancellation()
-            switch evaluate(candidate, roots: normalizedRoots) {
-            case .accepted(let kind, let project, let evidence, let git):
-                accepted.append((candidate, kind, project, evidence, git))
-            case .rejected(let reason):
-                skipped.append(ProjectArtifactSkip(url: candidate, reason: reason))
-            }
-        }
-
-        // Size the accepted folders a few at a time.
-        let acceptedURLs = accepted.map(\.url)
-        let sized = try await withThrowingTaskGroup(of: (Int, Int64, Date?).self) { group in
-            var results: [(Int, Int64, Date?)] = []
-            var next = 0
-            while next < min(4, acceptedURLs.count) {
-                let index = next, url = acceptedURLs[index]
+        // Every folder costs two git calls, so a few run at a time.
+        let checked = try await withThrowingTaskGroup(of: (URL, ProjectArtifactEvaluation).self) { group in
+            var results: [(URL, ProjectArtifactEvaluation)] = []
+            var waiting = candidates.makeIterator()
+            func startNext() {
+                guard let url = waiting.next() else { return }
                 group.addTask {
                     try Task.checkCancellation()
-                    return (index, Self.reclaimableSize(of: url), Self.modificationDate(of: url))
+                    return (url, evaluate(url, roots: normalizedRoots))
                 }
-                next += 1
             }
+            for _ in 0..<6 { startNext() }
             while let result = try await group.next() {
                 results.append(result)
-                if next < acceptedURLs.count {
-                    let index = next, url = acceptedURLs[index]
-                    group.addTask {
-                        try Task.checkCancellation()
-                        return (index, Self.reclaimableSize(of: url), Self.modificationDate(of: url))
-                    }
-                    next += 1
-                }
+                startNext()
             }
             return results
         }
-        for (index, size, modified) in sized where size > 0 {
-            let item = accepted[index]
-            artifacts.append(ProjectArtifact(
-                url: item.url, project: item.project, kind: item.kind, evidence: item.evidence,
-                git: item.git, size: size, modifiedAt: modified
-            ))
+
+        let accepted = checked.filter { $0.1.isAccepted }.map(\.0)
+        let sizes = Dictionary(uniqueKeysWithValues: zip(accepted, FileSizeCalculator.directorySizes(of: accepted)))
+        try Task.checkCancellation()
+        var artifacts: [ProjectArtifact] = []
+        var skipped: [ProjectArtifactSkip] = []
+        for (url, evaluation) in checked {
+            switch evaluation {
+            case .accepted(let kind, let project, let evidence, let git):
+                guard let size = sizes[url], size > 0 else { continue }
+                artifacts.append(ProjectArtifact(
+                    url: url, project: project, kind: kind, evidence: evidence, git: git, size: size, modifiedAt: Self.lastBuild(in: url)))
+            case .rejected(let reason):
+                skipped.append(ProjectArtifactSkip(url: url, reason: reason))
+            }
         }
         artifacts.sort { $0.size == $1.size ? $0.url.path < $1.url.path : $0.size > $1.size }
         skipped.sort { $0.url.path < $1.url.path }
-        return ProjectJunkScanResult(roots: normalizedRoots, artifacts: artifacts, skipped: skipped)
+        return ProjectJunkScanResult(
+            roots: normalizedRoots, artifacts: artifacts,
+            projects: Self.grouped(artifacts, roots: normalizedRoots, newestFile: newestFile), skipped: skipped)
+    }
+
+    /// Folders that count as one file in Finder: nobody builds inside them.
+    private static let packageEndings = [".app", ".framework", ".bundle", ".xcodeproj", ".xcworkspace", ".photoslibrary", ".plugin"]
+
+    /// Build folders by name, and the newest file directly in each other folder, which tells what is in use.
+    private func look(through roots: [URL]) -> (candidates: [URL], newestFile: [String: Date]) {
+        struct Part {
+            var candidates: [URL] = []
+            var newestFile: [String: Date] = [:]
+        }
+        let parts = FolderReader.read(roots.map(\.path), collecting: Part()) { part, place, entry in
+            guard entry.kind == .folder else {
+                // Finder writes .DS_Store when a folder is only looked at.
+                if entry.kind == .file, entry.name != ".DS_Store", let date = entry.modified,
+                   date > part.newestFile[place.folder] ?? .distantPast { part.newestFile[place.folder] = date }
+                return false
+            }
+            if [".git", ".Trash", ".Trashes"].contains(entry.name) { return false }
+            if ArtifactRules.isArtifactName(entry.name) {
+                part.candidates.append(URL(fileURLWithPath: place.folder + "/" + entry.name, isDirectory: true).standardizedFileURL)
+                return false
+            }
+            return place.level < maxDepth && !Self.packageEndings.contains { entry.name.hasSuffix($0) }
+        }
+        // One worker reads a whole folder, so no folder is in two parts.
+        return (parts.flatMap(\.candidates), parts.reduce(into: [:]) { $0.merge($1.newestFile) { max($0, $1) } })
+    }
+
+    // MARK: Projects
+
+    private static func grouped(
+        _ artifacts: [ProjectArtifact], roots: [URL], newestFile: [String: Date]
+    ) -> [ProjectLeftovers] {
+        var folders: [String: URL] = [:]
+        var members: [URL: [ProjectArtifact]] = [:]
+        for artifact in artifacts {
+            let folder = folders[artifact.project.path] ?? projectFolder(of: artifact.project, roots: roots)
+            folders[artifact.project.path] = folder
+            members[folder, default: []].append(artifact)
+        }
+        var lastEdit: [String: Date] = [:]
+        let known = Set(members.keys.map(\.path))
+        for (path, date) in newestFile {
+            var current = path
+            while current.count > 1, !known.contains(current) { current = (current as NSString).deletingLastPathComponent }
+            if known.contains(current), date > lastEdit[current] ?? .distantPast { lastEdit[current] = date }
+        }
+        return members.map { folder, artifacts in
+            ProjectLeftovers(
+                folder: folder, artifacts: artifacts,
+                lastUsed: (artifacts.compactMap(\.modifiedAt) + [lastEdit[folder.path]].compactMap { $0 }).max())
+        }
+        .sorted { $0.bytes == $1.bytes ? $0.folder.path < $1.folder.path : $0.bytes > $1.bytes }
+    }
+
+    /// The nearest repository, else the highest folder with a project file, never above the picked folder.
+    private static func projectFolder(of folder: URL, roots: [URL]) -> URL {
+        guard let root = roots.first(where: { folder.path == $0.path || folder.path.hasPrefix($0.path + "/") }) else { return folder }
+        var line = [folder]
+        while let last = line.last, last.path != root.path { line.append(last.deletingLastPathComponent()) }
+        if let repository = line.first(where: { ArtifactRules.lexists($0.appendingPathComponent(".git")) }) { return repository }
+        let fileManager = FileManager()
+        return line.last { $0.path != root.path && isProject($0, fileManager: fileManager) } ?? folder
     }
 
     /// Re-checks every folder, then moves the ones that still qualify to the Trash.
@@ -574,13 +616,13 @@ struct ProjectJunkFinder: Sendable {
         return nil
     }
 
-    /// Space you get back. Files that pnpm's store still holds do not count.
-    static func reclaimableSize(of folder: URL) -> Int64 {
-        FileSizeCalculator.directorySize(of: folder)
-    }
-
-    private static func modificationDate(of url: URL) -> Date? {
-        try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    /// A build writes a level below its folder ("target/debug"), so that level counts too.
+    private static func lastBuild(in folder: URL) -> Date? {
+        let inside = (try? FileManager().contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        return ([folder] + inside.filter { $0.lastPathComponent != ".DS_Store" }).compactMap {
+            try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        }.max()
     }
 }
 
@@ -604,6 +646,24 @@ enum ProjectFolders {
             return fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
         }
         return normalized(existing)
+    }
+
+    static func save(_ folders: [URL], in defaults: UserDefaults) {
+        defaults.set(normalized(folders).map(\.path), forKey: defaultsKey)
+    }
+
+    /// Folders that hold much more than projects: everything of the user, of an app or of macOS.
+    static func isTooBroad(_ folder: URL, home: URL) -> Bool {
+        let path = folder.resolvingSymlinksInPath().standardizedFileURL.path
+        let home = home.resolvingSymlinksInPath().standardizedFileURL.path
+        if path == "/" || path == "/Volumes" || path == home || home.hasPrefix(path + "/") { return true }
+        return ["/System", "/Library", "/Applications", home + "/Library"].contains { path == $0 || path.hasPrefix($0 + "/") }
+    }
+
+    static func isOnOtherDisk(_ folder: URL, home: URL) -> Bool {
+        var disk = stat(), own = stat()
+        guard stat(folder.path, &disk) == 0, stat(home.path, &own) == 0 else { return false }
+        return disk.st_dev != own.st_dev
     }
 
     /// Resolved, de-duplicated, without `/` and without folders nested in another one.

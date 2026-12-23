@@ -60,17 +60,25 @@ struct JunkScanner {
         let finder = ProjectJunkFinder(
             cleanupLog: cleanupLog, git: GitCommandLine(homeDirectory: home), excludedPaths: excludedPaths)
         guard let result = try? await finder.scan(roots: projectRoots) else { return [] }
-        return result.artifacts.map { artifact in
-            FoundItem(
+        return result.projects.map { project in
+            let isRecent = project.lastUsed.map { now.timeIntervalSince($0) < Self.projectIsQuietAfter } ?? true
+            let kinds = Set(project.artifacts.map(\.kind)).sorted().joined(separator: ", ")
+            return FoundItem(
                 JunkItem(
-                    id: "project|\(artifact.url.path)", name: artifact.url.lastPathComponent, paths: [artifact.url],
-                    bytes: artifact.size, method: .trash, suggested: true,
-                    note: t("Folder ini dibuat ulang sama tool-nya.")
+                    id: "project|\(project.folder.path)", name: project.folder.lastPathComponent,
+                    paths: project.artifacts.map(\.url), bytes: project.bytes, method: .trash, suggested: !isRecent,
+                    note: isRecent
+                        ? t("%@. Proyeknya baru dipakai, jadi nggak dicentang otomatis.", kinds)
+                        : t("%@. Dibikin ulang pas proyeknya dibuka lagi.", kinds),
+                    isOnOtherDisk: ProjectFolders.isOnOtherDisk(project.folder, home: home)
                 ),
-                kind: .project, source: .project(artifact)
+                kind: .project, source: .project(project.artifacts)
             )
         }
     }
+
+    /// A project nobody touched this long can wait for its packages when it is opened again.
+    private static let projectIsQuietAfter: TimeInterval = 14 * 24 * 60 * 60
 
     private func phoneBackups() async -> [FoundItem] {
         let excluded = excludedPaths

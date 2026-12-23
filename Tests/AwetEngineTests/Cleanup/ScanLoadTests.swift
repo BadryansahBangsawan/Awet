@@ -90,7 +90,7 @@ struct ScanLoadTests {
         #expect(service.groups.first?.state == .scanning, "the walk has to be on its way")
         service.cancelScan()
         #expect(!service.isScanning)
-        #expect(service.groups.allSatisfy { $0.state == .waiting && $0.items.isEmpty })
+        #expect(service.groups.filter { $0.kind != .project }.allSatisfy { $0.state == .waiting && $0.items.isEmpty })
         let stopped = processorSeconds()
         await scan.value
         try await Task.sleep(for: .seconds(2))

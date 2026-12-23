@@ -84,6 +84,8 @@ extension DiskSpace {
 
 extension Array where Element == JunkItem {
     var bytes: Int64 { reduce(0) { $0 + $1.bytes } }
+    /// Only these fill or free the disk the tank shows.
+    var onThisDisk: [JunkItem] { filter { !$0.isOnOtherDisk } }
 }
 
 extension JunkKind {

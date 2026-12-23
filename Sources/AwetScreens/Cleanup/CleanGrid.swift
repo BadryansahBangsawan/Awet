@@ -41,13 +41,16 @@ struct CleanGrid: View {
         let locked = group.state == .needsDiskAccess
         let known = group.state == .ready || (group.state == .scanning && bytes > 0)
         let on = !selected.isEmpty || model.isCleaning
-        let title = locked ? t("Perlu izin") : known ? (bytes > 0 ? Fmt.bytes(bytes) : "0 GB") : ""
+        let isMissingFolder = kind == .project && group.state == .ready && service.projectFolders.isEmpty
+        // Project folders are still being read while the rest can be used already.
+        let isReading = group.state == .scanning && !service.isScanning
+        let title = locked ? t("Perlu izin") : isMissingFolder ? t("Pilih folder") : isReading ? t("Lagi dicari...") : known ? (bytes > 0 ? Fmt.bytes(bytes) : "0 GB") : ""
         let action: (() -> Void)? =
             model.isCleaning ? nil
             : locked ? { service.openDiskAccessSettings() }
             : group.state == .ready ? { model.opened = kind } : nil
         return ShelfTile(
-            title, word: known || locked ? kind.title : "",
+            title, word: known || locked || isReading ? kind.title : "",
             titleColor: on || service.isScanning ? .ink : .ink2, size: size, objectSize: CGSize(width: 93, height: 93),
             label: [kind.title, title].filter { !$0.isEmpty }.joined(separator: ", "),
             hint: locked ? t("Buka Setelan Mac buat kasih akses disk") : kind.explanation, action: action
@@ -62,9 +65,10 @@ struct CleanGrid: View {
     @ViewBuilder private func corner(_ group: JunkGroup, selected: [JunkItem]) -> some View {
         if group.state == .needsDiskAccess {
             Icon(.lock, size: 18, color: .floatText)
+        } else if group.state == .scanning {
+            Spinner(size: 19)
         } else if service.isScanning {
             switch group.state {
-            case .scanning: Spinner(size: 19)
             case .ready: Icon(.check, size: 20, color: .waterText).accessibilityLabel(t("Selesai dicari"))
             default: EmptyView()
             }
@@ -91,7 +95,7 @@ struct CleanGrid: View {
         let nothing = model.selected(in: service.groups).isEmpty
         if service.isScanning {
             HeroTile(t("Berhenti"), icon: .x, size: size) { service.cancelScan() }
-        } else if nothing && !model.isCleaning && service.groups.contains(where: { $0.state == .waiting || $0.state == .scanning }) {
+        } else if nothing && !model.isCleaning && service.groups.contains(where: { $0.state == .waiting }) {
             HeroTile(t("Cari lagi"), icon: .refreshCw, size: size, action: rescan)
         } else {
             HeroTile(t("Kuras"), icon: .brushCleaning, size: size, isBusy: model.isCleaning) { model.ask(service.groups) }

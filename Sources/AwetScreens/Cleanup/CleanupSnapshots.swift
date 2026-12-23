@@ -28,6 +28,40 @@ enum CleanupSnapshots {
             model.opened = .cache
             return (model, DemoCleanup())
         }
+        window(registry, "rincian-proyek") {
+            let model = CleanModel(), cleanup = DemoCleanup()
+            model.opened = .project
+            cleanup.groups[1].items = DemoCleanup.projects
+            return (model, cleanup)
+        }
+        window(registry, "rincian-proyek-tanpa-folder") {
+            let (model, cleanup) = withoutFolders()
+            model.opened = .project
+            return (model, cleanup)
+        }
+        window(registry, "rincian-proyek-folder") {
+            let model = CleanModel(), cleanup = DemoCleanup()
+            model.opened = .project
+            model.showsFolders = true
+            cleanup.groups[1].items = DemoCleanup.projects
+            cleanup.projectFolders = [
+                ProjectFolder(path: NSHomeDirectory() + "/Kerjaan"),
+                ProjectFolder(path: "/Volumes/SSD punya studio/Arsip kerjaan/Klien lama dan proyek kampus", isReachable: false),
+            ]
+            return (model, cleanup)
+        }
+        window(registry, "rincian-proyek-baca") {
+            let model = CleanModel(), cleanup = DemoCleanup()
+            model.opened = .project
+            cleanup.groups[1] = JunkGroup(kind: .project, state: .scanning)
+            return (model, cleanup)
+        }
+        window(registry, "bersihkan-tanpa-folder") { withoutFolders() }
+        window(registry, "bersihkan-baca-proyek") {
+            let cleanup = DemoCleanup()
+            cleanup.groups[1] = JunkGroup(kind: .project, state: .scanning)
+            return (CleanModel(), cleanup)
+        }
         window(registry, "bersihkan-memindai") {
             var groups = JunkKind.allCases.map { JunkGroup(kind: $0) }
             groups[0] = DemoCleanup.full[0]
@@ -67,6 +101,13 @@ enum CleanupSnapshots {
                 DemoDuplicates.sample("Rekaman rapat mingguan yang namanya panjang banget \(i).mov", gigabytes: 1250, copies: 6)
             })
         }
+    }
+
+    private static func withoutFolders() -> (CleanModel, DemoCleanup) {
+        let cleanup = DemoCleanup()
+        cleanup.projectFolders = []
+        cleanup.groups[1].items = []
+        return (CleanModel(), cleanup)
     }
 
     private static func map(

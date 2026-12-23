@@ -86,7 +86,7 @@ struct CleanModelTests {
         model.ask(service.groups)
         await model.confirm(service)
         await model.putBack(.project, service)
-        #expect(Set(service.putBackRequests.first?.trashed.keys.map(\.lastPathComponent) ?? []) == ["node_modules", "target"])
+        #expect(Set(service.putBackRequests.first?.trashed.keys.map(\.lastPathComponent) ?? []) == ["toko-online", "kasir"])
         #expect(gigabytes(model.report?.trashedBytes ?? 0) == 4.3)
         await model.putBack(.project, service)
         #expect(service.putBackRequests.count == 1)
@@ -108,7 +108,7 @@ struct CleanModelTests {
         let asked = model.askedItems
         await model.confirm(service)
         let all = try #require(model.report?.restorable(.project)?.trashed)
-        let stuck = try #require(all.keys.first { $0.lastPathComponent == "target" })
+        let stuck = try #require(all.keys.first { $0.lastPathComponent == "kasir" })
         let before = try #require(model.report?.trashedBytes)
         let bytes = try #require(asked.first { $0.paths.contains(stuck) }?.bytes)
         let whole = try #require(model.report?.outcomes.first { $0.kind == .project }?.trashed.bytes)
@@ -196,6 +196,38 @@ struct CleanModelTests {
         model.opened = .project
         model.openWanted([JunkGroup(kind: .cache, state: .ready)])
         #expect(model.opened == .project)
+    }
+
+    @Test func whatIsOnAnotherDiskIsCleanedButNeverFillsTheTank() async throws {
+        let model = model(), service = FakeCleanup()
+        let far = JunkItem(
+            id: "far", name: "far", paths: [URL(fileURLWithPath: "/Volumes/SSD/far/target")], bytes: 400_000_000_000, method: .trash,
+            suggested: true, isOnOtherDisk: true)
+        let near = try #require(service.groups[1].items.first)
+        service.groups = [JunkGroup(kind: .project, state: .ready, items: [far, near])]
+        #expect(model.sand(service.groups[0]) == near.bytes)
+
+        model.ask(service.groups)
+        #expect(model.askedTrash == far.bytes + near.bytes)
+        await model.confirm(service)
+
+        #expect(model.report?.trashedBytes == far.bytes + near.bytes)
+        #expect(model.report?.trashedOnThisDisk == near.bytes)
+        await model.putBack(.project, service)
+        #expect(model.report?.trashedOnThisDisk == 0)
+    }
+
+    @Test func pickingAFolderSaysWhyItWasNotTaken() {
+        let model = model(), service = FakeCleanup()
+        let folder = URL(fileURLWithPath: "/Volumes/SSD/Proyek")
+        model.addFolders([folder], service)
+        #expect(service.projectFolders.map(\.path) == [folder.path] && model.notice == nil)
+        service.answer = .alreadyListed
+        model.addFolders([folder], service)
+        let listed = model.notice
+        service.answer = .tooBroad
+        model.addFolders([folder], service)
+        #expect(listed != nil && model.notice != nil && listed != model.notice)
     }
 
     @Test func aSearchOverTheDoneScreenKeepsWhatCanBePutBack() async {
