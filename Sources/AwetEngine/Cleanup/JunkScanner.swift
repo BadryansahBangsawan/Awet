@@ -24,7 +24,7 @@ struct JunkScanner {
             return await projects()
         case .developer:
             return await engineItems([.xcodeJunk, .brewCache, .nodeCache, .dockerCache], kind: kind)
-                + detached { places.scanDeveloperCaches() }
+                + detached { places.scanDeveloperCaches() + places.scanOldTools(projects: projectRoots) }
         case .installer:
             return await engineItems([.installers], kind: kind)
         case .aiTools:

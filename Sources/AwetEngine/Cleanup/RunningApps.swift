@@ -59,13 +59,18 @@ struct RunningApps: Sendable {
 
     /// Coding tools and the Android emulator run without an app of their own.
     private static func commandLineTools() -> Set<String> {
+        Set(executables().compactMap(tool(atPath:)))
+    }
+
+    /// The program of every process.
+    static func executables() -> [String] {
         var pids = [pid_t](repeating: 0, count: 8192)
         let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
         guard count > 0 else { return [] }
-        var found: Set<String> = []
+        var found: [String] = []
         var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         for pid in pids.prefix(Int(count)) where proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 {
-            if let tool = tool(atPath: String(cString: buffer)) { found.insert(tool) }
+            found.append(String(cString: buffer))
         }
         return found
     }

@@ -183,6 +183,19 @@ struct NewJunkScanner: Sendable {
         return items
     }
 
+    /// Never ticked: a project outside the picked folders may still need one.
+    func scanOldTools(projects: [URL]) -> [FoundItem] {
+        OldToolVersions(home: home).leftovers(projects: projects).compactMap { old in
+            let sizes = old.places.map { FileSizeCalculator.privateSize(of: $0) ?? 0 }
+            let bytes = sizes.reduce(0, +)
+            guard bytes > 0 else { return nil }
+            let item = JunkItem(
+                id: "tool|\(old.places[0].path)", name: old.name, paths: old.places, bytes: bytes, method: .trash,
+                suggested: false, note: old.note)
+            return FoundItem(item, kind: .developer, sizes: sizes, category: .xcodeJunk)
+        }
+    }
+
     // MARK: - Android emulators
 
     func scanAndroidAVD() -> [FoundItem] {

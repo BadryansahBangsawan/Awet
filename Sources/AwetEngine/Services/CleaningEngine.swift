@@ -98,6 +98,7 @@ actor CleaningEngine {
         var result = CleaningResult()
         let exclusions = self.exclusions()
         lazy var openAgents = OpenAgentSessions.read(home: homeDirectory.path)
+        lazy var tools = OldToolVersions(home: homeDirectory)
 
         for item in items {
             if unattended && item.isActionItem {
@@ -225,6 +226,15 @@ actor CleaningEngine {
                 }
             }
 
+            // The tool may have switched to this version since the scan.
+            if tools.owns(item.path), !tools.isLeftover(item.path) || !item.movesToTrash {
+                let reason = "This version is in use"
+                result.refusals[item.path] = .stillInUse
+                result.skippedPaths[item.path] = reason
+                recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
+                continue
+            }
+
             if item.category == .systemJunk, VarFolderPolicy.isEntry(item.path, roots: varFolderRoots) {
                 let inspection = TmpJunkPolicy.inspect(
                     path: item.path,
@@ -268,7 +278,7 @@ actor CleaningEngine {
                 // Large files surfaced by scanLargeFiles are per-file items
                 // under Downloads/Documents/Desktop; those get a narrower check
                 // instead of the whole-subtree allow-list.
-                let pathAccepted = isSafeToDelete(item: item, resolvedPath: resolved)
+                let pathAccepted = tools.owns(item.path) ? resolved == item.path : isSafeToDelete(item: item, resolvedPath: resolved)
                 guard pathAccepted else {
                     Logger.shared.log("Skipped symlink or unsafe path: \(item.path) -> \(resolved)", level: .warning)
                     let reason = "Outside the folders Awet cleans."

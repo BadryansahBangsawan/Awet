@@ -353,6 +353,9 @@ private enum ArtifactRules {
 // MARK: - Finder
 
 struct ProjectJunkFinder: Sendable {
+    /// Folders with thousands of files nobody wrote by hand.
+    static func isBuildFolder(_ name: String) -> Bool { ArtifactRules.isArtifactName(name) }
+
     let git: ProjectGitInspecting
     let excludedPaths: [String]
     let cleanupLog: CleanupLog

@@ -1463,5 +1463,11 @@
   "Nggak kebaca, disknya dicabut?": "Cannot be read. Disk unplugged?",
   "Bisa semenit kalau isinya banyak. Yang lain udah bisa dikuras.": "Large folders take about a minute. The rest is ready to clean.",
   "Sementara %@": "Temporary %@",
-  "File sementara sesi yang udah ditutup. Terakhir dipakai %@.": "Temporary files of a closed session. Last used %@."
+  "File sementara sesi yang udah ditutup. Terakhir dipakai %@.": "Temporary files of a closed session. Last used %@.",
+  "Bukan versi yang dipakai sekarang. Rustup bisa masang lagi kalau ada proyek yang butuh.": "Not the version in use now. Rustup can install it again if a project needs it.",
+  "Claude Code lama": "Old Claude Code",
+  "Versi %@. Yang sekarang dan yang masih jalan nggak ikut.": "Version %@. The current one and those still running stay.",
+  "Emulator %@": "Emulator %@",
+  "Nggak ada emulator kamu yang pakai. Android Studio bisa download lagi.": "None of your emulators use it. Android Studio can download it again.",
+  "Ada versi yang lebih baru. Gradle bisa download lagi kalau ada proyek yang butuh.": "There is a newer version. Gradle can download it again if a project needs it."
 }
