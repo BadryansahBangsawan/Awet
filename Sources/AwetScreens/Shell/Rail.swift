@@ -131,7 +131,7 @@ struct RailState: Equatable {
     init(_ services: AppServices) {
         level = services.battery.status?.reading.level ?? 0
         limit = services.battery.status?.effectiveLimit
-        junkBytes = services.cleanup.groups.filter { !$0.kind.isPersonal }.reduce(0) { $0 + $1.bytes }
+        junkBytes = services.cleanup.suggestedJunk.reduce(0) { $0 + $1.bytes }
         hasSand = junkBytes > 0
         updates = services.apps.updates.value?.filter { $0.state != .done }.count ?? 0
     }

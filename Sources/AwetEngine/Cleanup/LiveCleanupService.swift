@@ -445,11 +445,7 @@ public final class LiveCleanupService: CleanupService {
             // The scan takes a while; the user may have switched the clean off or moved it meanwhile.
             guard schedule.enabled, scheduleStore.isDue(schedule, now: now()) else { return false }
             scheduleStore.markUsed(now: now())
-            // No project folders: a project in use would lose its packages.
-            let selected = groups
-                .filter { !$0.kind.isPersonal && $0.kind != .project }
-                .flatMap { $0.items.filter(\.suggested) }
-            let result = await clean(selected, isUnattended: true)
+            let result = await clean(sweepableJunk, isUnattended: true)
             lastScheduledClean = ScheduledClean(
                 date: now(), freedBytes: result.freedBytes, trashedBytes: result.trashedBytes, failures: result.failures.count)
             return true

@@ -115,10 +115,28 @@ struct ChatTests {
         #expect(cleanup.groups == before)
         #expect(chat.bubble?.text.contains("hilang permanen") == true)
         press("Hapus")
-        await until { !cleanup.isCleaning && JunkTotal(cleanup).bytes == 0 }
-        #expect(JunkTotal(cleanup).bytes == 0)
-        let personal = cleanup.groups.filter(\.kind.isPersonal), kept = before.filter(\.kind.isPersonal)
-        #expect(personal == kept)
+        await until { !cleanup.isCleaning && JunkTotal.sweepable(cleanup).bytes == 0 }
+        #expect(JunkTotal.sweepable(cleanup).bytes == 0)
+        // Projects wait for someone who looks at the list.
+        let kept: (JunkGroup) -> Bool = { $0.kind.isPersonal || $0.kind == .project }
+        #expect(cleanup.groups.filter(kept) == before.filter(kept))
+    }
+
+    @Test func projectsAreShownAndNeverSwept() async {
+        cleanup.groups = cleanup.groups.map { $0.kind == .project ? $0 : JunkGroup(kind: $0.kind, state: .ready) }
+        let before = cleanup.groups
+        ask("hapus semua sampah")
+        await until { chat.bubble != nil && !chat.isThinking }
+        #expect(chat.bubble?.actions.map(\.title) == [t("Lihat dulu"), t("Nanti")])
+        #expect(cleanup.groups == before)
+    }
+
+    @Test func summariesCountWhatIsTickedAndNothingElse() {
+        var groups = cleanup.groups
+        let ticked = JunkTotal(cleanup).bytes
+        groups[0].items.append(JunkItem(id: "x", name: "x", paths: [], bytes: 9_000_000_000, method: .trash, suggested: false))
+        cleanup.groups = groups
+        #expect(JunkTotal(cleanup).bytes == ticked)
     }
 
     @Test func streamsTheAnswerIntoOneBubble() async {

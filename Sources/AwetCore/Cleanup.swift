@@ -187,6 +187,18 @@ public protocol CleanupService: AnyObject, Observable {
     func refreshDiskAccess()
 }
 
+extension CleanupService {
+    /// What the scan ticks by itself: the sum the cleaning room opens with, and the one every summary shows.
+    public var suggestedJunk: [JunkItem] {
+        groups.filter { !$0.kind.isPersonal }.flatMap(\.items).filter(\.suggested)
+    }
+
+    /// The part that may go without anyone looking through the list. Never a project: one in use would lose its packages.
+    public var sweepableJunk: [JunkItem] {
+        groups.filter { !$0.kind.isPersonal && $0.kind != .project }.flatMap(\.items).filter(\.suggested)
+    }
+}
+
 public struct DuplicateSet: Sendable, Equatable, Identifiable {
     public var id: String
     public var name: String

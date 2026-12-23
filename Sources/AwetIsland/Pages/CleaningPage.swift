@@ -25,9 +25,10 @@ struct CleaningPage: View {
     }
 
     private func level(_ junk: JunkTotal) -> Double {
+        let here = junk.items.filter { !$0.isOnOtherDisk }.reduce(0) { $0 + $1.bytes }
         guard junk.bytes > 0 else { return 0 }
         let used = max(1, cleanup.disk.totalBytes - cleanup.disk.freeBytes)
-        return min(0.95, max(0.12, Double(junk.bytes) / Double(used) * 2))
+        return min(0.95, max(0.12, Double(here) / Double(used) * 2))
     }
 
     private func title(_ junk: JunkTotal) -> String {
@@ -55,7 +56,7 @@ struct CleaningPage: View {
     }
 }
 
-/// Junk without the user's own files, the same sum as the cleaning room.
+/// What the scan ticks by itself, the same sum as the cleaning room.
 @MainActor
 struct JunkTotal {
     let items: [JunkItem]
@@ -65,15 +66,14 @@ struct JunkTotal {
     var toTrash: Int64 { bytes - forever }
 
     init(_ cleanup: any CleanupService) {
-        items = cleanup.groups.filter { !$0.kind.isPersonal }.flatMap(\.items)
-        isKnown = cleanup.lastScan != nil || !items.isEmpty
+        self.init(items: cleanup.suggestedJunk, cleanup)
     }
 
-    /// What a click in the bubble may remove: only what the scan itself suggests.
-    var suggested: JunkTotal { JunkTotal(items: items.filter(\.suggested), isKnown: isKnown) }
+    /// What a click in the bubble may remove.
+    static func sweepable(_ cleanup: any CleanupService) -> JunkTotal { JunkTotal(items: cleanup.sweepableJunk, cleanup) }
 
-    private init(items: [JunkItem], isKnown: Bool) {
+    private init(items: [JunkItem], _ cleanup: any CleanupService) {
         self.items = items
-        self.isKnown = isKnown
+        isKnown = cleanup.lastScan != nil || cleanup.groups.contains { !$0.items.isEmpty }
     }
 }

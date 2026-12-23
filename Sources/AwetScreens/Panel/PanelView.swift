@@ -106,7 +106,7 @@ private struct PanelDisk: View {
 
     var body: some View {
         let cleanup = services.cleanup
-        let junk: Int64 = cleanup.groups.filter { !$0.kind.isPersonal }.reduce(0) { $0 + $1.bytes }
+        let junk: Int64 = cleanup.suggestedJunk.reduce(0) { $0 + $1.bytes }
         PanelRow {
             Icon(.hardDrive, size: 20, color: .ink)
             Text(Fmt.bytes(cleanup.disk.freeBytes))

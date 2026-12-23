@@ -245,12 +245,12 @@ final class ChatModel {
         case .battery: say(reply.battery)
         case .junk:
             let total = JunkTotal(services.cleanup)
-            if !total.isKnown { offerScan(reply.junk) } else if total.suggested.bytes > 0 {
+            if !total.isKnown { offerScan(reply.junk) } else if JunkTotal.sweepable(services.cleanup).bytes > 0 {
                 say(reply.junk, actions: [
                     BubbleAction(title: t("Sapu"), isPrimary: true) { [weak self] in self?.offerSweep() },
                     BubbleAction(title: t("Nanti")) { [weak self] in self?.hush() },
                 ])
-            } else { say(reply.junk) }
+            } else { sayWhatIsLeft(total, reply) }
         case .clean: offerSweep()
         case .setLimit(let limit): setLimit(limit)
         case .chargeFull:
@@ -317,12 +317,21 @@ final class ChatModel {
         }
     }
 
+    /// Projects are only cleaned by someone who sees the list.
+    private func sayWhatIsLeft(_ total: JunkTotal, _ reply: LocalAnswer) {
+        guard total.bytes > 0 else { return say(reply.junk) }
+        say(reply.junk, actions: [
+            BubbleAction(title: t("Lihat dulu"), isPrimary: true) { [weak self] in self?.leave(for: "cleanup") },
+            BubbleAction(title: t("Nanti")) { [weak self] in self?.hush() },
+        ])
+    }
+
     private func offerSweep() {
         let cleanup = services.cleanup
-        let total = JunkTotal(cleanup).suggested
+        let total = JunkTotal.sweepable(cleanup)
         let reply = LocalAnswer(services: services, now: now())
         guard total.isKnown else { return offerScan(reply.junk) }
-        guard total.bytes > 0 else { return say(reply.junk) }
+        guard total.bytes > 0 else { return sayWhatIsLeft(JunkTotal(cleanup), reply) }
         let items = total.items
         say(reply.sweep(total), actions: [
             BubbleAction(title: t("Hapus"), isPrimary: true) { [weak self] in self?.sweep(items) },
