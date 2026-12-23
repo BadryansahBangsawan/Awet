@@ -220,17 +220,7 @@ import Testing
         try write("excluded scan payload", to: folder.appendingPathComponent("second.txt"))
         let selected = folder.appendingPathComponent("second.txt")
 
-        let saved = UserDefaults.standard.stringArray(forKey: CleanupExclusions.defaultsKey)
-        defer {
-            if let saved {
-                UserDefaults.standard.set(saved, forKey: CleanupExclusions.defaultsKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: CleanupExclusions.defaultsKey)
-            }
-        }
-        CleanupExclusions.add(selected.path)
-
-        let result = try await DuplicateFinder(cleanupLog: .test).scan(folders: [folder])
+        let result = try await DuplicateFinder(cleanupLog: .test, exclusions: { [selected.path] }).scan(folders: [folder])
 
         #expect(result.groups.isEmpty, "with one of two copies excluded there is nothing left to offer")
     }
@@ -243,19 +233,10 @@ import Testing
         let group = try #require(result.groups.first)
         let selected = try #require(group.files.first { $0.url != group.keeper.url })
 
-        let saved = UserDefaults.standard.stringArray(forKey: CleanupExclusions.defaultsKey)
-        defer {
-            if let saved {
-                UserDefaults.standard.set(saved, forKey: CleanupExclusions.defaultsKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: CleanupExclusions.defaultsKey)
-            }
-        }
-        // The user excluded the file after the duplicate scan.
-        CleanupExclusions.add(selected.url.path)
-
         let recorder = URLRecorder()
-        let finder = DuplicateFinder(cleanupLog: .test, trashHandler: { recorder.append($0) })
+        // The user excluded the file after the duplicate scan.
+        let finder = DuplicateFinder(
+            cleanupLog: .test, trashHandler: { recorder.append($0) }, exclusions: { [selected.url.path] })
         let report = try await finder.moveToTrash(group: group, selectedIDs: [selected.url])
 
         #expect(recorder.urls.isEmpty, "a path excluded from cleanup must not be moved to the Trash by Duplicate Finder")

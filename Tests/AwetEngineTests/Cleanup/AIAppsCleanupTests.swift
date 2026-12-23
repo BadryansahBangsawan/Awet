@@ -141,16 +141,6 @@ import Foundation
         let work = companion.appendingPathComponent("notes.md")
         try Data("unfinished work".utf8).write(to: work)
 
-        let saved = UserDefaults.standard.stringArray(forKey: CleanupExclusions.defaultsKey)
-        defer {
-            if let saved {
-                UserDefaults.standard.set(saved, forKey: CleanupExclusions.defaultsKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: CleanupExclusions.defaultsKey)
-            }
-        }
-        CleanupExclusions.add(companion.path)
-
         let trash = fileManager.temporaryDirectory
             .appendingPathComponent("AIExclusionTrash-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: trash, withIntermediateDirectories: true)
@@ -177,7 +167,8 @@ import Foundation
                 let destination = trash.appendingPathComponent(url.lastPathComponent)
                 try fileManager.moveItem(at: url, to: destination)
                 return destination.path
-            }
+            },
+            exclusions: { [companion.path] }
         )
 
         let result = await engine.cleanItems([sessionItem])

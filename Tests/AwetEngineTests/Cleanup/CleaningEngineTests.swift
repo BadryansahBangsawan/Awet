@@ -5,11 +5,8 @@ import Foundation
 @Suite(.serialized) final class CleaningEngineTests {
     private let fileManager = FileManager.default
     private var fixtureRoot: URL!
-    private var savedExclusions: [String]?
 
     init() throws {
-        savedExclusions = UserDefaults.standard.stringArray(forKey: CleanupExclusions.defaultsKey)
-        UserDefaults.standard.set([], forKey: CleanupExclusions.defaultsKey)
         fixtureRoot = fileManager.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Caches/AwetTests-\(UUID().uuidString)")
         try fileManager.createDirectory(at: fixtureRoot, withIntermediateDirectories: true)
@@ -18,11 +15,6 @@ import Foundation
     deinit {
         if let fixtureRoot {
             try? fileManager.removeItem(at: fixtureRoot)
-        }
-        if let savedExclusions {
-            UserDefaults.standard.set(savedExclusions, forKey: CleanupExclusions.defaultsKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: CleanupExclusions.defaultsKey)
         }
     }
 
@@ -83,9 +75,9 @@ import Foundation
     @Test func excludedFileIsNeverDeleted() async throws {
         let file = fixtureRoot.appendingPathComponent("excluded.bin")
         try Data(repeating: 3, count: 4096).write(to: file)
-        CleanupExclusions.add(file.path)
 
-        let result = await CleaningEngine(cleanupLog: .test).cleanItems([makeItem(path: file.path, size: 4096)])
+        let engine = CleaningEngine(cleanupLog: .test, exclusions: { [file.path] })
+        let result = await engine.cleanItems([makeItem(path: file.path, size: 4096)])
 
         #expect(fileManager.fileExists(atPath: file.path))
         #expect(!(result.cleanedPaths.contains(file.path)))
