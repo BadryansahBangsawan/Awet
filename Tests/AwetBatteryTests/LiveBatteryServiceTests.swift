@@ -108,6 +108,45 @@ private final class FakeLink: HelperLink, @unchecked Sendable {
         #expect(second.lastError == nil)
     }
 
+    private func sleptPastTheLimit() {
+        bench.mac.mAh = 0.08 * bench.mac.fullMAh
+        bench.run(10)
+        bench.refusesWakes = true
+        bench.sleep(hours: 8)
+        bench.wakeUp()
+        installer.isInstalled = true
+    }
+
+    @Test func theNewsOfTheNightGoesOnceSeenAndRealFaultsStay() async {
+        sleptPastTheLimit()
+        let service = service()
+        await service.refresh()
+        #expect(service.lastError != nil)
+        service.dismissNotice()
+        #expect(service.lastError == nil)
+        link.isDead = true
+        await service.setMode(.normal)
+        let fault = service.lastError
+        service.dismissNotice()
+        #expect(fault != nil && service.lastError == fault)
+    }
+
+    @Test func theNewsOfTheNightGoesByItselfAfterTwelveHours() async {
+        sleptPastTheLimit()
+        nonisolated(unsafe) let mac = bench.mac
+        var clock = Date()
+        let service = LiveBatteryService(
+            probe: BatteryProbe(source: mac, support: .probe(mac), conflicts: { [] }), link: link, installer: installer,
+            folder: bench.folder.appendingPathComponent("app"), now: { clock })
+        await service.refresh()
+        clock += 11 * 3600
+        await service.refresh()
+        #expect(service.lastError?.contains("lewat batas") == true)
+        clock += 3600
+        await service.refresh()
+        #expect(service.lastError == nil)
+    }
+
     @Test func saysWhenTheBatteryStopsAnswering() async {
         let service = service()
         bench.mac.unreadable = true
