@@ -67,9 +67,6 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             guard !Task.isCancelled, let self else { return }
             window.contentView = NSView()
             isDrawn = false
-            // The views go in the next turn of the run loop.
-            try? await Task.sleep(for: .seconds(1))
-            if !isDrawn { FreedMemory.giveBack() }
         }
     }
 
