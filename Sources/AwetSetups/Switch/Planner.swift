@@ -26,7 +26,7 @@ struct Planner: Sendable {
             }
             opens.append(SwitchPlan.Opening(item: item, state: state))
         }
-        var plan = SwitchPlan(setup: setup, opens: opens)
+        var plan = SwitchPlan(setup: setup, opens: opens, isRetry: only != nil)
         let code = opens.map(\.item).filter { !setup.isApproved($0.id) && resolver.runsCode($0.content) }
         if !code.isEmpty { plan.questions.append(.runsCode(code)) }
         guard only == nil, setup.closesOthers else { return plan }

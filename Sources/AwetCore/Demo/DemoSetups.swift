@@ -128,7 +128,7 @@ public final class DemoSetups: SetupService {
         let opens = chosen.enumerated().map { index, item in
             SwitchPlan.Opening(item: item, state: state == .missingItem && index == 2 ? .missing(.diskMissing("Arsip")) : .willOpen)
         }
-        guard items == nil else { return SwitchPlan(setup: setup, opens: opens) }
+        guard items == nil else { return SwitchPlan(setup: setup, opens: opens, isRetry: true) }
         var questions: [SwitchPlan.Question] = []
         if state == .beforeSwitch {
             let jobs = ["bun", "node", "cargo", "ssh", "python3", "vim"].enumerated().map { RunningJob(id: Int32($0 + 1), name: $1) }

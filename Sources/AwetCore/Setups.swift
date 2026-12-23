@@ -8,7 +8,7 @@ import Observation
 // 2. Show the plan when `plan.needsConfirmation`, collect the user's choices in `SwitchAnswers`.
 // 3. `await open(plan, answers:)` does it. Meanwhile `run` holds the progress of every item.
 // 4. The returned report (also `lastReport`) names what is missing. Repair the item with `save`, then open again with
-//    `plan(for:only:)` holding the ids of the items that failed.
+//    `plan(for:only:)` holding the ids of the items that failed. Its report still holds the rest of the last one.
 // 5. `await finish()` is "Selesai": the Mac mode goes back to the values from before.
 //
 // Triggers fill `offers`. Show the first one; answer it with `accept` or `dismiss`.
@@ -250,14 +250,18 @@ public struct SwitchPlan: Sendable, Equatable {
     public var questions: [Question]
     /// The yes to "Tutup yang lain?": the setup is open already, so this only closes apps. nil for a real switch.
     public var closeOffer: SetupOffer.ID?
+    /// Only some items, once more: the outcome belongs to the report that is there already.
+    public var isRetry: Bool
     public init(
-        setup: WorkSetup, opens: [Opening], closes: [AppReference] = [], questions: [Question] = [], closeOffer: SetupOffer.ID? = nil
+        setup: WorkSetup, opens: [Opening], closes: [AppReference] = [], questions: [Question] = [], closeOffer: SetupOffer.ID? = nil,
+        isRetry: Bool = false
     ) {
         self.setup = setup
         self.opens = opens
         self.closes = closes
         self.questions = questions
         self.closeOffer = closeOffer
+        self.isRetry = isRetry
     }
     /// False: go straight to `open`.
     public var needsConfirmation: Bool {
@@ -355,10 +359,14 @@ public struct SetupReport: Sendable, Equatable {
         public var id: String { app.bundleID }
         public var app: AppReference
         public var outcome: CloseOutcome
-        public init(app: AppReference, outcome: CloseOutcome) {
+        /// The plan asked about the work in it and got no yes, so it is open because the user wants it.
+        public var wasDeclined: Bool
+        public init(app: AppReference, outcome: CloseOutcome, wasDeclined: Bool = false) {
             self.app = app
             self.outcome = outcome
+            self.wasDeclined = wasDeclined
         }
+        public var isProblem: Bool { outcome != .closed && !wasDeclined }
     }
     public enum Windows: Sendable, Equatable {
         case nothingToPlace
@@ -389,7 +397,23 @@ public struct SetupReport: Sendable, Equatable {
         self.automatic = automatic
     }
     public var problems: [Item] { items.filter(\.outcome.isProblem) }
-    public var isClean: Bool { problems.isEmpty && modeProblems.isEmpty && windows != .noPermission }
+    /// Windows that found no place do not count: an app that comes back with fewer windows than it had is normal, and
+    /// there is nothing to repair.
+    public var isClean: Bool {
+        problems.isEmpty && modeProblems.isEmpty && windows != .noPermission && !closes.contains(where: \.isProblem)
+    }
+
+    /// This report after some of its items were opened again. What went wrong with the others stays.
+    public func merged(with retry: SetupReport, of setup: WorkSetup) -> SetupReport {
+        var merged = retry
+        merged.items = setup.items.compactMap { item in
+            retry.items.first { $0.id == item.id } ?? items.first { $0.id == item.id }
+        }
+        merged.closes = closes.filter { old in !retry.closes.contains { $0.app.isSameApp(as: old.app) } } + retry.closes
+        // A retry that was stopped, or a setup without places, looked at no window.
+        if retry.windows == .nothingToPlace, !setup.layouts.allSatisfy(\.places.isEmpty) { merged.windows = windows }
+        return merged
+    }
 }
 
 // MARK: - Offers
