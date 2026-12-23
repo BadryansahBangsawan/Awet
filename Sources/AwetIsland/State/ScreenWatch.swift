@@ -11,6 +11,16 @@ final class ScreenWatch {
     private var options: NSKeyValueObservation?
     private var asleep = false
     private var locked = false
+    private let read: () -> (asleep: Bool, locked: Bool)
+
+    init(read: @escaping () -> (asleep: Bool, locked: Bool) = ScreenWatch.now) { self.read = read }
+
+    /// macOS only announces changes, so a start behind a locked screen has to look for itself.
+    static func now() -> (asleep: Bool, locked: Bool) {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any] ?? [:]
+        let isElsewhere = session[kCGSessionOnConsoleKey] as? Bool == false
+        return (CGDisplayIsAsleep(CGMainDisplayID()) != 0, session["CGSSessionScreenIsLocked"] as? Bool == true || isElsewhere)
+    }
 
     func start() {
         guard tokens.isEmpty else { return }
@@ -26,6 +36,7 @@ final class ScreenWatch {
         options = NSApp?.observe(\.currentSystemPresentationOptions) { [weak self] _, _ in
             Task { @MainActor in self?.update() }
         }
+        (asleep, locked) = read()
         update()
     }
 

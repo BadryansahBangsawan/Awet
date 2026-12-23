@@ -9,12 +9,12 @@ public final class CompanionController {
 
     private let services: AppServices
     private let folder: URL
-    private let watch = ScreenWatch()
+    private let watch: ScreenWatch
     let island: IslandModel
     let chat: ChatModel
     private let talk: TalkWindows
     private(set) var window: IslandWindow?
-    private var mascot: MascotDriver?
+    private(set) var mascot: MascotDriver?
     private var facts: CompanionFacts?
     private var finishedUntil = Date.distantPast
     private var calmDown: Task<Void, Never>?
@@ -34,8 +34,10 @@ public final class CompanionController {
         self.init(services: services, mascotFolder: AwetResources.url("mascots"))
     }
 
-    init(services: AppServices, mascotFolder: URL, models: PageModels? = nil) {
+    init(services: AppServices, mascotFolder: URL, models: PageModels? = nil, watch: ScreenWatch? = nil) {
         self.services = services
+        let watch = watch ?? ScreenWatch()
+        self.watch = watch
         folder = mascotFolder
         let notch = NotchGeometry.home.map(NotchGeometry.init)
             ?? NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeTop: 0, left: nil, right: nil, menuBar: 24)

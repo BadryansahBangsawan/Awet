@@ -54,9 +54,11 @@ struct LongRunTests {
         return services
     }
 
-    private func controller(_ services: AppServices) -> CompanionController {
+    private func controller(_ services: AppServices, isLocked: Bool = false) -> CompanionController {
         _ = NSApplication.shared
-        let controller = CompanionController(services: services, mascotFolder: AwetResources.url("mascots"), models: .fakes())
+        let controller = CompanionController(
+            services: services, mascotFolder: AwetResources.url("mascots"), models: .fakes(),
+            watch: ScreenWatch { (asleep: false, locked: isLocked) })
         // Behind the desktop picture: nobody sees these windows and they take no click.
         controller.dress = {
             $0.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
@@ -99,6 +101,16 @@ struct LongRunTests {
         #expect(controller.chat.isWorking)
         let after = try #require(controller.window)
         #expect(after !== before && after.isShown && !before.isShown)
+    }
+
+    @Test func aStartBehindALockedScreenShowsAndMovesNothing() throws {
+        let services = services()
+        services.preferences.placement = .both
+        let controller = controller(services, isLocked: true)
+        controller.start()
+        defer { controller.stop() }
+        #expect(try #require(controller.window).isShown == false)
+        #expect(try #require(controller.mascot).isPaused)
     }
 
     @Test func withoutDiskAccessTheChatSaysSoInsteadOfOfferingTheCheckForEver() async {
@@ -246,3 +258,26 @@ struct LongRunTests {
 private let testNotch = NotchGeometry(
     screen: CGRect(x: 0, y: 0, width: 1470, height: 956), safeTop: 32, left: CGRect(x: 0, y: 924, width: 645, height: 32),
     right: CGRect(x: 825, y: 924, width: 645, height: 32), menuBar: 33)
+
+/// Awet can start behind a locked screen: at login, or after an update at night.
+@MainActor
+struct ScreenWatchTests {
+    @Test func startingBehindALockedScreenRestsAtOnce() {
+        var now = (asleep: false, locked: true)
+        let watch = ScreenWatch { now }
+        var changes = 0
+        watch.onChange = { changes += 1 }
+        watch.start()
+        #expect(watch.isAway && changes == 1)
+        // Unlocked while nobody listened.
+        watch.stop()
+        now = (false, false)
+        watch.start()
+        #expect(!watch.isAway && changes == 2)
+        watch.stop()
+        now = (true, false)
+        watch.start()
+        #expect(watch.isAway)
+        watch.stop()
+    }
+}
