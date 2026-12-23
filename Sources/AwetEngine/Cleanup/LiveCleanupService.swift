@@ -375,6 +375,7 @@ public final class LiveCleanupService: CleanupService {
     public func exclude(_ path: String) {
         CleanupExclusions.add(path, in: defaults)
         excludedPaths = CleanupExclusions.paths(in: defaults)
+        drop(isExcluded)
     }
 
     public func include(_ path: String) {
