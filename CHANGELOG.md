@@ -10,7 +10,9 @@ First version.
   on the watts that go into the battery, rules by day and hour, a pause when it is hot, discharge to the limit,
   history of level and health, and a plain sentence that says why the Mac is or is not charging.
 - **Cleaning:** caches, logs, developer and AI-tool leftovers, project folders, twin files, similar photos and a map of the disk. You
-  see every file first. Caches that rebuild themselves are deleted, the rest goes to the Trash.
+  see every file first. Caches that rebuild themselves are deleted, the rest goes to the Trash. Pick the folders your projects are in,
+  also on an external disk, to clean what their builds left behind. Temporary files of closed agent sessions and old versions of
+  developer tools are listed too, never ticked for you.
 - **Apps:** remove an app with everything that provably belongs to it, clean up after apps that are gone, update apps.
 - **SSD:** health, temperature, what wrote to it today, a daily budget, a warning about unusual writing, and safe unplugging that names
   the app that still holds the disk.

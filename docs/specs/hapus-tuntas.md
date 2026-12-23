@@ -98,7 +98,7 @@ An update is installed only when the app is closed and the download has the same
 certificate from Apple for the same team. The swap is one step (`renamex_np`), so a power cut leaves the old or the new app.
 App Store apps are only listed.
 
-## Junk the app does not scan today
+## Junk beyond the usual caches
 
 | Place | Size on this Mac | Default |
 |---|---|---|
@@ -107,9 +107,37 @@ App Store apps are only listed.
 | Per-user system cache and temp (`/var/folders`) | 2.6 GB | only items older than 3 days, unticked at first |
 | Android emulators (`~/.android/avd`) | 9.2 GB | unticked: they hold the emulator's data |
 
-The old command-line tool already knows Gradle, Cargo, Go, Bun and Maven; the app does not. Both should use one catalogue.
-Not junk: `~/.rustup/toolchains` (6 GB) is the installed compiler. Sizes are upper bounds: some Claude caches are
-already covered by the AI catalogue, and an allow-list change in `CleaningEngine` is needed for each new root.
+Sizes are upper bounds: some Claude caches are already covered by the AI catalogue. Each new root needs its own entry in the
+allow-list of `CleaningEngine`.
+
+### Project folders (chosen by the owner on 2026-12-23)
+
+The user picks the folders; nothing is guessed on other disks. One item per project (the nearest repository, else the highest folder
+with a project file), only for build folders git ignores. Ticked when nothing in the project changed for 14 days. Everything goes to the
+Trash of its own disk, and what is on another disk does not count for the tank of this Mac. The other tiles do not wait for this scan:
+3 million files take about a minute.
+
+### Temporary files of agent sessions
+
+`/private/tmp/claude-<user>` is one folder for all sessions, so it is never judged as a whole. Each session is one item in "Alat AI",
+unticked, to the Trash. Left alone:
+
+- a session with a running process (`~/.claude/sessions`), and a numbered folder that a running session names in its history;
+- a closed session that changed less than a day ago, or three days when nothing says whose folder it is;
+- anything with a repository, a socket or a mounted disk inside. All of this is checked again right before it goes.
+
+### Old versions of developer tools
+
+Only tools that say themselves which version they use. In "Developer", unticked, to the Trash, checked again right before it goes.
+
+| Tool | Never listed |
+|---|---|
+| Rust (`~/.rustup/toolchains`) | the default, folder overrides, `stable` and the like, versions a picked project asks for, running ones |
+| Claude Code (`~/.local/share/claude/versions`) | the version its command starts, running ones |
+| Android system images | images an emulator starts from |
+| Android NDK | the newest one |
+
+Android build tools are left out: the Gradle plugin picks one by its own version, so an older one is not a sign that it is unused.
 
 ## Tests to write first
 
