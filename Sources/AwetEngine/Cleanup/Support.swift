@@ -1,3 +1,4 @@
+import AwetCore
 import Darwin
 import Foundation
 
@@ -35,9 +36,23 @@ enum VarFolderPolicy {
         return result
     }
 
+    /// Working folders of macOS itself; nobody promises that they are junk.
+    static func isOfMacOS(_ name: String) -> Bool { name.lowercased().hasPrefix("com.apple.") }
+
+    /// Caches of compilers, which make them again on the next run, by folder name.
+    static var builtCaches: [String: String] {
+        ["clang": t("Cache modul Clang"), "node-compile-cache": t("Cache kompilasi Node")]
+    }
+
+    /// These need no three days: nobody writing in them now is enough.
+    static func quietTime(of name: String) -> TimeInterval {
+        builtCaches[name] == nil ? TmpJunkPolicy.staleAfter : UseCheck.quietTime
+    }
+
     /// True when `path` is a direct child entry under one of `roots`. Nested
     /// paths are refused so a replayed item can never widen the allow list.
     static func isEntry(_ path: String, roots: [URL]) -> Bool {
+        guard !isOfMacOS((path as NSString).lastPathComponent) else { return false }
         let candidates = [
             (path as NSString).standardizingPath,
             URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path,

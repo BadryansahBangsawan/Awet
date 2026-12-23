@@ -84,6 +84,16 @@ public struct DiskSpace: Sendable, Equatable {
     }
 }
 
+/// What lies in the Trash. It fills the disk until the Trash is emptied.
+public struct TrashContent: Sendable, Equatable {
+    public var bytes: Int64
+    public var count: Int
+    public init(bytes: Int64, count: Int) {
+        self.bytes = bytes
+        self.count = count
+    }
+}
+
 public struct CleanResult: Sendable, Equatable {
     public struct Failure: Sendable, Equatable, Identifiable {
         public var id: String { path }
@@ -171,6 +181,8 @@ public protocol CleanupService: AnyObject, Observable {
     var schedule: CleanSchedule { get }
     /// Since Awet was opened.
     var lastScheduledClean: ScheduledClean? { get }
+    /// As of the last scan or `refreshTrash`. Nil when it was not read yet or cannot be read.
+    var trash: TrashContent? { get }
 
     func scan() async
     func cancelScan()
@@ -184,8 +196,11 @@ public protocol CleanupService: AnyObject, Observable {
     func removeProjectFolder(_ path: String)
     func setSchedule(_ schedule: CleanSchedule)
     func refreshDiskAccess()
-    /// Reads the free space again. It only changes on its own after a scan or a clean.
+    /// Reads the free space again, which is quick.
     func refreshDisk()
+    func refreshTrash() async
+    /// Deletes for good what `trash` counted, and nothing that came in later.
+    func emptyTrash() async -> CleanResult
 }
 
 extension CleanupService {

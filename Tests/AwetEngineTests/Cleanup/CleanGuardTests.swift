@@ -97,7 +97,7 @@ struct CleanGuardTests {
         let result = await service.clean([item])
 
         #expect(exists(file))
-        #expect(result.failures.first?.reason == "Folder ini ada di daftar kecualian.")
+        #expect(result.failures.first?.reason == "Belum ada di hasil scan terakhir. Scan ulang dulu.")
     }
 
     @Test func aFolderLockedAfterTheScanStays() async throws {

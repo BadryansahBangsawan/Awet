@@ -37,11 +37,13 @@ struct CleanAccountingTests {
         defer { sandbox.cleanUp() }
         let defaults = MemoryDefaults()
         try makeSlackCaches(sandbox)
-        let service = makeCleanupService(sandbox: sandbox, defaults: defaults, engineCategories: [])
+        let inUse = LockedBox<[String: String]>([:])
+        let service = makeCleanupService(
+            sandbox: sandbox, defaults: defaults, engineCategories: [], openFiles: { OpenFiles(inUse.withLock { $0 }) })
         await service.scan()
         let item = try #require(service.items(.cache).first)
         let kept = try #require(item.paths.first { $0.lastPathComponent == "Code Cache" })
-        service.exclude(kept.path)
+        inUse.withLock { $0 = [kept.path: "App"] }
 
         let result = await service.clean([item])
 
@@ -51,7 +53,7 @@ struct CleanAccountingTests {
         #expect(left.paths.map(\.path) == [kept.path])
         #expect(left.bytes == 409_600)
 
-        service.include(kept.path)
+        inUse.withLock { $0 = [:] }
         let second = await service.clean([left])
         #expect(second.freedBytes == 409_600)
         #expect(!exists(kept))
@@ -198,9 +200,10 @@ struct CleanAccountingTests {
         defer { sandbox.cleanUp() }
         let cache = sandbox.home.appendingPathComponent("Library/Caches/App")
         for index in 0..<40 { try makeFixtureFile(cache.appendingPathComponent("part\(index)/a.bin"), size: 40_960) }
-        let locked = cache.appendingPathComponent("part7").path
-        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked) }
+        // A read-only folder is no obstacle; a locked file is.
+        let locked = cache.appendingPathComponent("part7/a.bin").path
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: locked)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: locked) }
         let service = makeCleanupService(sandbox: sandbox, defaults: MemoryDefaults(), engineCategories: [.userCache])
         await service.scan()
         let item = try #require(service.items(.cache).first)

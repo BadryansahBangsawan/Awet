@@ -46,11 +46,7 @@ struct CleanPage: View {
         }
     }
 
-    private func start() async {
-        service.refreshDiskAccess()
-        guard service.hasDiskAccess, service.lastScan == nil, !service.isScanning, model.report == nil else { return }
-        await service.scan()
-    }
+    private func start() async { await model.appear(service) }
 
     private var rescanShortcut: some View {
         KeyShortcut(key: KeyboardShortcut("r")) { Task { await rescan() } }

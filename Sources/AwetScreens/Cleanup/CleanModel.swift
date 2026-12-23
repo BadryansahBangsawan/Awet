@@ -139,6 +139,32 @@ final class CleanModel {
 
     func selected(in groups: [JunkGroup]) -> [JunkItem] { groups.flatMap(selected(in:)) }
 
+    /// The user changed a tick that is still on the list.
+    func hasOwnChoices(_ groups: [JunkGroup]) -> Bool {
+        groups.contains { group in
+            group.items.contains { isOn($0, group.kind) != ($0.suggested && !group.kind.isPersonal) }
+        }
+    }
+
+    // MARK: Freshness
+
+    /// A list older than this says little about the disk.
+    static let staleAfter: TimeInterval = 6 * 60 * 60
+
+    /// Never while the user is busy with the list that is there.
+    func needsScan(_ service: any CleanupService, now: Date = Date()) -> Bool {
+        guard service.hasDiskAccess, !service.isScanning, !service.isCleaning, !isCleaning, report == nil else { return false }
+        guard let last = service.lastScan else { return true }
+        return now.timeIntervalSince(last) > Self.staleAfter && opened == nil && !isConfirming && !hasOwnChoices(service.groups)
+    }
+
+    /// When the page appears or the user comes back to it.
+    func appear(_ service: any CleanupService, now: Date = Date()) async {
+        service.refreshDiskAccess()
+        service.refreshDisk()
+        if needsScan(service, now: now) { await service.scan() }
+    }
+
     // MARK: Requests
 
     /// "junk.cache" asks for the cache. Anything else belongs to somebody else.

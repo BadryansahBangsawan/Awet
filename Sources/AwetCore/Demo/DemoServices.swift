@@ -106,13 +106,15 @@ public final class DemoCleanup: CleanupService {
     public var groups: [JunkGroup]
     public var isScanning = false
     public var isCleaning = false
-    public var lastScan: Date? = Demo.now
+    /// The real time: the page scans again when this is hours ago.
+    public var lastScan: Date? = Date()
     public var hasDiskAccess = true
     public var history = [CleanRecord(date: Demo.now, title: "Cache", freedBytes: Demo.bytes(4.2), trashedBytes: 0)]
     public var excludedPaths = ["~/Projects/arsip", "~/Library/Caches/penting"]
     public var projectFolders = [ProjectFolder(path: "/Volumes/SSD/Proyek")]
     public var schedule = CleanSchedule(enabled: true)
     public var lastScheduledClean: ScheduledClean?
+    public var trash: TrashContent? = TrashContent(bytes: Demo.bytes(9.7), count: 23)
     /// Seconds per tile while a demo scan runs. Snapshots use 0.
     @ObservationIgnored public var stepDelay = 0.35
     public static let full = makeGroups()
@@ -155,6 +157,7 @@ public final class DemoCleanup: CleanupService {
             try? await Task.sleep(for: .seconds(stepDelay))
             groups[i] = Self.full[i]
         }
+        if isScanning { lastScan = Date() }
         isScanning = false
     }
     public func cancelScan() { isScanning = false }
@@ -187,6 +190,13 @@ public final class DemoCleanup: CleanupService {
     public func setSchedule(_ schedule: CleanSchedule) { self.schedule = schedule }
     public func refreshDiskAccess() {}
     public func refreshDisk() {}
+    public func refreshTrash() async {}
+    public func emptyTrash() async -> CleanResult {
+        let freed = trash?.bytes ?? 0
+        disk.freeBytes += freed
+        trash = TrashContent(bytes: 0, count: 0)
+        return CleanResult(freedBytes: freed)
+    }
 }
 
 @MainActor @Observable

@@ -24,7 +24,7 @@ import Foundation
 
     @Test func cachesArePreselectedAndHistoryIsOptIn() async throws {
         try createFile("Library/Application Support/Claude/Cache/data.bin")
-        try createFile("Library/Application Support/Claude/vm_bundles/image.bin")
+        try createFile("Library/Application Support/Claude/vm_bundles/claudevm.bundle/rootfs.img")
         try createFile(".claude/shell-snapshots/snapshot.sh")
         try createFile(".omp/logs/omp.log")
         try createFile(".claude/file-history/history.jsonl")
@@ -40,7 +40,7 @@ import Foundation
         #expect((byPath[path(".claude/shell-snapshots")]?.isSelected) == (true))
         #expect((byPath[path(".omp/logs")]?.isSelected) == (true))
 
-        #expect((byPath[path("Library/Application Support/Claude/vm_bundles")]?.isSelected) == (false))
+        #expect((byPath[path("Library/Application Support/Claude/vm_bundles/claudevm.bundle/rootfs.img")]?.isSelected) == (false))
         #expect((byPath[path(".claude/file-history")]?.isSelected) == (false))
         #expect((byPath[session]?.isSelected) == (false))
         #expect((byPath[session]?.movesToTrash) == (true))
@@ -251,8 +251,8 @@ import Foundation
     }
 
     @Test func vMImageIsSkippedWhileClaudeRuns() async throws {
-        try createFile("Library/Application Support/Claude/vm_bundles/image.bin")
-        let vmPath = path("Library/Application Support/Claude/vm_bundles")
+        try createFile("Library/Application Support/Claude/vm_bundles/claudevm.bundle/rootfs.img")
+        let vmPath = path("Library/Application Support/Claude/vm_bundles/claudevm.bundle/rootfs.img")
         let scan = await makeScanner().scanCategory(.aiApps)
         let vmItem = try #require(scan.items.first { $0.path == vmPath })
         #expect((vmItem.isSelected) == (false))

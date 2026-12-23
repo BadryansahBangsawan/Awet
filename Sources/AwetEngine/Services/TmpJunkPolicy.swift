@@ -41,6 +41,13 @@ enum TmpJunkPolicy {
         [root + "/", (root as NSString).resolvingSymlinksInPath + "/"]
     }
 
+    /// The quick half of `inspect`: false when the entry itself changed a short while ago, so nobody has to walk it.
+    static func isQuiet(_ path: String, now: Date, for quietTime: TimeInterval = staleAfter) -> Bool {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return false }
+        return now.timeIntervalSince1970 - Double(info.st_mtimespec.tv_sec) >= quietTime
+    }
+
     /// `quietFor` is how long nothing inside may have changed.
     static func inspect(
         path: String,
