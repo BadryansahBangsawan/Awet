@@ -1,5 +1,5 @@
 import AppKit
-import CoreServices
+import AwetCore
 
 /// Spotify and Music through AppleScript, the only public way to read and control them.
 struct ScriptMusicSource: MusicSource {
@@ -17,11 +17,11 @@ struct ScriptMusicSource: MusicSource {
     }
 
     private func read(_ app: MusicApp, ask: Bool) async -> MusicState {
-        switch await permission(app, ask: ask) {
-        case noErr: break
-        case OSStatus(errAEEventWouldRequireUserConsent): return .needsPermission(app)
-        case OSStatus(procNotFound): return .noApp
-        default: return .denied(app)
+        switch await Automation.access(to: app.rawValue, asking: ask) {
+        case .granted: break
+        case .notAsked: return .needsPermission(app)
+        case .notRunning: return .noApp
+        case .denied: return .denied(app)
         }
         let divide = app == .spotify ? " / 1000" : ""
         let script = """
@@ -62,15 +62,5 @@ struct ScriptMusicSource: MusicSource {
             }
         if case .ok = await AppScript.run("tell application id \"\(app.rawValue)\" to \(words)") { return true }
         return false
-    }
-
-    private func permission(_ app: MusicApp, ask: Bool) async -> OSStatus {
-        await withCheckedContinuation { done in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let target = NSAppleEventDescriptor(bundleIdentifier: app.rawValue)
-                guard let address = target.aeDesc else { return done.resume(returning: OSStatus(procNotFound)) }
-                done.resume(returning: AEDeterminePermissionToAutomateTarget(address, typeWildCard, typeWildCard, ask))
-            }
-        }
     }
 }

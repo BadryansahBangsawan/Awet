@@ -24,7 +24,11 @@ final class AppsModel {
     private(set) var busyCache: Set<String> = []
     private(set) var clearedCache: Set<String> = []
     private(set) var busyLogin: Set<String> = []
-    private(set) var loginChoice: [String: Bool] = [:]
+    /// Sizes come in one after another; until the last one the list keeps one order.
+    private(set) var isMeasuring = false
+    @ObservationIgnored private var measuredAt: [String: Date] = [:]
+    /// A size older than this is read again when the page opens; of the chosen app sooner.
+    static let sizeLasts: TimeInterval = 6 * 3600, chosenSizeLasts: TimeInterval = 300
     @ObservationIgnored let updates: UpdatesModel
     @ObservationIgnored let leftovers: LeftoversModel
 
@@ -51,7 +55,7 @@ final class AppsModel {
         let found = needle.isEmpty ? all : all.filter { $0.name.localizedStandardContains(needle) }
         return found.sorted { a, b in
             switch sort {
-            case .size where a.totalBytes != b.totalBytes: (a.totalBytes ?? -1) > (b.totalBytes ?? -1)
+            case .size where !isMeasuring && a.totalBytes != b.totalBytes: (a.totalBytes ?? -1) > (b.totalBytes ?? -1)
             case .unused where a.lastOpened != b.lastOpened: (a.lastOpened ?? .distantPast) < (b.lastOpened ?? .distantPast)
             default: a.name.localizedStandardCompare(b.name) == .orderedAscending
             }
@@ -84,11 +88,37 @@ final class AppsModel {
     }
 
     func measureMissing() async {
-        for app in all where app.appBytes == nil {
-            if Task.isCancelled { return }
-            await service.measure(app)
+        guard !isMeasuring else { return }
+        let old = now().addingTimeInterval(-Self.sizeLasts)
+        let due = all.filter { $0.appBytes == nil || (measuredAt[$0.id] ?? .distantFuture) < old }
+        guard !due.isEmpty else { return }
+        // Known sizes stay in place while they are read again.
+        isMeasuring = due.contains { $0.appBytes == nil }
+        defer { isMeasuring = false }
+        // The disk is busy enough with three.
+        await withTaskGroup(of: Void.self) { group in
+            var waiting = due[...]
+            for app in waiting.prefix(3) { group.addTask { await self.measure(app) } }
+            waiting = waiting.dropFirst(3)
+            while await group.next() != nil {
+                if let app = waiting.popFirst(), !Task.isCancelled { group.addTask { await self.measure(app) } }
+            }
         }
     }
+
+    private func measure(_ app: AppInfo) async {
+        await service.measure(app)
+        measuredAt[app.id] = now()
+    }
+
+    /// The app on the screen is read again, because its cache may have grown since.
+    func measureChosen(_ app: AppInfo) async {
+        guard app.appBytes != nil, !isMeasuring, let last = measuredAt[app.id], now().timeIntervalSince(last) > Self.chosenSizeLasts else { return }
+        await measure(app)
+    }
+
+    /// Until the app has made a new cache.
+    func isCacheCleared(_ app: AppInfo) -> Bool { clearedCache.contains(app.id) && (app.cacheBytes ?? 0) == 0 }
 
     // MARK: Actions on the chosen app
 
@@ -102,19 +132,15 @@ final class AppsModel {
         } else {
             clearedCache.insert(app.id)
         }
-        await service.measure(app)
+        await measure(app)
     }
 
-    func opensAtLogin(_ app: AppInfo) -> Bool { loginChoice[app.id] ?? app.opensAtLogin ?? false }
+    func opensAtLogin(_ app: AppInfo) -> Bool { app.opensAtLogin ?? false }
 
     func setOpensAtLogin(_ on: Bool, app: AppInfo) async {
         guard !busyLogin.contains(app.id) else { return }
         busyLogin.insert(app.id)
-        if await service.setOpensAtLogin(on, app: app) {
-            loginChoice[app.id] = on
-        } else {
-            message = t("Nggak bisa diubah. Atur di Setelan Sistem > Umum > Item Masuk.")
-        }
+        message = LoginItemWords.problem(await service.setOpensAtLogin(on, app: app), app: app.name)
         busyLogin.remove(app.id)
     }
 

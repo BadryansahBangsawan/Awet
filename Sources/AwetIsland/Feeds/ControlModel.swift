@@ -1,4 +1,5 @@
 import AppKit
+import AwetCore
 import IOKit.pwr_mgt
 import Observation
 

@@ -407,6 +407,8 @@ import AwetCore
         let result = await service.clearCache(of: app)
         #expect(result.failures.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: cache.path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.trashDirectory.path).isEmpty, "a cache in the Trash frees nothing")
+        #expect(result.trashedBytes == 0 && result.trashed.isEmpty)
         for url in data { #expect(FileManager.default.fileExists(atPath: url.path), "\(url.lastPathComponent) is a login, not a cache") }
         let plan = await service.plan(for: app)
         #expect(item(plan, data[0])?.kind == .login)
@@ -460,7 +462,9 @@ import AwetCore
         let fixture = try Fixture()
         fixture.configureCodesign()
         let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
-        try fixture.writePlist("home/Library/LaunchAgents/com.example.fixture.plist", ["Label": "com.example.fixture"])
+        try fixture.writePlist("home/Library/LaunchAgents/com.example.fixture.plist", [
+            "Label": "com.example.fixture", "RunAtLoad": true, "Program": app.url.path + "/Contents/MacOS/Fixture",
+        ])
         let base = fixture.runner.handler
         final class State: @unchecked Sendable { var disabled = false; var onMain = false }
         let state = State()
@@ -476,10 +480,64 @@ import AwetCore
         await service.loadApps()
         await service.measure(app)
         #expect(service.apps.value?.first?.opensAtLogin == true)
-        #expect(await service.setOpensAtLogin(false, app: app))
+        #expect(await service.setOpensAtLogin(false, app: app) == .done)
         await service.measure(app)
         #expect(service.apps.value?.first?.opensAtLogin == false)
         #expect(state.disabled, "stopping it only lasts until the next login")
         #expect(!state.onMain)
+    }
+
+    private actor LoginList: LoginItemControl {
+        var paths: Set<String>
+        var change = LoginItemChange.done
+        private(set) var asked: [String] = []
+        init(_ paths: Set<String> = []) { self.paths = paths }
+        func answer(_ change: LoginItemChange) { self.change = change }
+        func openingAtLogin() -> Set<String>? { paths }
+        func set(_ on: Bool, app: URL) -> LoginItemChange {
+            asked.append("\(on) \(app.lastPathComponent)")
+            if change == .done { if on { paths.insert(app.path) } else { paths.remove(app.path) } }
+            return change
+        }
+    }
+
+    @Test func anOrdinaryAppIsSwitchedInTheListOfMacOS() async throws {
+        let fixture = try Fixture()
+        fixture.configureCodesign()
+        let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+        // An updater of its own is not the app opening at login, and must not be switched off with it.
+        try fixture.writePlist("home/Library/LaunchAgents/com.example.fixture.updater.plist", [
+            "Label": "com.example.fixture.updater", "RunAtLoad": true, "Program": "/usr/local/bin/com.example.fixture.updater",
+        ])
+        let list = LoginList()
+        let service = LiveAppsService(environment: fixture.env, loginItems: list)
+        await service.loadApps()
+        #expect(service.apps.value?.first?.opensAtLogin == false, "known before anything is measured")
+        #expect(await service.setOpensAtLogin(true, app: app) == .done)
+        #expect(service.apps.value?.first?.opensAtLogin == true)
+        await service.measure(app)
+        #expect(service.apps.value?.first?.opensAtLogin == true)
+        await list.answer(.needsPermission)
+        #expect(await service.setOpensAtLogin(false, app: app) == .needsPermission)
+        #expect(service.apps.value?.first?.opensAtLogin == true)
+        #expect(await list.asked == ["true Fixture.app", "false Fixture.app"])
+    }
+
+    @Test func theListKeepsWhatItKnowsWhileItIsReadAgain() async throws {
+        let fixture = try Fixture()
+        fixture.configureCodesign()
+        let app = try fixture.makeApp(bundleID: "com.example.fixture", name: "Fixture")
+        let day = Date(timeIntervalSince1970: 86_400)
+        fixture.env.lastOpened = { $0.lastPathComponent == "Fixture.app" ? day : nil }
+        let service = LiveAppsService(environment: fixture.env)
+        await service.loadApps()
+        #expect(service.apps.value?.first?.lastOpened == day)
+        await service.measure(app)
+        let size = try #require(service.apps.value?.first?.appBytes)
+        let again = Task { await service.loadApps() }
+        await Task.yield()
+        #expect(service.apps.value?.first?.appBytes == size, "the list stays on the screen")
+        await again.value
+        #expect(service.apps.value?.first?.appBytes == size)
     }
 }

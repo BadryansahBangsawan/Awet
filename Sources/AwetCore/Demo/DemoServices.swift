@@ -260,7 +260,12 @@ public final class DemoApps: AppsService {
     }
     public func putBack(_ result: UninstallResult) async -> CleanResult { CleanResult() }
     public func clearCache(of app: AppInfo) async -> CleanResult { CleanResult(freedBytes: app.cacheBytes ?? 0) }
-    public func setOpensAtLogin(_ on: Bool, app: AppInfo) async -> Bool { true }
+    public func setOpensAtLogin(_ on: Bool, app: AppInfo) async -> LoginItemChange {
+        guard case .ready(var list) = apps, let i = list.firstIndex(where: { $0.id == app.id }) else { return .failed }
+        list[i].opensAtLogin = on
+        apps = .ready(list)
+        return .done
+    }
     public func scanOrphans() async {}
     public func remove(_ orphans: [OrphanGroup]) async -> CleanResult { CleanResult(trashedBytes: orphans.reduce(0) { $0 + $1.bytes }) }
     public func checkUpdates() async {}
@@ -285,9 +290,9 @@ public final class DemoSystem: SystemService {
     public func startVitals() -> AnyObject { NSObject() }
     public func refreshProcesses() async {}
     public func refreshLoginItems() async {}
-    public func setLoginItem(_ id: String, enabled: Bool) async -> Bool {
+    public func setLoginItem(_ id: String, enabled: Bool) async -> LoginItemChange {
         if let i = loginItems.firstIndex(where: { $0.id == id }) { loginItems[i].enabled = enabled }
-        return true
+        return .done
     }
     public func refreshProtection() async {}
     public func fix(_ kind: ProtectionCheck.Kind) {}

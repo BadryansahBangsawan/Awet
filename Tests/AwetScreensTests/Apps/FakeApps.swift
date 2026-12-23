@@ -18,14 +18,25 @@ final class FakeApps: AppsService {
     /// What the next put back leaves in the Trash.
     var restoreLeaves = CleanResult()
     private(set) var restoreRequests: [[URL: URL]] = []
-    var loginWorks = true
+    var loginChange = LoginItemChange.done
+    /// The size a measurement finds, by name.
+    var sizes: [String: Int64] = [:]
     /// Holds an action open until the test lets go, to press the button a second time.
     @ObservationIgnored var gate = Gate()
 
     private(set) var calls: [String] = []
 
     func loadApps() async { calls.append("load") }
-    func measure(_ app: AppInfo) async { calls.append("measure \(app.name)") }
+    func measure(_ app: AppInfo) async {
+        calls.append("measure \(app.name)")
+        await Task.yield()
+        if let bytes = sizes[app.name] { change(app) { $0.appBytes = bytes } }
+    }
+    func change(_ app: AppInfo, _ edit: (inout AppInfo) -> Void) {
+        guard case .ready(var list) = apps, let i = list.firstIndex(where: { $0.id == app.id }) else { return }
+        edit(&list[i])
+        apps = .ready(list)
+    }
     func plan(for app: AppInfo) async -> UninstallPlan { UninstallPlan(app: app, leftovers: leftovers) }
     func uninstall(_ plan: UninstallPlan, only ids: Set<String>) async -> UninstallResult {
         calls.append("uninstall \(ids.sorted().joined(separator: ","))")
@@ -43,7 +54,10 @@ final class FakeApps: AppsService {
         await gate.pass()
         return cacheResult
     }
-    func setOpensAtLogin(_ on: Bool, app: AppInfo) async -> Bool { loginWorks }
+    func setOpensAtLogin(_ on: Bool, app: AppInfo) async -> LoginItemChange {
+        if loginChange == .done { change(app) { $0.opensAtLogin = on } }
+        return loginChange
+    }
     func scanOrphans() async { calls.append("scan") }
     func remove(_ orphans: [OrphanGroup]) async -> CleanResult {
         calls.append("remove \(orphans.map(\.id).joined(separator: ","))")

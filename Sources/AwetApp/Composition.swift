@@ -25,7 +25,7 @@ enum Composition {
         return AppServices(
             battery: battery,
             cleanup: LiveCleanupService(), duplicates: LiveDuplicateService(), spaceMap: LiveSpaceMapService(),
-            apps: LiveAppsService(),
+            apps: LiveAppsService(loginItems: MacLoginItems.shared),
             system: LiveSystemService(), agents: LiveAgentService(),
             storage: LiveStorageService.live(folder: folder),
             updater: LiveUpdater(),

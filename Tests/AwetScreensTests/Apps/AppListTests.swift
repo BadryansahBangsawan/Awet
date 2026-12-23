@@ -109,10 +109,56 @@ struct AppListTests {
 
     @Test func aLoginChoiceThatFailsStaysAsItWas() async throws {
         let target = try #require(model.selected)
-        service.loginWorks = false
+        for problem in [LoginItemChange.failed, .needsPermission, .onlyInSettings] {
+            service.loginChange = problem
+            await model.setOpensAtLogin(true, app: target)
+            #expect(model.selected.map(model.opensAtLogin) == false)
+            #expect(model.message != nil)
+        }
+        service.loginChange = .done
         await model.setOpensAtLogin(true, app: target)
-        #expect(!model.opensAtLogin(target))
-        #expect(model.message != nil)
+        #expect(model.selected.map(model.opensAtLogin) == true && model.message == nil)
+        // Switched off in System Settings since: the page follows.
+        service.change(target) { $0.opensAtLogin = false }
+        #expect(model.selected.map(model.opensAtLogin) == false)
+    }
+
+    @Test func aCacheThatCameBackIsNotCalledClean() async throws {
+        let target = try #require(model.selected)
+        await model.clearCache(of: target)
+        #expect(model.selected.map(model.isCacheCleared) == true)
+        service.change(target) { $0.cacheBytes = 5_000 }
+        #expect(model.selected.map(model.isCacheCleared) == false)
+    }
+
+    @Test func aSecondVisitMeasuresNothingAgainUntilTheSizesAreOld() async {
+        var time = Date(timeIntervalSince1970: 1_000_000)
+        model.now = { time }
+        service.apps = .ready([app("a", bytes: nil), app("b", bytes: nil), app("c", bytes: nil), app("d", bytes: nil)])
+        service.sizes = ["a": 1, "b": 2, "c": 3, "d": 4]
+        func measured() -> Int { service.calls.filter { $0.hasPrefix("measure") }.count }
+        await model.load()
+        #expect(measured() == 4)
+        #expect(names == ["d", "c", "b", "a"])
+        await model.load()
+        #expect(measured() == 4)
+        time.addTimeInterval(AppsModel.sizeLasts + 1)
+        await model.load()
+        #expect(measured() == 8)
+    }
+
+    @Test func theOrderWaitsForTheLastSize() async {
+        service.apps = .ready([app("a", bytes: nil), app("b", bytes: nil), app("c", bytes: nil), app("d", bytes: nil), app("e", bytes: nil)])
+        service.sizes = ["a": 1, "b": 2, "c": 3, "d": 4, "e": 5]
+        let work = Task { await model.load() }
+        var seen: Set<[String]> = []
+        while service.calls.filter({ $0.hasPrefix("measure") }).count < 5 {
+            if model.isMeasuring { seen.insert(names) }
+            await Task.yield()
+        }
+        await work.value
+        #expect(seen == [["a", "b", "c", "d", "e"]])
+        #expect(names == ["e", "d", "c", "b", "a"])
     }
 
     @Test func sizesUnderTenGigabytesKeepTwoDecimals() {

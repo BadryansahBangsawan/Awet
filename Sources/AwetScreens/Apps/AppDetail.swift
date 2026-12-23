@@ -20,6 +20,7 @@ struct AppDetail: View {
             removeButton
         }
         .frame(width: size.width, alignment: .top)
+        .task(id: app.id) { await model.measureChosen(app) }
         .task(id: app.id) {
             // The level of a newly chosen app pours in; opening the page does not count as choosing.
             let before = shownID
@@ -55,9 +56,9 @@ struct AppDetail: View {
         let largest = Double(model.largestBytes)
         // 80 at most: above that the number would run into the name.
         let level = total.map { min(80, max(22, Double($0) / largest * 100)) } ?? 0
-        let cache = model.clearedCache.contains(app.id) ? 0 : min(level, Double(app.cacheBytes ?? 0) / largest * 100)
+        let cache = model.isCacheCleared(app) ? 0 : min(level, Double(app.cacheBytes ?? 0) / largest * 100)
         let number = total.map(AppsText.size)
-        let opened = AppsText.lastOpened(app.lastOpened, now: model.now())
+        let opened = model.isRunning(app.bundleID) ? t("Lagi kebuka") : AppsText.lastOpened(app.lastOpened, now: model.now())
         return Tank(
             level: level, label: app.name,
             spoken: [total.map(AppsText.bytes) ?? t("Lagi diukur"), t("Terakhir dibuka: %@", opened)].joined(separator: ", "),
@@ -81,7 +82,7 @@ struct AppDetail: View {
     private var tiles: some View {
         let width = ((size.width - 3 * Metrics.gap) / 4).rounded(.down)
         let total = app.totalBytes ?? 0
-        let cleared = model.clearedCache.contains(app.id)
+        let cleared = model.isCacheCleared(app)
         let cache = cleared ? 0 : app.cacheBytes
         return HStack(spacing: Metrics.gap) {
             ShelfTile(
@@ -121,7 +122,7 @@ struct AppDetail: View {
         let on = model.opensAtLogin(app)
         let known = app.opensAtLogin != nil && !app.isProtected
         return ShelfTile(
-            "", word: t("Otomatis"), size: tileSize(width), objectSize: CGSize(width: 60, height: 60), cornerAt: .tube,
+            "", word: t("Buka pas login"), size: tileSize(width), objectSize: CGSize(width: 60, height: 60), cornerAt: .tube,
             label: on ? t("Kebuka sendiri pas login") : t("Nggak kebuka sendiri"),
             hint: known ? "" : t("Belum bisa diatur dari sini")
         ) {

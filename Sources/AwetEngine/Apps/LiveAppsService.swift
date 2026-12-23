@@ -16,24 +16,45 @@ public final class LiveAppsService: AppsService {
     @ObservationIgnored private var updateOffers: [String: AppUpdateOffer] = [:]
     /// Items that went with the password, by their path in the Trash, so that exactly those can come back.
     @ObservationIgnored private var adminItems: [String: FileIdentity] = [:]
+    @ObservationIgnored private let loginItems: (any LoginItemControl)?
+    /// Apps with a job of their own that opens them at login.
+    @ObservationIgnored private var selfStarting: Set<String> = []
 
-    public init() {
-        self.env = .live()
+    public convenience init(loginItems: any LoginItemControl) {
+        self.init(environment: .live(), loginItems: loginItems)
     }
 
-    init(environment: AppEnvironment) {
+    init(environment: AppEnvironment, loginItems: (any LoginItemControl)? = nil) {
         self.env = environment
+        self.loginItems = loginItems
     }
 
     // MARK: - Apps
 
+    /// A list that is already there stays on the screen, and keeps the sizes of the apps that did not change.
     public func loadApps() async {
-        apps = .loading(progress: nil)
+        if apps.value == nil { apps = .loading(progress: nil) }
         let environment = env
-        let list = await Task.detached(priority: .userInitiated) {
+        async let opening = loginItems?.openingAtLogin()
+        let found = await Task.detached(priority: .userInitiated) {
             LiveAppsService.scanApplications(in: environment)
         }.value
-        apps = .ready(list)
+        let listed = await opening
+        let known = Dictionary((apps.value ?? []).map { ($0.id, $0) }) { first, _ in first }
+        apps = .ready(found.map { app in
+            var app = app
+            if let before = known[app.id], before.version == app.version, before.bundleID == app.bundleID {
+                (app.appBytes, app.cacheBytes, app.dataBytes) = (before.appBytes, before.cacheBytes, before.dataBytes)
+            }
+            app.opensAtLogin = opensAtLogin(app, listed: listed)
+            return app
+        })
+    }
+
+    /// nil while nothing says so either way.
+    private func opensAtLogin(_ app: AppInfo, listed: Set<String>?) -> Bool? {
+        if selfStarting.contains(app.id) { return true }
+        return listed?.contains(app.url.standardizedFileURL.path)
     }
 
     public func measure(_ app: AppInfo) async {
@@ -47,12 +68,14 @@ public final class LiveAppsService: AppsService {
         func sum(_ kinds: Set<LeftoverKind>) -> Int64 {
             measured.proven.filter { kinds.contains($0.kind) }.reduce(0) { $0.saturatedSum($1.bytes) }
         }
+        if measured.opensAtLogin { selfStarting.insert(app.id) } else { selfStarting.remove(app.id) }
+        let listed = await loginItems?.openingAtLogin()
         updateApp(app.id) { current in
             var copy = current
             copy.appBytes = measured.app
             copy.cacheBytes = sum([.cache])
             copy.dataBytes = sum([.settings, .login, .background])
-            copy.opensAtLogin = measured.opensAtLogin
+            copy.opensAtLogin = opensAtLogin(app, listed: listed) ?? false
             return copy
         }
     }
@@ -99,11 +122,13 @@ public final class LiveAppsService: AppsService {
             }
             let context = AppLeftoverScanner.Context(evidence: evidence, otherSummaries: others)
             let caches = AppLeftoverScanner(env: environment).scan(context: context).filter { $0.kind == .cache && $0.tickedByDefault }
-            for url in caches.flatMap(\.paths) { removal.add(url, app: app) }
-            if await removal.runAdmin() != nil { removal.runOwn() }
-            return CleanResult(
-                trashedBytes: caches.filter { $0.paths.allSatisfy(removal.moved) }.reduce(0) { $0.saturatedSum($1.bytes) },
-                failures: removal.failures, trashed: removal.trashed)
+            var freed: Int64 = 0
+            for cache in caches {
+                var isGone = true
+                for url in cache.paths where !removal.delete(cache: url, of: app) { isGone = false }
+                if isGone { freed = freed.saturatedSum(cache.bytes) }
+            }
+            return CleanResult(freedBytes: freed, failures: removal.failures)
         }.value
         if result.failures.isEmpty {
             updateApp(app.id) { current in
@@ -115,20 +140,28 @@ public final class LiveAppsService: AppsService {
         return result
     }
 
-    public func setOpensAtLogin(_ on: Bool, app: AppInfo) async -> Bool {
+    /// An app that starts itself with a job of its own is switched there; every other one through the list of macOS.
+    public func setOpensAtLogin(_ on: Bool, app: AppInfo) async -> LoginItemChange {
         let evidence = await planInputs(for: app, among: apps.value).0
         let environment = env
-        let changed = await Task.detached(priority: .userInitiated) {
-            LoginAgents(env: environment, evidence: evidence).set(on)
+        let own = await Task.detached(priority: .userInitiated) { () -> Bool? in
+            let agents = LoginAgents(env: environment, evidence: evidence)
+            return agents.exist ? agents.set(on) : nil
         }.value
-        if changed {
+        var change: LoginItemChange = own == false ? .failed : .done
+        if own != false {
+            if on { selfStarting.formUnion(own == true ? [app.id] : []) } else { selfStarting.remove(app.id) }
+            let isListed = await loginItems?.openingAtLogin()?.contains(app.url.standardizedFileURL.path) ?? false
+            if on ? own == nil : isListed { change = await loginItems?.set(on, app: app.url) ?? .failed }
+        }
+        if change == .done {
             updateApp(app.id) { current in
                 var copy = current
                 copy.opensAtLogin = on
                 return copy
             }
         }
-        return changed
+        return change
     }
 
     // MARK: - Orphans
@@ -310,6 +343,7 @@ public final class LiveAppsService: AppsService {
                         bundleID: bundleID,
                         name: meta.displayName,
                         version: meta.version,
+                        lastOpened: env.lastOpened(appURL),
                         isProtected: bundleID.lowercased().hasPrefix("com.apple.")
                     ))
                 } else if enumerator.level >= 4 {
@@ -326,7 +360,11 @@ struct LoginAgents {
     let env: AppEnvironment
     let evidence: AppEvidence
 
-    private var jobs: [LaunchJob] { evidence.launchJobs.filter { $0.domain == .userAgent } }
+    private var jobs: [LaunchJob] {
+        evidence.launchJobs.filter { $0.domain == .userAgent && $0.opens(evidence.appURL) }
+    }
+
+    var exist: Bool { !jobs.isEmpty }
 
     var areOn: Bool {
         guard !jobs.isEmpty else { return false }

@@ -59,11 +59,7 @@ final class KinerjaModel {
     func setLoginItem(_ item: LoginItem, enabled: Bool, _ system: any SystemService) async {
         guard item.canToggle, togglingItems.insert(item.id).inserted else { return }
         defer { togglingItems.remove(item.id) }
-        if await system.setLoginItem(item.id, enabled: enabled) {
-            notice = nil
-        } else {
-            notice = Notice(text: t("%@ gagal diubah. Coba di Setelan Mac, bagian Item Login.", item.name))
-        }
+        notice = LoginItemWords.problem(await system.setLoginItem(item.id, enabled: enabled), app: item.name).map { Notice(text: $0) }
     }
 
     func deleteSnapshots(_ system: any SystemService) async {

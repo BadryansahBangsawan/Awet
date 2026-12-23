@@ -109,9 +109,9 @@ struct ProcessGroupingTests {
 }
 
 @objc(AwetWrittenLoginItem) private final class WrittenItem: NSObject, NSCoding {
-    let type: Int, disposition: Int, name: String?, bundle: String, path: String
-    init(_ name: String?, _ bundle: String, type: Int = 0x2, disposition: Int, path: String) {
-        (self.type, self.disposition, self.name, self.bundle, self.path) = (type, disposition, name, bundle, path)
+    let type: Int, disposition: Int, name: String?, bundle: String, path: String, owner: String?
+    init(_ name: String?, _ bundle: String, type: Int = 0x2, disposition: Int, path: String, owner: String? = nil) {
+        (self.type, self.disposition, self.name, self.bundle, self.path, self.owner) = (type, disposition, name, bundle, path, owner)
     }
     init?(coder: NSCoder) { nil }
     func encode(with coder: NSCoder) {
@@ -120,6 +120,7 @@ struct ProcessGroupingTests {
         coder.encode(name, forKey: "name")
         coder.encode("\(type).\(bundle)", forKey: "identifier")
         coder.encode(bundle, forKey: "bundleIdentifier")
+        coder.encode(owner, forKey: "container")
         coder.encode(NSURL(fileURLWithPath: path), forKey: "url")
         coder.encode(Data([1, 2]), forKey: "bookmark")
     }
@@ -138,33 +139,118 @@ struct LoginItemTests {
 
     private let awet = WrittenItem("Awet", "com.awet.app", disposition: 0xB, path: "/Applications/Awet.app")
 
-    @Test func listsAppsAndOnlyOwnAppCanBeSwitched() throws {
-        let items = try #require(LoginItemsFile.parse(
-            file(["A": [
-                awet, WrittenItem("BatFi", "software.batfi", disposition: 0xA, path: "/Applications/BatFi.app"),
-                WrittenItem("Helper", "software.batfi.helper", type: 0x10, disposition: 0xB, path: "/Library/x.plist"),
-            ]]), ownBundleID: "com.awet.app", ownBundlePath: "/Applications/Awet.app"))
-        #expect(items.map(\.name) == ["Awet", "BatFi"], "daemons are not login apps")
-        #expect(items.map(\.enabled) == [true, false])
-        #expect(items.map(\.canToggle) == [true, false])
-        #expect(items.first?.bundleID == "com.awet.app")
+    private let spotify = WrittenItem("Spotify", "com.spotify.client", disposition: 0xA, path: "/Applications/Spotify.app")
+    private func starter(_ disposition: Int) -> WrittenItem {
+        WrittenItem(
+            "StartUpHelper", "com.spotify.client.startuphelper", type: 0x4, disposition: disposition,
+            path: "/Applications/Spotify.app/Contents/Library/LoginItems/StartUpHelper.app", owner: "2.com.spotify.client")
     }
 
-    @Test func aCopyElsewhereIsNotOurs() throws {
-        let items = try #require(LoginItemsFile.parse(
-            file(["A": [awet]]), ownBundleID: "com.awet.app", ownBundlePath: "/Users/test/Awet.app"))
-        #expect(items.first?.canToggle == false)
+    @Test func listsAppsAndWhichOfThemOpen() throws {
+        let items = try #require(LoginItemsFile.entries(file(["A": [
+            awet, WrittenItem("BatFi", "software.batfi", disposition: 0xA, path: "/Applications/BatFi.app"),
+            WrittenItem("Helper", "software.batfi.helper", type: 0x10, disposition: 0xB, path: "/Library/x.plist"),
+            WrittenItem("Blocked", "test.blocked", disposition: 0x9, path: "/Applications/Blocked.app"),
+        ]])))
+        #expect(items.map(\.name) == ["Awet", "BatFi", "Blocked"], "daemons are not login apps")
+        #expect(items.map(\.opens) == [true, false, false], "an app the user does not allow never opens")
+        #expect(items.first?.bundleID == "com.awet.app" && items.first?.path == "/Applications/Awet.app")
     }
 
     @Test func anAppOfTwoUsersIsShownOnceAndOnWhenOneHasItOn() throws {
         let off = WrittenItem("Zoom", "us.zoom", disposition: 0x2, path: "/Applications/zoom.us.app")
         let on = WrittenItem("Zoom", "us.zoom", disposition: 0x3, path: "/Applications/zoom.us.app")
-        let items = try #require(LoginItemsFile.parse(file(["A": [off], "B": [on]]), ownBundleID: nil, ownBundlePath: nil))
-        #expect(items.count == 1 && items[0].enabled)
+        let items = try #require(LoginItemsFile.entries(file(["A": [off], "B": [on]])))
+        #expect(items.count == 1 && items[0].opens)
     }
 
-    @Test func anUnknownFileGivesNothing() {
-        #expect(LoginItemsFile.parse(Data("no archive".utf8), ownBundleID: nil, ownBundlePath: nil) == nil)
+    @Test func anUnknownFileGivesNothing() async {
+        #expect(LoginItemsFile.entries(Data("no archive".utf8)) == nil)
+        let login = MacLoginItems(mac: Mac(file: Data()).mac)
+        #expect(await login.openingAtLogin() == nil)
+    }
+
+    /// The file of macOS, System Events and the clock, as the test wants them.
+    private final class Mac: @unchecked Sendable {
+        var file: Data
+        var allowed = true
+        var answer: AppScript.Answer?
+        var time = Date(timeIntervalSince1970: 0)
+        var changes: [String] = []
+        var gone: Set<String> = []
+        init(file: Data) { self.file = file }
+        var mac: MacLoginItems.Mac {
+            MacLoginItems.Mac(
+                ownPath: "/Applications/Awet.app", file: { self.file }, exists: { !self.gone.contains($0) },
+                setOwn: { self.changes.append("own \($0)"); return true },
+                mayAskSystemEvents: { self.allowed },
+                change: { path, on in
+                    self.changes.append("\(on ? "on" : "off") \(path)")
+                    return self.answer ?? .ok(on ? "on\n" : "off\n")
+                },
+                openSettings: { self.changes.append("settings") }, now: { self.time })
+        }
+    }
+    private let brave = URL(fileURLWithPath: "/Applications/Brave Browser.app")
+
+    @Test func anotherAppIsAddedAndCountsBeforeMacOSWroteItDown() async {
+        let mac = Mac(file: file(["A": [awet]]))
+        let login = MacLoginItems(mac: mac.mac)
+        #expect(await login.openingAtLogin() == ["/Applications/Awet.app"])
+        #expect(await login.set(true, app: brave) == .done)
+        #expect(mac.changes == ["on /Applications/Brave Browser.app"])
+        #expect(await login.openingAtLogin() == ["/Applications/Awet.app", brave.path])
+        #expect(await login.items().map(\.name) == ["Awet", "Brave Browser"])
+        // Taken off in System Settings later: the file is right again.
+        mac.time += MacLoginItems.fileDelay + 1
+        #expect(await login.openingAtLogin() == ["/Applications/Awet.app"])
+    }
+
+    @Test func switchingOffHoldsUntilTheFileFollows() async {
+        let mac = Mac(file: file(["A": [WrittenItem("Brave Browser", "com.brave.Browser", disposition: 0xB, path: brave.path)]]))
+        let login = MacLoginItems(mac: mac.mac)
+        #expect(await login.openingAtLogin() == [brave.path])
+        #expect(await login.set(false, app: brave) == .done)
+        #expect(await login.openingAtLogin() == [])
+        #expect(await login.items().map(\.enabled) == [false], "it stays in the list to switch it on again")
+    }
+
+    @Test func anAppThatWasThrownAwayIsNotListed() async {
+        let mac = Mac(file: file(["A": [awet, WrittenItem("Old", "test.old", disposition: 0xB, path: "/Applications/Old.app")]]))
+        mac.gone = ["/Applications/Old.app"]
+        #expect(await MacLoginItems(mac: mac.mac).items().map(\.name) == ["Awet"])
+    }
+
+    @Test func awetItselfGoesThroughItsOwnRegistration() async {
+        let mac = Mac(file: file(["A": [awet]]))
+        #expect(await MacLoginItems(mac: mac.mac).set(false, app: URL(fileURLWithPath: "/Applications/Awet.app")) == .done)
+        #expect(mac.changes == ["own false"])
+    }
+
+    @Test func aStarterInsideTheAppIsSwitchedInSystemSettings() async {
+        let app = URL(fileURLWithPath: "/Applications/Spotify.app")
+        let on = Mac(file: file(["A": [spotify, starter(0xB)]]))
+        #expect(await MacLoginItems(mac: on.mac).openingAtLogin() == [app.path])
+        #expect(await MacLoginItems(mac: on.mac).set(false, app: app) == .onlyInSettings)
+        #expect(on.changes == ["settings"])
+        let forbidden = Mac(file: file(["A": [spotify, starter(0x9)]]))
+        #expect(await MacLoginItems(mac: forbidden.mac).openingAtLogin() == [])
+    }
+
+    @Test func aRefusalAndAChangeThatDidNotHappenAreTold() async {
+        let mac = Mac(file: file(["A": []]))
+        let login = MacLoginItems(mac: mac.mac)
+        mac.allowed = false
+        #expect(await login.set(true, app: brave) == .needsPermission)
+        #expect(mac.changes.isEmpty)
+        mac.allowed = true
+        mac.answer = .denied
+        #expect(await login.set(true, app: brave) == .needsPermission)
+        for answer in [AppScript.Answer.failed, .ok("off")] {
+            mac.answer = answer
+            #expect(await login.set(true, app: brave) == .failed)
+        }
+        #expect(await login.openingAtLogin() == [])
     }
 
     @Test func takesTheNewestFile() throws {
@@ -280,7 +366,7 @@ struct ProtectionTests {
             clock: DummyClock(),
             readProcesses: { [] },
             readLoginItems: { [] },
-            setLoginItem: { _, _ in false },
+            setLoginItem: { _, _ in .failed },
             readSnapshots: { ["2026-12-20-123456"] },
             deleteSnapshot: { _ in true },
             readProtection: { checks },
@@ -309,7 +395,7 @@ struct ServiceActionTests {
         snapshots: @escaping () async -> [String]? = { [] },
         deleteSnapshot: @escaping (String) async -> Bool = { _ in true },
         loginItems: @escaping () async -> [LoginItem] = { [] },
-        setLoginItem: @escaping (String, Bool) async -> Bool = { _, _ in true },
+        setLoginItem: @escaping (URL, Bool) async -> LoginItemChange = { _, _ in .done },
         opened: @escaping (URL) -> Void = { _ in },
         openedMail: @escaping () -> Void = {}
     ) -> LiveSystemService {
@@ -352,28 +438,27 @@ struct ServiceActionTests {
     }
 
     @Test func onlyToggleableLoginItemsCanBeSwitched() async {
-        var requests: [(String, Bool)] = []
+        var requests: [(URL, Bool)] = []
+        let zoom = URL(fileURLWithPath: "/Applications/zoom.us.app")
         let items = [
-            LoginItem(id: "own", name: "Awet", bundleID: "com.awet.app", enabled: true, canToggle: true),
-            LoginItem(id: "other", name: "Other", bundleID: "com.other", enabled: true, canToggle: false)
+            LoginItem(id: "zoom", name: "zoom.us", url: zoom, enabled: true, canToggle: true),
+            LoginItem(id: "other", name: "Other", enabled: true, canToggle: false)
         ]
-        let service = make(loginItems: { items }, setLoginItem: { id, enabled in requests.append((id, enabled)); return true })
+        let service = make(loginItems: { items }, setLoginItem: { requests.append(($0, $1)); return .done })
         await service.refreshLoginItems()
-        #expect(await service.setLoginItem("other", enabled: false) == false)
+        #expect(await service.setLoginItem("other", enabled: false) == .failed)
         #expect(requests.isEmpty)
-        #expect(await service.setLoginItem("own", enabled: false) == true)
-        #expect(requests.count == 1)
-        #expect(requests.first?.0 == "own")
-        #expect(requests.first?.1 == false)
-        #expect(service.loginItems.first { $0.id == "own" }?.enabled == false)
-        #expect(await service.setLoginItem("missing", enabled: true) == false)
+        #expect(await service.setLoginItem("zoom", enabled: false) == .done)
+        #expect(requests.count == 1 && requests.first?.0 == zoom && requests.first?.1 == false)
+        #expect(service.loginItems.first { $0.id == "zoom" }?.enabled == false)
+        #expect(await service.setLoginItem("missing", enabled: true) == .failed)
     }
 
     @Test func loginToggleFailureKeepsState() async {
-        let items = [LoginItem(id: "own", name: "Awet", bundleID: "com.awet.app", enabled: true, canToggle: true)]
-        let service = make(loginItems: { items }, setLoginItem: { _, _ in false })
+        let items = [LoginItem(id: "own", name: "Awet", url: URL(fileURLWithPath: "/Applications/Awet.app"), enabled: true, canToggle: true)]
+        let service = make(loginItems: { items }, setLoginItem: { _, _ in .needsPermission })
         await service.refreshLoginItems()
-        #expect(await service.setLoginItem("own", enabled: false) == false)
+        #expect(await service.setLoginItem("own", enabled: false) == .needsPermission)
         #expect(service.loginItems.first?.enabled == true)
     }
 

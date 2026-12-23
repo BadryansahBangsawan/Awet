@@ -41,6 +41,25 @@ struct Removal {
 
     func moved(_ url: URL) -> Bool { trashed[url] != nil }
 
+    /// For a cache, which its app makes again: gone for good, so the room is free at once. Returns what is gone.
+    mutating func delete(cache url: URL, of app: AppInfo) -> Bool {
+        if let refusal = PathGuard.refusal(for: url, env: env, app: app) {
+            fail(url.path, refusal)
+            return false
+        }
+        guard !env.needsAdmin(url) else {
+            fail(url.path, t("Punya sistem, jadi baru ikut hilang pas app-nya dicopot."))
+            return false
+        }
+        do { try FileManager.default.removeItem(at: url) } catch {
+            guard FileIdentity(path: url.path) != nil else { return true }
+            fail(url.path, Self.isPermission(error)
+                ? t("macOS nggak ngizinin. Cek izin Awet di Setelan Sistem > Privasi & Keamanan.") : t("Nggak bisa dihapus."))
+            return false
+        }
+        return true
+    }
+
     /// Nil when the user did not give the password and nothing was touched: then the rest must not start either.
     mutating func runAdmin(
         records: [String] = [], app: URL? = nil, permissionsOf: String? = nil

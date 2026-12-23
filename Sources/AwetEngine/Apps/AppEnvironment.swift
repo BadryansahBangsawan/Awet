@@ -100,6 +100,8 @@ struct AppEnvironment {
     var openURL: (URL) -> Void
     /// Every place macOS knows an app with this id, also outside the Applications folders.
     var appLocations: (String) -> [URL] = { _ in [] }
+    /// When the user last opened an app, as Spotlight remembers it.
+    var lastOpened: (URL) -> Date? = { _ in nil }
     /// Folders the user told Awet to leave alone.
     var excludedPaths: () -> [String] = { CleanupExclusions.paths() }
 
@@ -206,6 +208,9 @@ struct AppEnvironment {
             isRunning: isRunning,
             openURL: { url in NSWorkspace.shared.open(url) },
             appLocations: { NSWorkspace.shared.urlsForApplications(withBundleIdentifier: $0) },
+            lastOpened: { url in
+                MDItemCreateWithURL(nil, url as CFURL).flatMap { MDItemCopyAttribute($0, kMDItemLastUsedDate) as? Date }
+            },
             runtimeTools: RuntimeTools()
         )
     }

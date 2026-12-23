@@ -42,16 +42,35 @@ public struct LoginItem: Sendable, Equatable, Identifiable {
     public var id: String
     public var name: String
     public var bundleID: String?
+    public var url: URL?
     public var enabled: Bool
     /// False when only System Settings can change it.
     public var canToggle: Bool
-    public init(id: String, name: String, bundleID: String? = nil, enabled: Bool, canToggle: Bool) {
+    public init(id: String, name: String, bundleID: String? = nil, url: URL? = nil, enabled: Bool, canToggle: Bool) {
         self.id = id
         self.name = name
         self.bundleID = bundleID
+        self.url = url
         self.enabled = enabled
         self.canToggle = canToggle
     }
+}
+
+public enum LoginItemChange: Sendable, Equatable {
+    case done
+    /// macOS lets Awet ask System Events only after the user agreed.
+    case needsPermission
+    /// The app brings its own starter, which only System Settings can switch.
+    case onlyInSettings
+    case failed
+}
+
+/// The apps macOS opens at login, in the list the user sees in System Settings.
+public protocol LoginItemControl: Sendable {
+    /// Paths of the apps that open at login. Needs no permission. nil when macOS keeps the list in a way Awet does not know.
+    func openingAtLogin() async -> Set<String>?
+    /// Asks for the permission when it was never asked.
+    func set(_ on: Bool, app: URL) async -> LoginItemChange
 }
 
 public struct ProtectionCheck: Sendable, Equatable, Identifiable {
@@ -80,7 +99,7 @@ public protocol SystemService: AnyObject, Observable {
     func startVitals() -> AnyObject
     func refreshProcesses() async
     func refreshLoginItems() async
-    func setLoginItem(_ id: String, enabled: Bool) async -> Bool
+    func setLoginItem(_ id: String, enabled: Bool) async -> LoginItemChange
     func refreshProtection() async
     /// Opens the System Settings pane that fixes the check.
     func fix(_ kind: ProtectionCheck.Kind)

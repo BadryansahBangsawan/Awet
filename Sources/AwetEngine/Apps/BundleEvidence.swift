@@ -121,6 +121,14 @@ struct LaunchJob: Equatable, Sendable {
     let label: String
     let program: String?
     let domain: Domain
+    var runsAtLoad = false
+
+    /// It opens the app itself at login. Updaters and helpers with a job of their own do not count.
+    func opens(_ app: URL) -> Bool {
+        guard runsAtLoad, let program else { return false }
+        let path = (program as NSString).standardizingPath
+        return path == "/usr/bin/open" || path.hasPrefix(app.standardizedFileURL.path + "/Contents/MacOS/")
+    }
 }
 
 enum LaunchdScanner {
@@ -162,7 +170,9 @@ enum LaunchdScanner {
         if program?.isEmpty != false {
             program = dictionary["BundleProgram"] as? String
         }
-        return LaunchJob(plistURL: url, label: label, program: program, domain: domain)
+        return LaunchJob(
+            plistURL: url, label: label, program: program, domain: domain,
+            runsAtLoad: dictionary["RunAtLoad"] as? Bool == true || dictionary["KeepAlive"] as? Bool == true)
     }
 
     static func programIsInsideBundle(_ program: String?, bundleURL: URL) -> Bool {

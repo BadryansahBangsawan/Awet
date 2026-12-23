@@ -337,7 +337,6 @@
   "Hapus pencarian": "Clear search",
   "Daftar app, pilih pakai panah": "App list, use arrow keys to choose",
   "Cache %@ nggak semuanya kehapus: %@": "Some of %@'s cache couldn't be removed: %@",
-  "Nggak bisa diubah. Atur di Setelan Sistem > Umum > Item Masuk.": "Can't change this. Set it in System Settings > General > Login Items.",
   "Tunggu yang lagi dicabut kelar dulu, baru pilih app lain.": "Wait for the current removal to finish before choosing another app.",
   "%@ nggak ada di daftar app.": "%@ isn't in the app list.",
   "Oke": "OK",
@@ -1468,5 +1467,10 @@
   "Versi %@. Yang sekarang dan yang masih jalan nggak ikut.": "Version %@. The current one and those still running stay.",
   "Emulator %@": "Emulator %@",
   "Nggak ada emulator kamu yang pakai. Android Studio bisa download lagi.": "None of your emulators use it. Android Studio can download it again.",
-  "Ada versi yang lebih baru. Gradle bisa download lagi kalau ada proyek yang butuh.": "There is a newer version. Gradle can download it again if a project needs it."
+  "Ada versi yang lebih baru. Gradle bisa download lagi kalau ada proyek yang butuh.": "There is a newer version. Gradle can download it again if a project needs it.",
+  "Punya sistem, jadi baru ikut hilang pas app-nya dicopot.": "Belongs to the system, so it only goes when the app is uninstalled.",
+  "Nggak bisa dihapus.": "Can't be deleted.",
+  "Buka pas login": "Open at login",
+  "Awet belum boleh ngatur System Events. Nyalain di Setelan Awet, bagian Izin.": "Awet may not control System Events yet. Turn it on in Awet Settings, under Permissions.",
+  "%@ punya pembuka sendiri. Matiin di Setelan Mac yang barusan kebuka.": "%@ has its own starter. Turn it off in the System Settings page that just opened."
 }

@@ -50,7 +50,7 @@ private func makeService(clock: FakeVitalsClock, box: ProbeBox) -> LiveSystemSer
         clock: clock,
         readProcesses: { [] },
         readLoginItems: { [] },
-        setLoginItem: { _, _ in false },
+        setLoginItem: { _, _ in .failed },
         readSnapshots: { [] },
         deleteSnapshot: { _ in true },
         readProtection: { [] },

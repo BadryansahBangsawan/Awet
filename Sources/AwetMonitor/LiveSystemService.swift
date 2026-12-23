@@ -53,7 +53,7 @@ struct SystemDependencies {
     var clock: any VitalsClock
     var readProcesses: () async -> [ProcessUse]
     var readLoginItems: () async -> [LoginItem]
-    var setLoginItem: (String, Bool) async -> Bool
+    var setLoginItem: (URL, Bool) async -> LoginItemChange
     var readSnapshots: () async -> [String]?
     var deleteSnapshot: (String) async -> Bool
     var readProtection: () async -> [ProtectionCheck]
@@ -70,8 +70,8 @@ struct SystemDependencies {
             probe: .live,
             clock: RunLoopVitalsClock(),
             readProcesses: { await sampler.sample() },
-            readLoginItems: { await LoginItemsLive.list() },
-            setLoginItem: { _, enabled in await OwnLoginItem.set(enabled: enabled) },
+            readLoginItems: { await MacLoginItems.shared.items() },
+            setLoginItem: { await MacLoginItems.shared.set($1, app: $0) },
             readSnapshots: { await SnapshotsLive.list(run: runner) },
             deleteSnapshot: { await SnapshotsLive.delete($0, run: runner) },
             readProtection: { await protection.all() },
@@ -170,13 +170,12 @@ public final class LiveSystemService: SystemService {
         loginItems = await dependencies.readLoginItems()
     }
 
-    public func setLoginItem(_ id: String, enabled: Bool) async -> Bool {
-        guard let index = loginItems.firstIndex(where: { $0.id == id }), loginItems[index].canToggle else {
-            return false
-        }
-        guard await dependencies.setLoginItem(id, enabled) else { return false }
-        loginItems[index].enabled = enabled
-        return true
+    public func setLoginItem(_ id: String, enabled: Bool) async -> LoginItemChange {
+        guard let item = loginItems.first(where: { $0.id == id }), item.canToggle, let url = item.url else { return .failed }
+        let change = await dependencies.setLoginItem(url, enabled)
+        // The list may have been read again meanwhile.
+        if change == .done, let index = loginItems.firstIndex(where: { $0.id == id }) { loginItems[index].enabled = enabled }
+        return change
     }
 
     public func refreshProtection() async {
