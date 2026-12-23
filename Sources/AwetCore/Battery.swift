@@ -229,6 +229,8 @@ public protocol BatteryService: AnyObject, Observable {
     var helperUpdateAvailable: Bool { get }
     /// The helper's files are on this Mac, also when it does not answer. The phase tells only whether it answers.
     var isHelperInstalled: Bool { get }
+    /// Such as "Mac16,12".
+    var macModel: String { get }
 
     func apply(_ settings: ChargeSettings) async
     func setMode(_ mode: PowerMode) async

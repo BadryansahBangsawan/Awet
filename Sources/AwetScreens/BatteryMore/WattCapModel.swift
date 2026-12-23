@@ -5,8 +5,8 @@ import Observation
 @MainActor
 @Observable
 final class WattCapModel {
-    /// What the switch turns on the first time.
-    static let start = 20.0
+    /// What the switch turns on: the gentle cap of this MacBook.
+    static func start(_ battery: any BatteryService) -> Double { battery.gentleWatts ?? 20 }
 
     private(set) var isSaving = false
     /// nil: nothing waits to be sent. `.some(nil)` turns the cap off.

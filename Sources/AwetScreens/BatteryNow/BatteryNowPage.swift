@@ -41,6 +41,7 @@ private struct BatteryNormal: View {
             .overlay(alignment: .topLeading) { if battery.helperUpdateAvailable { HelperUpdateButton() } }
         PowerFlow(
             face: face, width: roomSize.width, setMode: { await battery.setMode($0) }, cap: battery.settings.maxBatteryWatts,
+            average: status.averageBatteryWatts,
             openCap: { asksCap = true })
         BatteryReadings(reading: status.reading)
         DayChart(samples: samples, limit: face.limit, dayStart: day, now: status.reading.date) {

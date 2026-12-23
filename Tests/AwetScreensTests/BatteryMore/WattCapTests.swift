@@ -18,6 +18,15 @@ struct WattCapTests {
         #expect(battery.settings.maxBatteryWatts == 25 && model.draft == nil)
     }
 
+    @Test func theSwitchStartsAtTheGentleCapOfThisMac() {
+        let battery = DemoBattery()
+        #expect(WattCapModel.start(battery) == 27)
+        battery.macModel = "Mac16,5"
+        #expect(WattCapModel.start(battery) == 50)
+        battery.status = nil
+        #expect(WattCapModel.start(battery) == 20)
+    }
+
     @Test func switchingOffRemovesTheCap() async {
         let battery = DemoBattery()
         let model = WattCapModel()

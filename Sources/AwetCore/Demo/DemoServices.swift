@@ -42,6 +42,7 @@ public final class DemoBattery: BatteryService {
     public var lowPowerModeBelow: Int? = 30
     public var lastError: String?
     public var helperUpdateAvailable = false
+    public var macModel = "Mac16,12"
 
     public init(level: Double = 64, watts: Double = 38, phase: ChargePhase = .charging(to: 80), mode: PowerMode = .normal, temperature: Double = 31) {
         let connected = phase != .unplugged && phase != .batteryOnly

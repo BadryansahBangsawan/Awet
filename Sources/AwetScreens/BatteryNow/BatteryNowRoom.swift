@@ -12,9 +12,9 @@ enum BatteryNowRoom {
             DemoBattery().status.map { PowerFlow(face: BatteryFace($0), width: 328, compact: true) { _ in } }
         }
         registry.snapshot("baterai-batas-watt") { [unowned registry] in
-            let battery = DemoBattery(watts: 20, phase: .pacing(watts: 20))
-            battery.settings.maxBatteryWatts = 20
-            battery.status?.averageBatteryWatts = 19
+            let battery = DemoBattery(watts: 38, phase: .charging(to: 80))
+            battery.settings.maxBatteryWatts = 27
+            battery.status?.averageBatteryWatts = 26
             let navigator = Navigator()
             navigator.open(.battery, page: "now", request: "wattcap")
             return ShellView(services: Demo.services(battery: battery), registry: registry, navigator: navigator, isSnapshot: true, reduceMotion: true)
@@ -29,7 +29,12 @@ enum BatteryNowRoom {
             return battery
         }
         snapshot(registry, "baterai-panas") { DemoBattery(level: 71, watts: 0, phase: .heatPaused(temperatureC: 41), temperature: 41) }
-        snapshot(registry, "baterai-pelan") { DemoBattery(watts: 20, phase: .pacing(watts: 20)) }
+        snapshot(registry, "baterai-pelan") {
+            let battery = DemoBattery(watts: 38, phase: .charging(to: 80))
+            battery.settings.maxBatteryWatts = 27
+            battery.status?.averageBatteryWatts = 26
+            return battery
+        }
         snapshot(registry, "baterai-dicabut") { DemoBattery(level: 9, watts: -12, phase: .unplugged) }
         snapshot(registry, "baterai-gagal") { DemoBattery(level: 83, phase: .stillCharging) }
         snapshot(registry, "baterai-izin") { DemoBattery(level: 91, phase: .helperMissing) }

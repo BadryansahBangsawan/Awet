@@ -15,14 +15,15 @@ public struct WattCapCard: View {
 
     public init(close: (() -> Void)? = nil) { self.close = close }
 
-    static var explanation: String { t("Rata-rata. Awet nyala-matiin cas gantian; pas nyala, wattnya tetap dari Mac.") }
+    static var explanation: String { t("Ini batas rata-rata. Mac cuma bisa buka atau tutup keran, jadi pas kebuka wattnya bisa lewat, terus Awet istirahatin.") }
 
     public var body: some View {
         let battery = services.battery
         let watts: Double? = model.watts(battery)
         VStack(spacing: 16) {
-            head(watts)
+            head(battery, watts)
             number(battery, watts)
+            readings(battery, watts)
             WattPipe(watts: watts, level: battery.status?.reading.level ?? 0) { model.turn(to: $0) } onDrop: { commit() }
             if let error = battery.lastError {
                 Text(error).font(.awet(12, .medium)).foregroundStyle(Color.floatText).multilineTextAlignment(.center)
@@ -34,7 +35,7 @@ public struct WattCapCard: View {
 
     private func commit() { Task { await model.commit(services.battery) } }
 
-    private func head(_ watts: Double?) -> some View {
+    private func head(_ battery: any BatteryService, _ watts: Double?) -> some View {
         HStack(spacing: 9) {
             Icon(.gauge, size: 20, color: .ink)
             Text(t("Batas watt")).font(.awet(17)).foregroundStyle(Color.ink)
@@ -44,7 +45,7 @@ public struct WattCapCard: View {
                 .tip(t("Batas watt"), Self.explanation)
             Spacer(minLength: 0)
             TubeSwitch(isOn: watts != nil, label: t("Batasi watt")) { on in
-                model.turn(to: on ? WattCapModel.start : nil)
+                model.turn(to: on ? WattCapModel.start(battery) : nil)
                 commit()
             }
         }
@@ -52,22 +53,40 @@ public struct WattCapCard: View {
     }
 
     private func number(_ battery: any BatteryService, _ watts: Double?) -> some View {
-        let average: Double? = battery.status?.averageBatteryWatts
-        return HStack(alignment: .firstTextBaseline, spacing: 14) {
+        let gentle: Double? = battery.gentleWatts
+        return HStack(spacing: 14) {
             Text(watts.map { Fmt.watts($0) } ?? t("Bebas"))
                 .font(.awet(54))
                 .foregroundStyle(Color.ink)
                 .contentTransition(.numericText())
                 .motion(Motion.snap, value: watts)
                 .accessibilityLabel(t("Batas yang dipilih"))
-            if watts != nil {
-                Reading(
-                    .chartNoAxesColumn, t("Rata-rata terukur"), average.map { t("rata-rata %@", Fmt.watts($0)) } ?? t("belum kebaca"),
-                    detail: Self.explanation)
+            // Without a cap the switch does the same.
+            if watts != nil, let gentle {
+                let on: Bool = watts == gentle
+                PillButton(t("Otomatis"), icon: on ? .check : .laptop, look: on ? .primary : .card, height: 32) {
+                    model.turn(to: gentle)
+                    commit()
+                }
+                .tip(t("Otomatis: %@", Fmt.watts(gentle)), t("Setengah isi baterai per jam, dihitung dari baterai MacBook ini. Apple sendiri nggak ngasih angkanya."))
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
         .frame(maxWidth: .infinity)
         .frame(height: 62)
+    }
+
+    /// The average the cap is about, beside the watts of this moment, which may be higher.
+    @ViewBuilder private func readings(_ battery: any BatteryService, _ watts: Double?) -> some View {
+        if watts != nil, let status = battery.status {
+            HStack(spacing: 22) {
+                Reading(
+                    .chartNoAxesColumn, t("Rata-rata terukur"),
+                    status.averageBatteryWatts.map { t("rata-rata %@", Fmt.watts($0)) } ?? t("belum kebaca"), detail: Self.explanation)
+                Reading(
+                    .zap, t("Masuk ke baterai"), t("sekarang %@", Fmt.watts(max(0, status.reading.batteryWatts))), detail: Self.explanation)
+            }
+        }
     }
 }
 

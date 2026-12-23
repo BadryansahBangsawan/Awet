@@ -10,6 +10,8 @@ struct PowerFlow: View {
     let setMode: @MainActor (PowerMode) async -> Void
     /// The chosen watt cap, and the way to it: with `openCap` the watts into the battery become a button.
     var cap: Double? = nil
+    /// What the cap is about; the watts of this moment may be higher.
+    var average: Double? = nil
     var openCap: (@MainActor () -> Void)? = nil
 
     @State private var motion = FlowMotion()
@@ -82,7 +84,7 @@ struct PowerFlow: View {
 
     @ViewBuilder private var batteryWatts: some View {
         if let openCap {
-            CapButton(text: face.batteryWatts, on: face.batteryOpen, cap: cap, action: openCap)
+            CapButton(text: face.batteryWatts, on: face.batteryOpen, cap: cap, average: average, action: openCap)
                 .position(x: g.valveCentre(1).x, y: g.pipeY - g.valve / 2 - 18)
                 .disabled(!canControl)
         } else {
@@ -173,16 +175,18 @@ private struct CapButton: View {
     let text: String
     let on: Bool
     let cap: Double?
+    let average: Double?
     let action: @MainActor () -> Void
 
     var body: some View {
         Button(action: action) {
-            CapLabel(text: text, on: on, capped: cap != nil)
+            CapLabel(text: text, on: on, capped: cap != nil, average: cap == nil ? nil : average)
         }
         .buttonStyle(AwetPress(radius: 12, hoverScale: 1.06))
         .tip(t("Batas watt"), cap.map { t("Dibatasi %@. Klik buat ngubah", Fmt.watts($0)) } ?? t("Klik buat ngebatesin watt ke baterai"))
         .accessibilityLabel(t("Ke baterai %@, batas watt", text))
         .accessibilityValue(cap.map { Fmt.watts($0) } ?? t("Bebas"))
+        .accessibilityHint(average.map { t("rata-rata %@", Fmt.watts($0)) } ?? "")
     }
 }
 
@@ -190,6 +194,7 @@ private struct CapLabel: View {
     let text: String
     let on: Bool
     let capped: Bool
+    let average: Double?
     @Environment(\.isHovered) private var isHovered: Bool
 
     var body: some View {
@@ -199,6 +204,10 @@ private struct CapLabel: View {
                 .font(.value)
                 .foregroundStyle(on ? Color.ink : .ink2)
                 .contentTransition(.numericText())
+            if let average {
+                Icon(.chartNoAxesColumn, size: 13, color: .ink2).padding(.leading, 6)
+                Text(Fmt.watts(average)).font(.value).foregroundStyle(Color.ink2).contentTransition(.numericText())
+            }
         }
         .fixedSize()
         .padding(.horizontal, 8)

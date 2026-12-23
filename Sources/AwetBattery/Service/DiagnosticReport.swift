@@ -9,7 +9,7 @@ enum DiagnosticReport {
     ) -> String {
         let system = ProcessInfo.processInfo.operatingSystemVersion
         var lines = [
-            "Awet battery report", "mac: \(model())",
+            "Awet battery report", "mac: \(MacBookPower.thisModel)",
             "macOS: \(system.majorVersion).\(system.minorVersion).\(system.patchVersion)",
         ]
         switch support {
@@ -28,13 +28,5 @@ enum DiagnosticReport {
         }
         if let error { lines.append("error: \(error)") }
         return lines.joined(separator: "\n")
-    }
-
-    private static func model() -> String {
-        var size = 0
-        sysctlbyname("hw.model", nil, &size, nil, 0)
-        var value = [CChar](repeating: 0, count: max(1, size))
-        sysctlbyname("hw.model", &value, &size, nil, 0)
-        return String(cString: value)
     }
 }
