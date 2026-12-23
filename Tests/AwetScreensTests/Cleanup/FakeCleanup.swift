@@ -18,13 +18,15 @@ final class FakeCleanup: CleanupService {
     var answer = ProjectFolderAnswer.added
     var schedule = CleanSchedule()
     var lastScheduledClean: ScheduledClean?
+    private(set) var scans = 0
+    private(set) var diskReads = 0
 
     var refused: [CleanResult.Failure] = []
     var putBackFailures: [CleanResult.Failure] = []
     private(set) var cleaned: [[JunkItem]] = []
     private(set) var putBackRequests: [CleanResult] = []
 
-    func scan() async {}
+    func scan() async { scans += 1 }
     func cancelScan() {}
     func clean(_ items: [JunkItem]) async -> CleanResult {
         cleaned.append(items)
@@ -55,4 +57,5 @@ final class FakeCleanup: CleanupService {
     func setSchedule(_ schedule: CleanSchedule) {}
     func openDiskAccessSettings() {}
     func refreshDiskAccess() {}
+    func refreshDisk() { diskReads += 1 }
 }

@@ -238,3 +238,44 @@ struct CleanModelTests {
         #expect(model.opened == .mail && model.report?.restorable(.project) != nil)
     }
 }
+
+/// Coming back to the page after hours or days.
+@MainActor
+struct CleanFreshnessTests {
+    private let later = Demo.now.addingTimeInterval(6 * 60 * 60 + 1)
+
+    @Test func theFreeSpaceIsReadEachTimeAndTheListOnlyWhenItIsOld() async {
+        let model = CleanModel(), service = FakeCleanup()
+        await model.appear(service, now: Demo.now.addingTimeInterval(6 * 60 * 60 - 1))
+        #expect(service.diskReads == 1 && service.scans == 0)
+        await model.appear(service, now: later)
+        #expect(service.diskReads == 2 && service.scans == 1)
+        service.lastScan = nil
+        await model.appear(service, now: Demo.now)
+        #expect(service.scans == 2)
+    }
+
+    @Test func anOldListStaysWhileTheUserIsBusyWithIt() async throws {
+        let model = CleanModel(), service = FakeCleanup()
+        let group = service.groups[0]
+        let item = try #require(group.items.first)
+        model.set(false, item, group.kind)
+        #expect(!model.needsScan(service, now: later))
+        model.set(true, item, group.kind)
+        #expect(model.needsScan(service, now: later), "back to how the scan had it")
+        model.opened = .cache
+        #expect(!model.needsScan(service, now: later))
+        model.opened = nil
+        model.ask(service.groups)
+        #expect(!model.needsScan(service, now: later))
+    }
+
+    @Test func withoutAccessOrDuringAScanNothingStarts() {
+        let model = CleanModel(), service = FakeCleanup()
+        service.hasDiskAccess = false
+        #expect(!model.needsScan(service, now: later))
+        service.hasDiskAccess = true
+        service.isScanning = true
+        #expect(!model.needsScan(service, now: later))
+    }
+}

@@ -439,8 +439,9 @@ public final class LiveCleanupService: CleanupService {
         refreshProjectFolders()
     }
 
-    private func refreshDisk() {
-        disk = diskProvider()
+    public func refreshDisk() {
+        let space = diskProvider()
+        if space != disk { disk = space }
     }
 
     // MARK: - Weekly schedule

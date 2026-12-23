@@ -185,6 +185,8 @@ public protocol CleanupService: AnyObject, Observable {
     func setSchedule(_ schedule: CleanSchedule)
     func openDiskAccessSettings()
     func refreshDiskAccess()
+    /// Reads the free space again, which is quick.
+    func refreshDisk()
 }
 
 extension CleanupService {
