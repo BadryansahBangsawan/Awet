@@ -81,9 +81,8 @@ struct VitalsLifecycleTests {
         #expect(clock.intervals == [2])
         #expect(clock.handles.count == 1)
         #expect(box.calls == 1)
-        #expect(service.vitals == SystemVitals(
-            cpu: 0, gpu: 0.25, memoryUsedBytes: 3_000, memoryTotalBytes: 8_000, temperatureC: 42, systemWatts: 12
-        ))
+        // The first reading has nothing to compare with, so there is no processor share to show yet.
+        #expect(service.vitals == nil)
 
         var second: AnyObject? = service.startVitals()
         #expect(second != nil)
@@ -101,6 +100,8 @@ struct VitalsLifecycleTests {
         clock.fire()
         #expect(box.calls == 3)
 
+        #expect(service.vitals?.gpu == 0.25 && service.vitals?.memoryUsedBytes == 3_000 && service.vitals?.temperatureC == 42)
+
         first = nil
         await settle()
         #expect(clock.handles[0].cancelled == true)
@@ -113,6 +114,7 @@ struct VitalsLifecycleTests {
         #expect(clock.intervals == [2, 2])
         #expect(clock.handles.count == 2)
         #expect(box.calls == 4)
+        #expect(abs((service.vitals?.cpu ?? -1) - 0.2) < 0.0001, "A restart keeps the last share instead of showing 0")
         restarted = nil
         await settle()
         #expect(clock.handles[1].cancelled)
