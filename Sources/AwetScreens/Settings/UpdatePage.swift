@@ -9,6 +9,7 @@ struct UpdatePage: View {
     @Environment(\.settingsHooks) private var hooks: (any SettingsHooks)?
     @Environment(\.roomSize) private var roomSize: CGSize
     @State private var copied = false
+    @State private var working = false
 
     var body: some View {
         let updater = services.updater
@@ -31,7 +32,7 @@ struct UpdatePage: View {
                 }
                 PillButton(
                     copied ? t("Udah disalin") : t("Salin laporan masalah"), icon: copied ? .check : .copy, look: .card, width: 220,
-                    action: copy)
+                    isBusy: working, action: copy)
                     .tip(t("Salin laporan masalah"), t("Isinya keadaan Awet, tanpa nama kamu, app, atau file. Nggak dikirim ke mana-mana."))
             }
         }
@@ -40,9 +41,13 @@ struct UpdatePage: View {
     }
 
     private func copy() {
-        guard !copied else { return }
+        guard !copied, !working else { return }
+        working = true
         Task {
-            guard let report = await hooks?.problemReport() else { return }
+            // Asking macOS for every permission can take some seconds.
+            let report = await hooks?.problemReport()
+            working = false
+            guard let report else { return }
             NSPasteboard.general.clearContents()
             copied = NSPasteboard.general.setString(report, forType: .string)
             try? await Task.sleep(for: .seconds(2))
