@@ -5,6 +5,8 @@ enum CleanRefusal: Equatable, Sendable {
     case appIsOpen(String)
     case deleteFailed(String)
     case excluded
+    case inUse(String)
+    case justWritten
     case needsAdmin
     case notCleanable
     case notInLastScan
@@ -19,6 +21,8 @@ enum CleanRefusal: Equatable, Sendable {
         case .appIsOpen(let app): return t("Tutup %@ dulu supaya ini bisa dibersihkan.", app)
         case .deleteFailed(let detail): return t("Gagal dihapus: %@", detail)
         case .excluded: return t("Folder ini ada di daftar kecualian.")
+        case .inUse(let program): return t("Lagi dipakai %@, jadi ditinggal dulu.", program)
+        case .justWritten: return t("Baru aja ada yang nulis di sini. Coba lagi 10 menit lagi.")
         case .needsAdmin: return t("Butuh izin admin buat dihapus.")
         case .notCleanable: return t("Awet nggak membersihkan yang ini.")
         case .notInLastScan: return t("Belum ada di hasil scan terakhir. Scan ulang dulu.")

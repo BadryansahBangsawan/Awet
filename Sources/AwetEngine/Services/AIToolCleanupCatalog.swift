@@ -98,14 +98,18 @@ enum AIToolCleanupCatalog {
         add("\(claudeDesktop)/DawnWebGPUCache", t("Cache Dawn WebGPU Claude Desktop"), tool: .claudeDesktop)
         add("\(claudeDesktop)/DawnGraphiteCache", t("Cache Dawn Graphite Claude Desktop"), tool: .claudeDesktop)
         add("\(claudeDesktop)/GraphiteDawnCache", t("Cache Graphite Dawn Claude Desktop"), tool: .claudeDesktop)
-        add(
-            "\(claudeDesktop)/vm_bundles",
-            t("Image VM Claude (diunduh lagi kalau perlu)"),
-            tool: .claudeDesktop,
-            isOptIn: true,
-            note: t("Diunduh lagi kalau perlu. Tutup Claude dulu buat hapus."),
-            requiresQuit: true
-        )
+        // Only the system of the virtual machine is a download. `sessiondata.img`, `machineIdentifier` and the
+        // addresses beside it belong to the user and are never listed.
+        for (file, name) in [("rootfs.img", t("Sistem Cowork Claude")), ("rootfs.img.zst", t("Unduhan sistem Cowork Claude"))] {
+            add(
+                "\(claudeDesktop)/vm_bundles/claudevm.bundle/\(file)",
+                name,
+                tool: .claudeDesktop,
+                isOptIn: true,
+                note: t("Claude download lagi pas Cowork dipakai. Tutup Claude dulu."),
+                requiresQuit: true
+            )
+        }
         add("Library/Logs/Claude", t("Log Claude"), tool: .claudeDesktop)
         add(
             "Library/Caches/com.anthropic.claudefordesktop",

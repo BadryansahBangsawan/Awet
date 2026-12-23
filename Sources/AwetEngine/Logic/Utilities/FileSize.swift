@@ -102,17 +102,35 @@ enum FileSizeCalculator {
     static func directorySize(of url: URL) -> Int64 { directorySizes(of: [url])[0] }
 
     /// The same for many folders at once, in the order they were given.
-    static func directorySizes(of folders: [URL]) -> [Int64] {
+    static func directorySizes(of folders: [URL]) -> [Int64] { measure(folders).map(\.bytes) }
+
+    struct Measure {
+        var bytes: Int64 = 0
+        /// The last time anything inside was written, or nil in an empty folder.
+        var lastWrite: Date?
+    }
+
+    /// Size and last write of a file or folder, from one walk.
+    static func measure(_ url: URL) -> Measure {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return Measure() }
+        if info.st_mode & S_IFMT == S_IFDIR { return measure([url])[0] }
+        return Measure(bytes: privateSize(of: url) ?? 0, lastWrite: Date(timeIntervalSince1970: Double(info.st_mtimespec.tv_sec)))
+    }
+
+    static func measure(_ folders: [URL]) -> [Measure] {
         struct Name: Hashable {
             var root: Int
             var file: UInt64
         }
         struct Part {
             var sizes: [Int: Int64] = [:]
+            var writes: [Int: Date] = [:]
             /// Files with several names: how many of them were met here, how many there are, and the size.
             var linked: [Name: (met: Int, names: Int, bytes: Int64)] = [:]
         }
         let parts = FolderReader.read(folders.map(\.path), collecting: Part()) { part, place, entry in
+            if let modified = entry.modified, modified > part.writes[place.root] ?? .distantPast { part.writes[place.root] = modified }
             guard entry.kind == .file else { return true }
             if entry.linkCount > 1 {
                 let name = Name(root: place.root, file: entry.fileID)
@@ -122,14 +140,17 @@ enum FileSizeCalculator {
             }
             return false
         }
-        var sizes = [Int64](repeating: 0, count: folders.count)
+        var found = [Measure](repeating: Measure(), count: folders.count)
         var linked: [Name: (met: Int, names: Int, bytes: Int64)] = [:]
         for part in parts {
-            for (root, bytes) in part.sizes { sizes[root] = sizes[root].saturatedSum(bytes) }
+            for (root, bytes) in part.sizes { found[root].bytes = found[root].bytes.saturatedSum(bytes) }
+            for (root, date) in part.writes { found[root].lastWrite = max(found[root].lastWrite ?? date, date) }
             linked.merge(part.linked) { ($0.met + $1.met, $0.names, $0.bytes) }
         }
         // Such a file only frees its space when its last name goes. pnpm keeps second names outside the folder.
-        for (name, file) in linked where file.met == file.names { sizes[name.root] = sizes[name.root].saturatedSum(file.bytes) }
-        return sizes
+        for (name, file) in linked where file.met == file.names {
+            found[name.root].bytes = found[name.root].bytes.saturatedSum(file.bytes)
+        }
+        return found
     }
 }

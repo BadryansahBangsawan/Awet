@@ -8,6 +8,8 @@ struct OldToolVersions {
         let name: String
         let note: String
         let places: [URL]
+        var kind = JunkKind.developer
+        var bundleID: String?
     }
 
     let home: URL
@@ -29,13 +31,13 @@ struct OldToolVersions {
 
     /// `rustVersions` are those projects ask for. Nil when nobody knows, and then no Rust is called old.
     func leftovers(rustVersions: Set<String>?) -> [Leftover] {
-        (rust(asked: rustVersions) + claudeCode() + androidImages() + androidNDK()).filter { !$0.places.isEmpty }
+        (rust(asked: rustVersions) + claudeCode() + androidImages() + androidNDK() + codex() + omp() + apps()).filter { !$0.places.isEmpty }
     }
 
     /// Whether this path is a version of a tool, so `isLeftover` decides about it.
     func owns(_ path: String) -> Bool {
         let folders = [rustFolder, claudeFolder] + androidFolders.flatMap { [$0.appendingPathComponent("ndk"), images(in: $0)] }
-        return folders.contains { path.hasPrefix($0.path + "/") }
+        return (folders + codexFolders + [ompNatives, ompBrowsers]).contains { path.hasPrefix($0.path + "/") } || appVersions.owns(path)
     }
 
     /// Asked again right before it goes: the version may be in use by now.
@@ -131,6 +133,60 @@ struct OldToolVersions {
         ]
     }
 
+    // MARK: Codex and omp
+
+    /// Its command and its background service each keep their own releases.
+    private var codexFolders: [URL] {
+        ["standalone", "app-server-daemon"].map { home.appendingPathComponent(".codex/packages/\($0)/releases") }
+    }
+
+    /// All but the release `current` leads to, and those still running.
+    private func codex() -> [Leftover] {
+        codexFolders.flatMap { folder -> [Leftover] in
+            let current = folder.deletingLastPathComponent().appendingPathComponent("current").resolvingSymlinksInPath()
+            guard current.deletingLastPathComponent().path == folder.resolvingSymlinksInPath().path,
+                  FileManager.default.fileExists(atPath: current.path) else { return [] }
+            return entries(folder).filter { $0.lastPathComponent != current.lastPathComponent && !isRunning($0) }.map { place in
+                let version = place.lastPathComponent.split(separator: "-").first.map(String.init) ?? place.lastPathComponent
+                return Leftover(
+                    name: "Codex \(version)", note: t("Versi lama. Yang dipakai sekarang nggak ikut."), places: [place], kind: .aiTools)
+            }
+        }
+    }
+
+    private var ompNatives: URL { home.appendingPathComponent(".omp/natives") }
+    private var ompBrowsers: URL { home.appendingPathComponent(".omp/puppeteer/chrome") }
+
+    /// The newest stays: omp unpacks its own version again when it is missing.
+    private func omp() -> [Leftover] {
+        func isVersion(_ text: some StringProtocol) -> Bool { text.contains(".") && text.allSatisfy { $0.isNumber || $0 == "." } }
+        let natives = entries(ompNatives).filter { isVersion($0.lastPathComponent) }.dropLast()
+        // `mac_arm-157.0.8103.78`, one row of versions for each kind of Mac.
+        let browsers = Dictionary(grouping: entries(ompBrowsers).filter { place in
+            let parts = place.lastPathComponent.split(separator: "-")
+            return parts.count == 2 && isVersion(parts[1]) && place.hasDirectoryPathOnDisk
+        }) { $0.lastPathComponent.split(separator: "-")[0] }.values.flatMap { $0.dropLast() }
+        let old = (natives + browsers).filter { !isRunning($0) }
+        let names = old.map { $0.lastPathComponent.split(separator: "-").last.map(String.init) ?? $0.lastPathComponent }
+        return [
+            Leftover(
+                name: t("omp lama"), note: t("Versi %@. Yang sekarang dan yang masih jalan nggak ikut.", names.joined(separator: ", ")),
+                places: old, kind: .aiTools)
+        ]
+    }
+
+    // MARK: Apps that keep their versions in Application Support
+
+    private var appVersions: OldAppVersions { OldAppVersions(home: home, isRunning: isRunning) }
+
+    private func apps() -> [Leftover] {
+        appVersions.all().map { copy in
+            Leftover(
+                name: t("%@ lama", copy.app), note: t("Versi %@. App-nya udah pakai versi yang lebih baru.", copy.folder.lastPathComponent),
+                places: [copy.folder], kind: .cache, bundleID: copy.bundleID)
+        }
+    }
+
     // MARK: Android
 
     private func images(in android: URL) -> URL { android.appendingPathComponent("system-images") }
@@ -178,4 +234,8 @@ struct OldToolVersions {
             }
         }
     }
+}
+
+private extension URL {
+    var hasDirectoryPathOnDisk: Bool { (try? resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
 }

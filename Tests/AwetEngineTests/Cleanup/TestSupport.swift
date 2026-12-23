@@ -171,7 +171,7 @@ func makeCleanupService(
     tmpRoots: [String] = [],
     projectFolders: [URL]? = [],
     engineCategories: Set<CleaningCategory>? = nil,
-    runningIdentifiers: @escaping () -> Set<String> = { [] },
+    runningIdentifiers: @escaping @MainActor () async -> Set<String> = { [] },
     hasDiskAccess: @escaping () -> Bool = { true },
     now: @escaping () -> Date = Date.init,
     calendar: Calendar = .current,
@@ -180,7 +180,12 @@ func makeCleanupService(
     beforeGroup: (@Sendable (JunkKind) async -> Void)? = nil,
     trash: ((URL) throws -> String?)? = nil,
     diskProvider: (() -> DiskSpace)? = nil,
-    schedulePollInterval: Duration = .seconds(3600)
+    schedulePollInterval: Duration = .seconds(3600),
+    openFiles: @escaping @Sendable () -> OpenFiles = { .none },
+    // Fixtures are written right before a scan, so this rule is on only in the tests about it.
+    quietTime: TimeInterval = 0,
+    homebrew: HomebrewVersions? = nil,
+    unavailableSimulators: @escaping @Sendable () -> String? = { nil }
 ) -> LiveCleanupService {
     LiveCleanupService(
         homeDirectory: sandbox.home,
@@ -200,7 +205,11 @@ func makeCleanupService(
         isAppRunning: { _ in false },
         trashOperation: trash ?? { try sandbox.trash.trash($0) },
         beforeGroup: beforeGroup,
-        schedulePollInterval: schedulePollInterval
+        schedulePollInterval: schedulePollInterval,
+        openFiles: openFiles,
+        quietTime: quietTime,
+        homebrew: homebrew,
+        unavailableSimulators: unavailableSimulators
     )
 }
 

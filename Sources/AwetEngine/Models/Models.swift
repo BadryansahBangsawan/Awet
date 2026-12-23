@@ -41,6 +41,8 @@ struct CleanableItem: Identifiable, Hashable {
     /// Opt-in history items are moved to the Trash so they stay recoverable;
     /// caches and logs are removed directly.
     var movesToTrash: Bool = false
+    /// The last time anything inside was written, when measuring told.
+    var lastWrite: Date?
 
     /// True for action-only items (Docker prune, simctl runtimes) that have
     /// no real filesystem path to reveal in Finder.

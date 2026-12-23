@@ -239,6 +239,7 @@ actor CleaningEngine {
                 let inspection = TmpJunkPolicy.inspect(
                     path: item.path,
                     now: Date(),
+                    quietFor: VarFolderPolicy.quietTime(of: (item.path as NSString).lastPathComponent),
                     fileManager: fileManager
                 )
                 guard inspection.isOfferable else {
@@ -455,7 +456,7 @@ actor CleaningEngine {
                     result.trashedSpace += item.size
                     logAction = .trashed
                 } else {
-                    try fileManager.removeItem(at: itemURL)
+                    try ReadOnlyRemoval.remove(itemURL)
                     result.freedSpace += item.size
                     logAction = .removed
                 }
@@ -777,11 +778,14 @@ actor CleaningEngine {
             "\(home)/Library/Developer/Xcode/tvOS DeviceSupport",
             "\(home)/Library/Developer/XCTestDevices",
             "\(home)/Library/Developer/Xcode/UserData/Previews",
+            "\(home)/Library/Developer/Xcode/DocumentationCache",
             "\(home)/Library/org.swift.swiftpm",
             "\(home)/Library/pnpm/store",
             "\(home)/.npm",
             "\(home)/.pnpm-store",
-            "\(home)/.cache",
+            "\(home)/.cache/yarn",
+            "\(home)/.cache/pnpm",
+            "\(home)/.cache/pip",
             "\(home)/.local/share/pnpm/store",
             "\(home)/Library/Containers/com.docker.docker",
             // Docker/OrbStack cache + log roots surfaced by scanDockerCache.
@@ -792,9 +796,6 @@ actor CleaningEngine {
             "\(home)/.docker/cli-plugins/.cache",
             "\(home)/.docker/buildx/cache",
             "\(home)/.orbstack/log",
-            "\(home)/.gradle/caches",
-            "\(home)/.cargo/registry",
-            "\(home)/.m2/repository",
             "\(home)/.android/avd",
             "/Library/Caches",
             "/Library/Logs",
@@ -816,6 +817,11 @@ actor CleaningEngine {
         // prevents siblings like "/tmpfoo" from sneaking past "/tmp".
         let normalized = (resolvedPath as NSString).standardizingPath
         if VarFolderPolicy.isEntry(normalized, roots: varFolderRoots) { return true }
+        if PackageStore.at(normalized, home: home) != nil { return true }
+        // One simulator or one update file, never the folder that holds them.
+        let (folder, name) = ((normalized as NSString).deletingLastPathComponent, (normalized as NSString).lastPathComponent)
+        if folder == NewJunkScanner.simulatorFolder(home: home), UUID(uuidString: name) != nil { return true }
+        if NewJunkScanner.deviceUpdateFolders(home: home).contains(folder), name.lowercased().hasSuffix(".ipsw") { return true }
         // These hold every app's data. One app's folder may go, all of them never.
         if Self.sharedLibraryFolders.contains(where: { normalized == "\(home)/Library/\($0)" }) { return false }
         return allowedRoots.contains { root in
@@ -847,16 +853,10 @@ actor CleaningEngine {
         return false
     }
 
-    /// Allow a single-file delete under Downloads/Documents/Desktop when it
+    /// Allow a single-file delete in the places of `LargeFilePlaces` when it
     /// was explicitly surfaced by a scanner (e.g. scanLargeFiles). Whole-subtree
     /// deletion of those roots remains blocked.
     func isExplicitSingleFileDeletable(resolvedPath: String) -> Bool {
-        let home = homeDirectory.path
-        let perFileRoots = [
-            "\(home)/Downloads/",
-            "\(home)/Documents/",
-            "\(home)/Desktop/",
-        ]
         let normalized = (resolvedPath as NSString).standardizingPath
         // A directory or symlink may have replaced the scanned file. Only a
         // regular file may use the per-file allowance; anything else falls
@@ -865,7 +865,7 @@ actor CleaningEngine {
               (attributes[.type] as? FileAttributeType) == .typeRegular else {
             return false
         }
-        return perFileRoots.contains { normalized.hasPrefix($0) }
+        return LargeFilePlaces.contain(normalized, home: homeDirectory.path)
     }
 
 }

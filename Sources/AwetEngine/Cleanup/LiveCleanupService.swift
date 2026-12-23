@@ -33,12 +33,16 @@ public final class LiveCleanupService: CleanupService {
     private let cleaningEngine: CleaningEngine
     private let varFolderRoots: [URL]
     private let tmpRoots: [String]
-    private let runningIdentifiersProvider: () -> Set<String>
+    private let runningIdentifiersProvider: @MainActor () async -> Set<String>
     private let cleanupLog: CleanupLog
     private let engineCategories: Set<CleaningCategory>
     private let beforeGroup: (@Sendable (JunkKind) async -> Void)?
     private let trashOperation: (URL) throws -> String?
     private let schedulePollInterval: Duration
+    private let openFiles: @Sendable () -> OpenFiles
+    private let quietTime: TimeInterval
+    private let homebrew: HomebrewVersions?
+    private let unavailableSimulators: @Sendable () -> String?
     private let historyStore: CleanRecordStore
 
     private var scanTask: Task<Void, Never>?
@@ -79,13 +83,17 @@ public final class LiveCleanupService: CleanupService {
             let info = ScanEngine.readDiskInfo()
             return DiskSpace(totalBytes: info.totalSpace, freeBytes: info.freeSpace)
         },
-        runningIdentifiers: @escaping () -> Set<String> = { RunningApps.currentIdentifiers() },
+        runningIdentifiers: @escaping @MainActor () async -> Set<String> = { await RunningApps.currentIdentifiers() },
         isAppRunning: @escaping (String) -> Bool = { bundleID in
             RunningAppGuard.systemIsRunning(bundleIdentifier: bundleID, appURL: nil)
         },
         trashOperation: @escaping (URL) throws -> String? = systemTrashItem,
         beforeGroup: (@Sendable (JunkKind) async -> Void)? = nil,
-        schedulePollInterval: Duration = .seconds(300)
+        schedulePollInterval: Duration = .seconds(300),
+        openFiles: @escaping @Sendable () -> OpenFiles = { OpenFiles.read() },
+        quietTime: TimeInterval = UseCheck.quietTime,
+        homebrew: HomebrewVersions? = nil,
+        unavailableSimulators: @escaping @Sendable () -> String? = NewJunkScanner.askSimctl
     ) {
         let canonicalHome = XcodeBuildMCPDerivedDataSupport.canonicalHomeDirectory(homeDirectory)
         let roots = varFolderRoots ?? VarFolderPolicy.defaultRoots
@@ -126,6 +134,10 @@ public final class LiveCleanupService: CleanupService {
         self.beforeGroup = beforeGroup
         self.trashOperation = trashOperation
         self.schedulePollInterval = schedulePollInterval
+        self.openFiles = openFiles
+        self.quietTime = quietTime
+        self.homebrew = homebrew ?? HomebrewVersions.installed(home: canonicalHome)
+        self.unavailableSimulators = unavailableSimulators
         if let projectFolders { ProjectFolders.save(projectFolders, in: defaults) }
         let store = CleanRecordStore(fileURL: historyFileURL ?? CleanRecordStore.fileURL(home: canonicalHome))
         self.historyStore = store
@@ -190,12 +202,16 @@ public final class LiveCleanupService: CleanupService {
         }
         let scanner = JunkScanner(
             home: home, engine: scanEngine, engineCategories: engineCategories, varFolderRoots: varFolderRoots,
-            tmpRoots: tmpRoots, projectRoots: projectRoots, excludedPaths: excludedPaths, cleanupLog: cleanupLog, now: now()
+            tmpRoots: tmpRoots, projectRoots: projectRoots, excludedPaths: excludedPaths, cleanupLog: cleanupLog, now: now(),
+            homebrew: homebrew, unavailableSimulators: unavailableSimulators
         )
+        // Read before anything is measured, and once for the whole scan.
+        let openFiles = openFiles, started = now(), quietTime = quietTime
+        let use = await runDetached { UseCheck(files: openFiles(), now: started, quietFor: quietTime) }
         // Project folders hold millions of files and are often on another disk, so the rest does not wait for them.
-        async let projects: Void = scan(kinds.filter { $0 == .project }, with: scanner, generation: generation)
+        async let projects: Void = scan(kinds.filter { $0 == .project }, with: scanner, use, generation: generation)
         if kinds != [.project] {
-            await scan(kinds.filter { $0 != .project }, with: scanner, generation: generation)
+            await scan(kinds.filter { $0 != .project }, with: scanner, use, generation: generation)
             if scanGeneration == generation {
                 lastScan = now()
                 isScanning = false
@@ -205,7 +221,7 @@ public final class LiveCleanupService: CleanupService {
         await projects
     }
 
-    private func scan(_ kinds: [JunkKind], with scanner: JunkScanner, generation: UUID) async {
+    private func scan(_ kinds: [JunkKind], with scanner: JunkScanner, _ use: UseCheck, generation: UUID) async {
         for kind in kinds {
             guard scanGeneration == generation, let index = groups.firstIndex(where: { $0.kind == kind }) else { return }
             groups[index].state = .scanning
@@ -213,11 +229,11 @@ public final class LiveCleanupService: CleanupService {
             guard scanGeneration == generation else { return }
 
             let output = await runDetached { await scanner.scan(kind) }
+            let running = RunningApps(await runningIdentifiersProvider())
             guard scanGeneration == generation else { return }
-            let running = RunningApps(runningIdentifiersProvider())
             let entries = output
                 .filter { !isExcluded($0.item) }
-                .map { $0.waiting(for: running, home: home) }
+                .map { $0.waiting(for: running, use, home: home) }
             for entry in entries { found[entry.item.id] = entry }
             let items = entries.map(\.item).sorted { (left: JunkItem, right: JunkItem) -> Bool in
                 left.bytes == right.bytes ? left.name < right.name : left.bytes > right.bytes
@@ -239,11 +255,15 @@ public final class LiveCleanupService: CleanupService {
     /// One at a time: a second request waits for the first.
     private func clean(_ items: [JunkItem], isUnattended: Bool) async -> CleanResult {
         guard !items.isEmpty else { return CleanResult() }
+        return await inTurn { await self.performClean(items, isUnattended: isUnattended) }
+    }
+
+    private func inTurn(_ work: @escaping @MainActor () async -> CleanResult) async -> CleanResult {
         let previous = cleanTask
         isCleaning = true
         let task = Task { @MainActor in
             _ = await previous?.value
-            return await performClean(items, isUnattended: isUnattended)
+            return await work()
         }
         cleanTask = task
         let result = await task.value
@@ -269,7 +289,7 @@ public final class LiveCleanupService: CleanupService {
         let cleaner = JunkCleaner(
             home: home, engine: cleaningEngine, projectRoots: projectRoots, excludedPaths: excludedPaths,
             cleanupLog: cleanupLog, trash: trashOperation, isUnattended: isUnattended,
-            runningApps: { RunningApps(provider()) }
+            runningApps: { RunningApps(await provider()) }, openFiles: openFiles, quietTime: quietTime
         )
         let outcome = await cleaner.clean(entries)
         forget(outcome.gone, shrunk: outcome.shrunk)
@@ -385,10 +405,13 @@ public final class LiveCleanupService: CleanupService {
     public func removeProjectFolder(_ path: String) {
         ProjectFolders.save(projectRoots.filter { $0.path != path }, in: defaults)
         refreshProjectFolders()
-        guard let index = groups.firstIndex(where: { $0.kind == .project }) else { return }
-        let gone = groups[index].items.filter { $0.paths.contains { $0.path.hasPrefix(path + "/") } }
-        for item in gone { found[item.id] = nil }
-        groups[index].items.removeAll { gone.contains($0) }
+        drop { item in found[item.id]?.kind == .project && item.paths.contains { $0.path.hasPrefix(path + "/") } }
+    }
+
+    /// Takes items off the list without touching their files.
+    private func drop(_ isGone: (JunkItem) -> Bool) {
+        let gone = Set(found.values.map(\.item).filter(isGone).map(\.id))
+        if !gone.isEmpty { forget(gone, shrunk: []) }
     }
 
     private func refreshProjectFolders() {

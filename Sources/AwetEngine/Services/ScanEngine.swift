@@ -1,6 +1,29 @@
 import AwetCore
 import Foundation
 
+/// Where large files of the user are looked for, and the only places a single one may leave from.
+enum LargeFilePlaces {
+    static let ownFolders = ["Downloads", "Documents", "Desktop"]
+    static let mediaFolders = ["Movies", "Music", "Pictures"]
+    private static let recordingFolder = "recordings"
+
+    /// `Application Support/<app>/recordings`
+    static func recordings(home: String) -> [(app: String, folder: String)] {
+        let support = "\(home)/Library/Application Support"
+        return ((try? FileManager.default.contentsOfDirectory(atPath: support)) ?? []).sorted().compactMap { app in
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: "\(support)/\(app)")) ?? []
+            return names.first { $0.lowercased() == recordingFolder }.map { (app, "\(support)/\(app)/\($0)") }
+        }
+    }
+
+    static func contain(_ path: String, home: String) -> Bool {
+        guard path.hasPrefix(home + "/") else { return false }
+        let parts = path.dropFirst(home.count + 1).split(separator: "/")
+        if parts.count > 1, (ownFolders + mediaFolders).contains(String(parts[0])) { return true }
+        return parts.count > 4 && parts[0] == "Library" && parts[1] == "Application Support" && parts[3].lowercased() == recordingFolder
+    }
+}
+
 actor ScanEngine {
     private let fileManager = FileManager.default
     private let home: String
@@ -15,6 +38,8 @@ actor ScanEngine {
     /// System roots scanned as System Junk. Injected by tests so they never walk
     /// the host's /Library/Caches or /private/var/log.
     private let systemRoots: [String]
+    /// When each folder measured for the current category was last written.
+    private var lastWrites: [String: Date] = [:]
 
     init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
@@ -41,6 +66,14 @@ actor ScanEngine {
     // MARK: - Public API
 
     func scanCategory(_ category: CleaningCategory) async -> CategoryResult {
+        lastWrites = [:]
+        defer { lastWrites = [:] }
+        var result = await scanPlaces(of: category)
+        for index in result.items.indices { result.items[index].lastWrite = lastWrites[result.items[index].path] }
+        return result
+    }
+
+    private func scanPlaces(of category: CleaningCategory) async -> CategoryResult {
         switch category {
         case .systemJunk:
             return scanSystemJunk()
@@ -130,6 +163,7 @@ actor ScanEngine {
         for name in entries where !AgentSessionFolder.isParent(name) {
             if Task.isCancelled { break }
             let path = (root as NSString).appendingPathComponent(name)
+            guard TmpJunkPolicy.isQuiet(path, now: clock) else { continue }
             let inspection = TmpJunkPolicy.inspect(path: path, now: clock, fileManager: fileManager)
             let privateSize = FileSizeCalculator.privateSize(of: URL(fileURLWithPath: path)) ?? inspection.size
             guard inspection.isOfferable, privateSize > 1024 else { continue }
@@ -139,7 +173,8 @@ actor ScanEngine {
                 size: privateSize,
                 category: .systemJunk,
                 isSelected: false,
-                lastModified: inspection.newestModification
+                lastModified: inspection.newestModification,
+                note: t("Umurnya lebih dari 3 hari. Centang kalau mau dibersihkan.")
             ))
         }
 
@@ -287,6 +322,14 @@ actor ScanEngine {
         if isAppleOwnedContainerIdentifier(item.name) {
             item.isSelected = false
             item.note = t("Cache punya macOS, jadi nggak dicentang otomatis.")
+        } else if browsersForTests.contains(item.name) {
+            item.isSelected = false
+            item.movesToTrash = true
+            item.note = t("Browser buat tes. Harus dipasang lagi sendiri kalau masih dipakai.")
+        } else if modelFolders.contains(item.name.lowercased()) {
+            item.isSelected = false
+            item.movesToTrash = true
+            item.note = t("Model AI yang kamu download. Kalau dibuang, harus download lagi dari awal.")
         } else if item.name == "JetBrains" || holdsLocalHistory(item.path) {
             item.isSelected = false
             item.movesToTrash = true
@@ -294,6 +337,10 @@ actor ScanEngine {
         }
         return item
     }
+
+    /// Nothing fetches these again until the user asks for it.
+    nonisolated private static let browsersForTests: Set<String> = ["ms-playwright", "puppeteer", "Cypress"]
+    nonisolated private static let modelFolders: Set<String> = ["huggingface", "whisper", "torch"]
 
     /// `<cache>/LocalHistory` or `<cache>/<editor>/LocalHistory`.
     nonisolated private static func holdsLocalHistory(_ folder: String) -> Bool {
@@ -486,13 +533,14 @@ actor ScanEngine {
             return excludedFolders.contains { normalized == $0 || normalized.hasPrefix($0 + "/") }
         }
 
-        let searchPaths = [
-            "\(home)/Downloads",
-            "\(home)/Documents",
-            "\(home)/Desktop",
-        ]
+        // Old and medium files count only where people put things down. Films, music and photos are meant to stay, so
+        // there it takes a really large file. A recording an app keeps for itself is easily forgotten: 10 MB is enough.
+        let smallest: Int64 = 10 * 1024 * 1024
+        let places = LargeFilePlaces.ownFolders.map { (path: "\(home)/\($0)", size: minSize, countsOld: true, app: String?.none) }
+            + LargeFilePlaces.mediaFolders.map { (path: "\(home)/\($0)", size: minSize, countsOld: false, app: nil) }
+            + LargeFilePlaces.recordings(home: home).map { (path: $0.folder, size: smallest, countsOld: false, app: $0.app) }
 
-        for basePath in searchPaths {
+        for (basePath, minSize, countsOld, app) in places {
             guard let enumerator = fileManager.enumerator(
                 at: URL(fileURLWithPath: basePath),
                 includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey],
@@ -525,7 +573,7 @@ actor ScanEngine {
                 let isInstaller = InstallerScan.extensions.contains(fileURL.pathExtension.lowercased())
 
                 if !isInstaller,
-                   size > minSize || (modDate != nil && modDate! < oldCutoff && size > 10 * 1024 * 1024),
+                   size > minSize || (countsOld && modDate != nil && modDate! < oldCutoff && size > smallest),
                    includesFile(fileURL, treatICloudPlaceholdersAsFiles: treatPlaceholdersAsFiles) {
                     items.append(CleanableItem(
                         name: fileURL.lastPathComponent,
@@ -535,6 +583,7 @@ actor ScanEngine {
                         category: .largeFiles,
                         isSelected: false, // Don't auto-select large files
                         lastModified: modDate,
+                        note: app.map { t("Rekaman yang kamu bikin di %@.", $0) },
                         // The user's own file: it leaves through the Trash.
                         movesToTrash: true
                     ))
@@ -640,6 +689,7 @@ actor ScanEngine {
             "\(home)/Library/Developer/XCTestDevices",
             // SwiftUI preview build products
             "\(home)/Library/Developer/Xcode/UserData/Previews",
+            "\(home)/Library/Developer/Xcode/DocumentationCache",
             // Swift Package Manager download + build caches
             "\(home)/Library/Caches/org.swift.swiftpm",
             "\(home)/Library/org.swift.swiftpm",
@@ -1370,7 +1420,9 @@ actor ScanEngine {
     }
 
     private func directorySize(path: String) -> Int64 {
-        FileSizeCalculator.directorySize(of: URL(fileURLWithPath: path))
+        let measure = FileSizeCalculator.measure([URL(fileURLWithPath: path)])[0]
+        lastWrites[path] = measure.lastWrite
+        return measure.bytes
     }
 
     private func fileModDate(path: String) -> Date? {

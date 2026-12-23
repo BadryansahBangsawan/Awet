@@ -72,10 +72,10 @@ import Foundation
     }
 
     @Test func optInAIHistoryGoesToTheTrashInBothModes() async throws {
-        let bundles = home.appendingPathComponent("Library/Application Support/Claude/vm_bundles", isDirectory: true)
+        let image = home.appendingPathComponent("Library/Application Support/Claude/vm_bundles/claudevm.bundle/rootfs.img")
         let item = CleanableItem(
             name: "Claude VM image",
-            path: bundles.path,
+            path: image.path,
             size: 4_096,
             category: .aiApps,
             isSelected: true,
@@ -83,15 +83,15 @@ import Foundation
         )
 
         for unattended in [false, true] {
-            try? fileManager.removeItem(at: bundles)
-            try? fileManager.removeItem(at: trash.appendingPathComponent("vm_bundles"))
-            try fileManager.createDirectory(at: bundles, withIntermediateDirectories: true)
-            try Data(repeating: 5, count: 4_096).write(to: bundles.appendingPathComponent("image.bin"))
+            try? fileManager.removeItem(at: image)
+            try? fileManager.removeItem(at: trash.appendingPathComponent("rootfs.img"))
+            try fileManager.createDirectory(at: image.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(repeating: 5, count: 4_096).write(to: image)
 
             let result = await makeEngine().cleanItems([item], unattended: unattended)
 
             #expect((result.itemsCleaned) == (1), "unattended: \(unattended), skipped: \(result.skippedPaths), errors: \(result.errors)")
-            #expect(fileManager.fileExists(atPath: trash.appendingPathComponent("vm_bundles").path), "Opt-in history stays recoverable in both modes (unattended: \(unattended))")
+            #expect(fileManager.fileExists(atPath: trash.appendingPathComponent("rootfs.img").path), "Opt-in history stays recoverable in both modes (unattended: \(unattended))")
             #expect((result.freedSpace) == (0))
             #expect((result.trashedSpace) == (4_096))
         }
