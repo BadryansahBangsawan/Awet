@@ -24,10 +24,8 @@ if [ $# -gt 0 ]; then
   group filter --filter "$1"
 else
   LIVE='Awet(Screens|Island)Tests\..*Live'
-  # The live tests play animations in real windows; hundreds of drawing tests on the same main thread starve them.
   # The engine tests share the user's settings, so they run one after another.
   group engine --filter AwetEngineTests --no-parallel &
-  group live --filter "$LIVE" &
   group screens --filter AwetScreensTests --skip "$LIVE" &
   # Weeks of simulated charging keep every core busy, and tests that wait for something would run out of time.
   group battery --filter AwetBatteryTests &
@@ -37,6 +35,9 @@ else
   group rest --skip AwetEngineTests --skip AwetScreensTests --skip AwetBatteryTests --skip AwetSetupsTests \
     --skip AwetAgentsTests --skip "$LIVE" &
   wait
+  # Last and alone: the live tests click and type in real windows while animations play. Beside a busy Mac their clicks
+  # land before a card is there.
+  group live --filter "$LIVE"
 fi
 
 total=0 failed=0

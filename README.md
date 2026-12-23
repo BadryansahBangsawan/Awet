@@ -49,6 +49,7 @@ Only the Command Line Tools are needed, no Xcode.
 scripts/build-app.sh                  # build/Awet.app
 open build/Awet.app --args --demo     # sample data, cleans and changes nothing
 scripts/test.sh                       # every test; plain `swift test` runs nothing without Xcode
+gh workflow run mac.yml               # the same on a clean Mac at GitHub; also runs weekly and for a tag v*
 ```
 
 `CLAUDE.md` says where things are and which rules hold, `docs/releasing.md` how a version goes out.

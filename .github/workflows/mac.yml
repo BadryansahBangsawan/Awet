@@ -1,0 +1,27 @@
+# The whole test suite on a clean Mac: once a week, before a release (a tag v*), and by hand
+# (`gh workflow run mac.yml`). Not on every push: a private repository has about 190 Mac minutes a month for free.
+name: Mac tests
+on:
+  schedule:
+    - cron: "0 18 * * 6" # Sunday 03:00 in Papua
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests
+        run: scripts/test.sh

@@ -1,0 +1,34 @@
+# Quick checks after every push. Linux, because its minutes cost a tenth of the Mac's.
+name: Checks
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  texts-and-server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every text has an English one
+        run: python3 scripts/strings.py
+      - name: Shell scripts parse
+        run: for file in scripts/*.sh; do bash -n "$file"; done
+      - name: Install Bun
+        run: npm install --global bun@1.4.2
+      - name: Update server
+        working-directory: server
+        run: |
+          bun install --frozen-lockfile
+          bunx tsc --noEmit
+          bun test
