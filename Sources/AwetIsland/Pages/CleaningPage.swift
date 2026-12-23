@@ -8,17 +8,17 @@ struct CleaningPage: View {
     private var cleanup: any CleanupService { model.services.cleanup }
 
     var body: some View {
-        let junk = JunkTotal(cleanup)
+        let junk = JunkTotal(cleanup), face = CleaningFace(cleanup, now: model.now())
         HStack(spacing: 20) {
             DropVessel(size: 96, level: level(junk))
             VStack(alignment: .leading, spacing: 4) {
-                Text(title(junk)).font(.awet(junk.isKnown && junk.bytes > 0 ? 34 : 20, .semibold))
+                Text(face.title).font(.awet(face.action != .diskAccess && junk.bytes > 0 ? 34 : 20, .semibold))
                     .foregroundStyle(Ink.text).lineLimit(1).minimumScaleFactor(0.6)
                     .contentTransition(.numericText())
-                Text(detail(junk)).font(.awet(13, .medium)).foregroundStyle(Ink.text2).lineLimit(2)
+                Text(face.detail).font(.awet(13, .medium)).foregroundStyle(Ink.text2).lineLimit(2)
             }
             Spacer(minLength: 0)
-            action(junk)
+            action(face.action)
         }
         .padding(.horizontal, 8)
         .frame(height: 124)
@@ -31,28 +31,43 @@ struct CleaningPage: View {
         return min(0.95, max(0.12, Double(here) / Double(used) * 2))
     }
 
-    private func title(_ junk: JunkTotal) -> String {
-        if cleanup.isCleaning { return t("Lagi dikuras...") }
-        if cleanup.isScanning { return junk.bytes > 0 ? Fmt.bytes(junk.bytes) : t("Lagi dicari...") }
-        if !junk.isKnown { return t("Belum dicek") }
-        return junk.bytes > 0 ? Fmt.bytes(junk.bytes) : t("Udah bersih")
-    }
-
-    private func detail(_ junk: JunkTotal) -> String {
-        if cleanup.isScanning { return t("Masih nyari...") }
-        if !junk.isKnown { return t("Cek dulu, nggak ada yang dihapus") }
-        return junk.bytes > 0 ? t("bisa dikuras") : t("%@ kosong", Fmt.bytes(cleanup.disk.freeBytes))
-    }
-
     @ViewBuilder
-    private func action(_ junk: JunkTotal) -> some View {
-        if cleanup.isScanning {
-            IconButton(icon: .x, tip: t("Berhenti nyari"), size: 44) { cleanup.cancelScan() }
-        } else if !junk.isKnown {
-            PillButton(title: t("Cek sekarang")) { Task { await cleanup.scan() } }
-        } else {
-            IconButton(icon: .arrowUpRight, tip: t("Buka Bersihkan"), size: 44, prominent: true) { model.leave(for: "cleanup") }
+    private func action(_ action: CleaningFace.Action) -> some View {
+        switch action {
+        case .stop: IconButton(icon: .x, tip: t("Berhenti nyari"), size: 44) { cleanup.cancelScan() }
+        case .check: PillButton(title: t("Cek sekarang")) { Task { await cleanup.scan() } }
+        case .diskAccess: PillButton(title: t("Akses disk")) { cleanup.openDiskAccessSettings() }
+        case .open: IconButton(icon: .arrowUpRight, tip: t("Buka Bersihkan"), size: 44, prominent: true) { model.leave(for: "cleanup") }
         }
+    }
+}
+
+/// The words of the cleaning page and what its button does.
+@MainActor
+struct CleaningFace {
+    enum Action { case stop, check, diskAccess, open }
+    let title: String
+    let detail: String
+    let action: Action
+
+    init(_ cleanup: any CleanupService, now: Date) {
+        let junk = JunkTotal(cleanup)
+        let isBusy = cleanup.isScanning || cleanup.isCleaning
+        // A check without disk access finds nothing, so none is offered.
+        let isLocked = !isBusy && !cleanup.hasDiskAccess
+        title =
+            if cleanup.isCleaning { t("Lagi dikuras...") }
+            else if cleanup.isScanning { junk.bytes > 0 ? Fmt.bytes(junk.bytes) : t("Lagi dicari...") }
+            else if isLocked { t("Butuh akses disk") }
+            else if !junk.isKnown { t("Belum dicek") }
+            else { junk.bytes > 0 ? Fmt.bytes(junk.bytes) : t("Udah bersih") }
+        detail =
+            if cleanup.isScanning { t("Masih nyari...") }
+            else if isLocked { t("Buka Setelan Mac buat kasih akses disk") }
+            else if !junk.isKnown { t("Cek dulu, nggak ada yang dihapus") }
+            else if let age = JunkTotal.age(cleanup, now: now) { t("Terakhir dicek %@", age) }
+            else { junk.bytes > 0 ? t("bisa dikuras") : t("%@ kosong", Fmt.bytes(cleanup.disk.freeBytes)) }
+        action = cleanup.isScanning ? .stop : isLocked ? .diskAccess : !junk.isKnown ? .check : .open
     }
 }
 
@@ -67,6 +82,13 @@ struct JunkTotal {
 
     init(_ cleanup: any CleanupService) {
         self.init(items: cleanup.suggestedJunk, cleanup)
+    }
+
+    /// How long ago the size was measured, once that is a day or more: the app runs for weeks.
+    static func age(_ cleanup: any CleanupService, now: Date) -> String? {
+        guard let last = cleanup.lastScan else { return nil }
+        let days = Int(now.timeIntervalSince(last) / 86_400)
+        return days >= 1 ? t("%ld hari lalu", days) : nil
     }
 
     /// What a click in the bubble may remove.

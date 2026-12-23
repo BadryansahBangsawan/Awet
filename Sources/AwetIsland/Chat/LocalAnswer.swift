@@ -53,8 +53,10 @@ struct LocalAnswer {
         let total = JunkTotal(services.cleanup)
         let free = Fmt.bytes(services.cleanup.disk.freeBytes)
         guard total.isKnown else { return t("Belum saya cek. Disknya kosong %@.", free) }
-        guard total.bytes > 0 else { return t("Udah bersih. Disknya kosong %@.", free) }
-        return t("Ada %@ sampah. Disknya kosong %@.", Fmt.bytes(total.bytes), free)
+        let words =
+            total.bytes > 0 ? t("Ada %@ sampah. Disknya kosong %@.", Fmt.bytes(total.bytes), free) : t("Udah bersih. Disknya kosong %@.", free)
+        guard let age = JunkTotal.age(services.cleanup, now: now) else { return words }
+        return words + " " + t("Terakhir dicek %@", age) + "."
     }
 
     /// Says before the click what is gone for good and what can come back.

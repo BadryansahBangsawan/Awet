@@ -244,6 +244,7 @@ final class ChatModel {
         case .quota(let tool): say(reply.quota(tool))
         case .battery: say(reply.battery)
         case .junk:
+            guard canCheckDisk() else { return }
             let total = JunkTotal(services.cleanup)
             if !total.isKnown { offerScan(reply.junk) } else if JunkTotal.sweepable(services.cleanup).bytes > 0 {
                 say(reply.junk, actions: [
@@ -300,6 +301,23 @@ final class ChatModel {
 
     // MARK: cleaning, always behind a click
 
+    /// Reads the disk anew before anything is said about it. Without disk access a check finds nothing: say that instead of
+    /// offering the same check for ever.
+    private func canCheckDisk() -> Bool {
+        let cleanup = services.cleanup
+        cleanup.refreshDiskAccess()
+        cleanup.refreshDisk()
+        guard !cleanup.hasDiskAccess else { return true }
+        say(t("Buka Setelan Mac buat kasih akses disk") + ".", actions: [
+            BubbleAction(title: t("Akses disk"), isPrimary: true) { [weak self] in
+                self?.hush()
+                cleanup.openDiskAccessSettings()
+            },
+            BubbleAction(title: t("Nanti")) { [weak self] in self?.hush() },
+        ])
+        return false
+    }
+
     private func offerScan(_ text: String) {
         say(text, actions: [
             BubbleAction(title: t("Cek sekarang"), isPrimary: true) { [weak self] in self?.scan() },
@@ -327,6 +345,7 @@ final class ChatModel {
     }
 
     private func offerSweep() {
+        guard canCheckDisk() else { return }
         let cleanup = services.cleanup
         let total = JunkTotal.sweepable(cleanup)
         let reply = LocalAnswer(services: services, now: now())

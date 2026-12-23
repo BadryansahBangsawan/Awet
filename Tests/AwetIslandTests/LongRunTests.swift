@@ -100,6 +100,54 @@ struct LongRunTests {
         #expect(after !== before && after.isShown && !before.isShown)
     }
 
+    @Test func withoutDiskAccessTheChatSaysSoInsteadOfOfferingTheCheckForEver() {
+        cleanup.demo.hasDiskAccess = false
+        cleanup.demo.lastScan = nil
+        cleanup.demo.groups = JunkKind.allCases.map { JunkGroup(kind: $0, state: .needsDiskAccess) }
+        let chat = ChatModel(services: services())
+        chat.announce = { _ in }
+        for question in [LocalQuestion.junk, .clean] {
+            chat.answer(question)
+            #expect(chat.bubble?.actions.map(\.title) == [t("Akses disk"), t("Nanti")])
+            chat.bubble?.actions.first?.run()
+        }
+        #expect(cleanup.opened == 2)
+    }
+
+    @Test func withoutDiskAccessThePageOffersItInsteadOfACheck() {
+        cleanup.demo.hasDiskAccess = false
+        cleanup.demo.lastScan = nil
+        cleanup.demo.groups = []
+        let face = CleaningFace(cleanup, now: Demo.now)
+        #expect(face.title == t("Butuh akses disk") && face.action == .diskAccess)
+    }
+
+    @Test func aJunkSizeOlderThanADaySaysWhenItWasMeasured() {
+        cleanup.demo.lastScan = Demo.now
+        #expect(CleaningFace(cleanup, now: Demo.now + 86_000).detail == t("bisa dikuras"))
+        #expect(CleaningFace(cleanup, now: Demo.now + 3 * 86_400).detail == t("Terakhir dicek %@", t("%ld hari lalu", 3)))
+        let chat = ChatModel(services: services())
+        chat.announce = { _ in }
+        chat.now = { Demo.now + 3 * 86_400 }
+        chat.answer(.junk)
+        #expect(chat.bubble?.text.hasSuffix(t("Terakhir dicek %@", t("%ld hari lalu", 3)) + ".") == true)
+    }
+
+    @Test func theFreeSpaceIsReadAgainWheneverItIsShown() {
+        let services = services()
+        let island = IslandModel(services: services, notch: testNotch, models: .fakes(), isLive: false)
+        island.open(.page(.cleaning))
+        #expect(cleanup.diskReads == 1)
+        island.show(.page(.monitor))
+        #expect(cleanup.diskReads == 2)
+        island.show(.page(.timer))
+        #expect(cleanup.diskReads == 2)
+        let chat = ChatModel(services: services)
+        chat.announce = { _ in }
+        chat.answer(.junk)
+        #expect(cleanup.diskReads == 3)
+    }
+
     @Test func theMascotHasANameForVoiceOverFromTheStart() throws {
         _ = NSApplication.shared
         let screen = try #require(NSScreen.screens.first)
