@@ -96,6 +96,10 @@ final class IslandModel {
         if isLive { page.flatMap(feed)?.start() }
         // What a page shows and no reader brings.
         switch page {
+        case .cleaning:
+            services.cleanup.refreshDiskAccess()
+            services.cleanup.refreshDisk()
+        case .monitor: services.cleanup.refreshDisk()
         case .watch: models.watch.look()
         default: break
         }

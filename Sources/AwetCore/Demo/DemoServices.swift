@@ -186,6 +186,7 @@ public final class DemoCleanup: CleanupService {
     public func setSchedule(_ schedule: CleanSchedule) { self.schedule = schedule }
     public func openDiskAccessSettings() {}
     public func refreshDiskAccess() {}
+    public func refreshDisk() {}
 }
 
 @MainActor @Observable
