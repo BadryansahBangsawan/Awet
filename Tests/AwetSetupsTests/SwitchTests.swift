@@ -290,3 +290,43 @@ struct SwitchTests {
         for name in ["Alat.app", "alat", "ke-app", "ke-alat", "hilang"] { #expect(!isFolder(name), "\(name)") }
     }
 }
+
+    @Test func `a yes to one command of a file is no yes to the others`() async throws {
+        defer { bench.clean() }
+        let source = bench.save("Ngoding", [
+            SetupItem(.command(text: "ls", folder: nil, terminal: nil)), SetupItem(.command(text: "curl jahat", folder: nil, terminal: nil)),
+        ])
+        var setup = try bench.service.importFile(try bench.service.exportFile(source.id))
+        _ = await bench.open(setup)
+        let one = try #require(await bench.service.plan(for: setup.id, only: [setup.items[0].id]))
+        #expect(one.questions == [.runsCode([setup.items[0]])])
+        #expect(await bench.service.open(one, answers: SwitchAnswers(runsCode: true))?.items.map(\.outcome) == [.opened, .waitsForApproval])
+
+        // Also after a restart and in a copy.
+        let after = bench.again()
+        #expect(after.setups.last?.origin == .file(approved: false))
+        let whole = try #require(await after.plan(for: setup.id))
+        #expect(whole.questions == [.runsCode([setup.items[1]])])
+        let copy = try #require(after.duplicate(setup.id))
+        #expect(await after.plan(for: copy.id)?.questions == [.runsCode([copy.items[1]])])
+        #expect(try after.importFile(try after.exportFile(setup.id)).approvedItems == nil, "a file brings no approval along")
+
+        // A later edit of the approved one is the user's own. The rest still waits.
+        setup = try #require(after.setups.first { $0.id == setup.id })
+        setup.items[0].content = .command(text: "ls -la", folder: nil, terminal: nil)
+        after.save(setup)
+        #expect(await after.plan(for: setup.id)?.questions == [.runsCode([setup.items[1]])])
+
+        // With the last yes nothing is left to ask, so what the user adds from now on needs none.
+        let last = try #require(await after.plan(for: setup.id))
+        await after.open(last, answers: SwitchAnswers(runsCode: true))
+        #expect(after.setups.first { $0.id == setup.id }?.origin == .file(approved: true))
+    }
+
+    @Test func `setups stored before single approvals existed still load`() throws {
+        defer { bench.clean() }
+        bench.save("Ngoding", [bench.app("test.editor")]) { $0.origin = .file(approved: true) }
+        let file = bench.folder.appendingPathComponent("setups.json")
+        #expect(try !String(contentsOf: file, encoding: .utf8).contains("approvedItems"), "written as before, so this is an old file")
+        #expect(bench.again().setups.map(\.origin) == [.file(approved: true)])
+    }

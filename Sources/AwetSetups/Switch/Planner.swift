@@ -27,10 +27,8 @@ struct Planner: Sendable {
             opens.append(SwitchPlan.Opening(item: item, state: state))
         }
         var plan = SwitchPlan(setup: setup, opens: opens)
-        if setup.origin == .file(approved: false) {
-            let code = opens.map(\.item).filter { resolver.runsCode($0.content) }
-            if !code.isEmpty { plan.questions.append(.runsCode(code)) }
-        }
+        let code = opens.map(\.item).filter { !setup.isApproved($0.id) && resolver.runsCode($0.content) }
+        if !code.isEmpty { plan.questions.append(.runsCode(code)) }
         guard only == nil, setup.closesOthers else { return plan }
         var seen = Set<String>()
         let others = running.filter { other in
@@ -42,6 +40,18 @@ struct Planner: Sendable {
             plan.questions.append(.runningWork(app, found.jobs))
         }
         return plan
+    }
+
+    /// The yes to `runsCode`: it covers what the question named. The whole setup is approved once nothing in it is left to ask.
+    func approve(_ plan: SwitchPlan, in setup: WorkSetup) -> WorkSetup {
+        let named = plan.questions.flatMap { question -> [UUID] in if case .runsCode(let items) = question { items.map(\.id) } else { [] } }
+        guard !named.isEmpty else { return setup }
+        var setup = setup
+        setup.approvedItems = (setup.approvedItems ?? []).union(named)
+        if setup.items.allSatisfy({ setup.isApproved($0.id) || !resolver.runsCode($0.content) }) {
+            (setup.origin, setup.approvedItems) = (.file(approved: true), nil)
+        }
+        return setup
     }
 
     /// By lowercase bundle id, because one app can run twice.

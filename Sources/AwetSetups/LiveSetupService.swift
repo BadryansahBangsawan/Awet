@@ -143,6 +143,9 @@ public final class LiveSetupService: SetupService {
         copy.id = UUID()
         copy.name = t("%@ salinan", copy.name)
         copy.items = copy.items.map { SetupItem($0.content) }
+        if let approved = copy.approvedItems {
+            copy.approvedItems = Set(zip(setups[i].items, copy.items).filter { approved.contains($0.0.id) }.map(\.1.id))
+        }
         (copy.triggers, copy.shortcut) = ([], nil)
         var list = setups
         list.insert(copy, at: i + 1)
@@ -218,26 +221,26 @@ public final class LiveSetupService: SetupService {
         defer { run = nil }
         waitingOffers.removeAll { $0.setupID == plan.setup.id }
         dropCloseOffers()
-        var approved = plan.setup.origin != .file(approved: false)
-        if !approved, answers.runsCode, let i = setups.firstIndex(where: { $0.id == plan.setup.id }) {
+        var approved = plan.setup
+        if answers.runsCode, approved.origin == .file(approved: false), let i = setups.firstIndex(where: { $0.id == plan.setup.id }) {
             // Only what the plan showed was approved. A later edit on this Mac is the user's own.
             guard setups[i].items == plan.setup.items else { return nil }
             var list = setups
-            list[i].origin = .file(approved: true)
-            change(list)
-            approved = true
+            list[i] = planner.approve(plan, in: list[i])
+            if list != setups { change(list) }
+            approved = planner.approve(plan, in: approved)
         }
         if memory.activeID != plan.setup.id { memory.pages = [:] }
         let modeProblems = await enter(plan.setup)
         let kept = keptApps, windowsAllowed = permissions[.accessibility] == .granted
-        let work = Task { [switcher, placer, outside, pages = memory.pages, weak self] () -> Done in
+        let work = Task { [switcher, placer, outside, approved, pages = memory.pages, weak self] () -> Done in
             let tell: @MainActor @Sendable (Switcher.Step) -> Void = { self?.note($0) }
             let closes = await switcher.close(plan, answers: answers, kept: kept)
             tell(.phase(.opening))
             var items: [SetupReport.Item] = []
             for opening in plan.opens {
                 tell(.item(opening.item.id, .opening))
-                let outcome = await switcher.open(opening.item, approved: approved, pages: pages, tell: tell)
+                let outcome = await switcher.open(opening.item, approved: approved.isApproved(opening.item.id), pages: pages, tell: tell)
                 tell(.item(opening.item.id, .done(outcome)))
                 items.append(SetupReport.Item(item: opening.item, outcome: outcome))
             }

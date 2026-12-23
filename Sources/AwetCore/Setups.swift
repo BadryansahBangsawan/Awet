@@ -179,6 +179,9 @@ public struct WorkSetup: Codable, Sendable, Equatable, Identifiable {
     public var automaticMayClose: Bool
     public var shortcut: SetupShortcut?
     public var origin: Origin
+    /// The items of a setup from a file that got their own yes while the whole setup has none. By id, so a later edit on this
+    /// Mac stays the user's own. nil in setups stored before this existed.
+    public var approvedItems: Set<UUID>?
 
     public init(
         id: UUID = UUID(), name: String, symbol: String = "square.grid.2x2", items: [SetupItem] = [],
@@ -198,6 +201,9 @@ public struct WorkSetup: Codable, Sendable, Equatable, Identifiable {
         self.shortcut = shortcut
         self.origin = origin
     }
+
+    /// False: this item waits for a yes when it can run code.
+    public func isApproved(_ item: UUID) -> Bool { origin != .file(approved: false) || approvedItems?.contains(item) == true }
 }
 
 // MARK: - Before a switch
@@ -267,7 +273,7 @@ public struct SwitchAnswers: Sendable, Equatable {
     public var keepOpen: Set<String>
     /// Bundle ids of apps with running work that may be closed anyway. Covers only the jobs the plan showed.
     public var closeRunningWork: Set<String>
-    /// Yes to `runsCode`. Remembered for this setup.
+    /// Yes to `runsCode`. Remembered for the items the question named, and for the whole setup once every one of them was named.
     public var runsCode: Bool
     public init(keepOpen: Set<String> = [], closeRunningWork: Set<String> = [], runsCode: Bool = false) {
         self.keepOpen = keepOpen
