@@ -17,6 +17,7 @@ enum SettingsRooms {
         add(registry, "update", 8) { UpdatePage() }
         add(registry, "licenses", 9) { LicensesPage() }
         add(registry, "uninstall", 10) { RemoveAwetPage() }
+        add(registry, "permissions", 11) { PermissionsPage() }
 
         for (name, page) in [
             ("setelan", "main"), ("maskot", "mascot"), ("halaman-island", "island"), ("dilewati", "excluded"),
@@ -25,6 +26,7 @@ enum SettingsRooms {
         ] {
             registry.snapshot(name, room: .settings, page: page)
         }
+        PermissionScenes.register(in: registry)
         for (name, page) in [("setelan-besar", "main"), ("maskot-besar", "mascot"), ("halaman-island-besar", "island")] {
             registry.snapshot(name, size: CGSize(width: 1280, height: 900)) {
                 let navigator = Navigator()

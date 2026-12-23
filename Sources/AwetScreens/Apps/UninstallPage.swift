@@ -75,7 +75,9 @@ struct UninstallPage: View {
             roundMark(.x, color: .float, label: t("Gagal dicabut"))
         case nil:
             if !services.cleanup.hasDiskAccess, uninstall.phase != .removing {
-                PillButton(t("Akses disk"), icon: .lock, look: .card, height: 36) { services.cleanup.openDiskAccessSettings() }
+                PillButton(
+                    services.diskNeedsReopen ? t("Buka ulang Awet") : t("Akses disk"), icon: .lock, look: .card, height: 36
+                ) { Task { await services.askDisk() } }
                     .help(t("Tanpa akses disk penuh, sebagian sisa nggak kelihatan"))
             } else if !app.isProtected, model.isRunning(app.bundleID) {
                 HStack(spacing: 6) {

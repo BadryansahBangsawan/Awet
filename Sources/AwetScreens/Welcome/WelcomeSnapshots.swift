@@ -6,7 +6,7 @@ extension WelcomeRoom {
     private struct Scene {
         var step: WelcomeStep
         var phase: ChargePhase = .helperMissing
-        var diskGiven = true
+        var permissions: @MainActor () -> DemoPermissions = { DemoPermissions(.notAsked) }
         var size = Metrics.windowSize
         var limit = 80
         var prepare: @MainActor (WelcomeModel, WelcomeDemoBattery) async -> Void = { _, _ in }
@@ -19,28 +19,23 @@ extension WelcomeRoom {
             ("mulai-lebar", Scene(step: .hello, size: wide)),
             ("mulai-izin", Scene(step: .permissions)),
             ("mulai-izin-lebar", Scene(step: .permissions, size: wide)),
-            ("mulai-izin-belum", Scene(step: .permissions, diskGiven: false)),
-            ("mulai-izin-nunggu", Scene(step: .permissions, diskGiven: false) { model, battery in
-                model.openDiskSettings()
-                battery.answer = .never
-                Task { await model.allowBattery() }
-            }),
-            ("mulai-izin-gagal", Scene(step: .permissions, diskGiven: false) { model, battery in
-                model.openDiskSettings()
-                await model.recheckDisk()
+            ("mulai-izin-nanya", Scene(step: .permissions, permissions: { PermissionScenes.waiting(for: .accessibility) }, prepare: { model, _ in
+                Task { await model.permissions.askAll() }
+            })),
+            ("mulai-izin-gagal", Scene(step: .permissions, permissions: { DemoPermissions(.denied, except: [.calendar: .granted]) }, prepare: { model, battery in
                 battery.answer = .refuse(t("Pembantu sudah dipasang tapi belum jalan. Restart Mac, lalu coba lagi."))
-                await model.allowBattery()
-            }),
-            ("mulai-izin-lengkap", Scene(step: .permissions, phase: .charging(to: 80))),
+                await model.permissions.ask(.battery)
+            })),
+            ("mulai-izin-lengkap", Scene(step: .permissions, phase: .charging(to: 80), permissions: { DemoPermissions() })),
             ("mulai-izin-tanpa-baterai", Scene(step: .permissions, phase: .unsupported)),
             ("mulai-limit", Scene(step: .limit)),
             ("mulai-limit-lebar", Scene(step: .limit, size: wide)),
             ("mulai-limit-73", Scene(step: .limit, limit: 73)),
             ("mulai-limit-100", Scene(step: .limit, limit: 100)),
-            ("mulai-limit-gagal", Scene(step: .limit) { model, battery in
+            ("mulai-limit-gagal", Scene(step: .limit, prepare: { model, battery in
                 battery.applyError = t("Pilihan ini nggak bisa disimpan. Cek ruang kosong di disk.")
                 await model.set(limit: 80)
-            }),
+            })),
         ]
         for (name, scene) in scenes { registry.snapshot(name, size: scene.size) { stage(scene) } }
     }
@@ -49,13 +44,8 @@ extension WelcomeRoom {
         let battery = WelcomeDemoBattery(phase: scene.phase)
         battery.settings.limit = scene.limit
         battery.settings.resume = scene.limit - 10
-        let system = DemoSystem()
-        if !scene.diskGiven, let i = system.protection.firstIndex(where: { $0.kind == .diskAccess }) {
-            system.protection[i].state = .attention
-        }
-        var services = Demo.services()
+        var services = Demo.services(permissions: scene.permissions())
         services.battery = battery
-        services.system = system
         // A name of its own, emptied first, so a snapshot never depends on an earlier run.
         let suite = "awet.demo.welcome"
         let defaults = UserDefaults(suiteName: suite) ?? .standard
@@ -86,6 +76,13 @@ final class WelcomeDemoBattery: BatteryService {
     var lowPowerModeBelow: Int?
     var lastError: String?
     var helperUpdateAvailable = false
+    /// Another limiter is found before the helper is there.
+    var isHelperInstalled: Bool {
+        switch status?.phase {
+        case nil, .helperMissing, .unsupported, .conflict: false
+        default: true
+        }
+    }
 
     init(phase: ChargePhase = .helperMissing) { status = DemoBattery(phase: phase).status }
 

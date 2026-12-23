@@ -301,7 +301,11 @@ final class IslandModel {
 
     /// The island steps aside for the picture and comes back with it.
     func take(_ kind: CaptureKind) {
-        guard models.capture.isReady() else { return }
+        guard !models.capture.isTaking else { return }
+        guard models.capture.mayTake else {
+            Task { if await models.capture.checkPermission() { take(kind) } else { models.capture.askPermission() } }
+            return
+        }
         stepAside()
         Task {
             try? await Task.sleep(for: aside)

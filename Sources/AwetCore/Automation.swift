@@ -6,13 +6,13 @@ public enum AppScript {
     public enum Answer: Equatable, Sendable { case ok(String), denied, failed }
 
     /// `arguments` reach the script as `argv`; a path never becomes part of the script itself.
-    public static func run(_ script: String, _ arguments: [String] = [], limit: TimeInterval = 4) async -> Answer {
+    public static func run(_ script: String, _ arguments: [String] = [], language: String = "AppleScript", limit: TimeInterval = 4) async -> Answer {
         await withCheckedContinuation { done in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
                 let output = Pipe(), errors = Pipe()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-                process.arguments = ["-e", script] + arguments
+                process.arguments = ["-l", language, "-e", script] + arguments
                 process.standardOutput = output
                 process.standardError = errors
                 guard (try? process.run()) != nil else { return done.resume(returning: .failed) }
@@ -38,6 +38,7 @@ public enum AppScript {
 public enum Automation {
     public enum Access: Equatable, Sendable { case granted, notAsked, denied, notRunning }
     public static let systemEvents = "com.apple.systemevents"
+    public static let finder = "com.apple.finder"
 
     /// With `asking` macOS shows its question when it never did, and this waits for the answer.
     public static func access(to bundleID: String, asking: Bool) async -> Access {

@@ -3,7 +3,7 @@ import SwiftUI
 /// Where a search result or the island wants to go: an inner page, or one tile of the home page.
 struct SettingsRoute: Equatable {
     /// Settings that live on the home page itself and are pointed out there.
-    enum Tile: String { case launch, notifications, sounds, appearance, diskAccess }
+    enum Tile: String { case launch, notifications, sounds, appearance }
 
     var page = "main"
     var tile: Tile?
@@ -21,6 +21,7 @@ struct SettingsRoute: Equatable {
         case "mascot", "island", "language", "excluded", "history", "uninstall": page = name
         case "cleanSchedule": page = "schedule"
         case "batteryAccess": page = "battery"
+        case "permissions", "diskAccess": page = "permissions"
         case "version": page = "update"
         default: break
         }

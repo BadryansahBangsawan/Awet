@@ -1,4 +1,3 @@
-import AppKit
 import AwetCore
 import AwetUI
 import SwiftUI
@@ -36,10 +35,6 @@ struct WelcomeView: View {
             // Escape steps back; it never skips the first run.
             Button("", action: back).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await model.recheckDisk() }
-        }
-        .task { await model.recheckDisk() }
         .transition(isStill ? .identity : .welcomeDrain)
         .zIndex(1)
     }
@@ -47,7 +42,7 @@ struct WelcomeView: View {
     @ViewBuilder private func page(_ size: CGSize) -> some View {
         switch model.step {
         case .hello: WelcomeHello(size: size, start: next)
-        case .permissions: WelcomePermissions(model: model, size: size)
+        case .permissions: WelcomePermissions(model: model.permissions, size: size)
         case .limit: WelcomeLimit(model: model, size: size)
         }
     }

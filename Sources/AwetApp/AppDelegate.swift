@@ -46,6 +46,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return false
     }
 
+    /// What was given in System Settings meanwhile counts at once, whatever page is open.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        services.setups.refreshPermissions()
+        services.cleanup.refreshDiskAccess()
+    }
+
     /// The menu bar item and the companion live on without the window.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 

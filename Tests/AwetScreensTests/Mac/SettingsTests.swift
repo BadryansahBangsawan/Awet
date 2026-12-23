@@ -92,7 +92,7 @@ struct SettingsActionTests {
     @Test func everySearchResultLandsOnItsSetting() {
         let pages = [
             "mascot": "mascot", "island": "island", "launch": "main", "cleanSchedule": "schedule", "notifications": "main",
-            "sounds": "main", "language": "language", "appearance": "main", "diskAccess": "main", "batteryAccess": "battery",
+            "sounds": "main", "language": "language", "appearance": "main", "diskAccess": "permissions", "permissions": "permissions", "batteryAccess": "battery",
             "excluded": "excluded", "history": "history", "version": "update", "uninstall": "uninstall",
         ]
         for (name, page) in pages {

@@ -95,7 +95,9 @@ struct ProtectionPage: View {
 
     private func tile(_ check: ProtectionCheck, size: CGSize) -> some View {
         let copy = ProtectionCopy(check)
-        let open = { services.system.fix(check.kind) }
+        let open = {
+            if check.kind == .diskAccess, check.state != .good { Task { await services.askDisk() } } else { services.system.fix(check.kind) }
+        }
         let state: String = check.state == .good ? t("aman") : check.state == .attention ? t("perlu dicek") : t("belum kebaca")
         return ShelfTile(
             copy.title, word: copy.word, size: size, objectSize: CGSize(width: 126, height: 126),

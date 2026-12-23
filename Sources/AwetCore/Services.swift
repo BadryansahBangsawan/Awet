@@ -15,12 +15,14 @@ public struct AppServices {
     public var updater: any UpdaterService
     public var setups: any SetupService
     public var saver: any SaverService
+    public var permissions: any PermissionService
     public var preferences: Preferences
 
     public init(
         battery: any BatteryService, cleanup: any CleanupService, duplicates: any DuplicateService,
         spaceMap: any SpaceMapService, apps: any AppsService, system: any SystemService, agents: any AgentService,
-        storage: any StorageService, updater: any UpdaterService, setups: any SetupService, saver: any SaverService, preferences: Preferences
+        storage: any StorageService, updater: any UpdaterService, setups: any SetupService, saver: any SaverService,
+        permissions: any PermissionService, preferences: Preferences
     ) {
         self.battery = battery
         self.cleanup = cleanup
@@ -33,6 +35,7 @@ public struct AppServices {
         self.updater = updater
         self.setups = setups
         self.saver = saver
+        self.permissions = permissions
         self.preferences = preferences
     }
 }

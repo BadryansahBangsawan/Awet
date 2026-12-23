@@ -183,7 +183,6 @@ public protocol CleanupService: AnyObject, Observable {
     func addProjectFolder(_ url: URL) -> ProjectFolderAnswer
     func removeProjectFolder(_ path: String)
     func setSchedule(_ schedule: CleanSchedule)
-    func openDiskAccessSettings()
     func refreshDiskAccess()
     /// Reads the free space again. It only changes on its own after a scan or a clean.
     func refreshDisk()

@@ -5,27 +5,19 @@ import Testing
 
 @MainActor
 struct WelcomeModelTests {
-    /// Keeps what `fix` was asked and lets the test decide what System Settings answers.
     @MainActor
     private struct Mac {
         let battery: WelcomeDemoBattery
-        let system = DemoSystem()
         let services: AppServices
         let defaults: UserDefaults
 
-        init(phase: ChargePhase = .helperMissing, disk: Bool = false) throws {
+        init(phase: ChargePhase = .helperMissing) throws {
             defaults = try #require(UserDefaults.temporary())
             battery = WelcomeDemoBattery(phase: phase)
             var services = Demo.services()
             services.battery = battery
-            services.system = system
             services.preferences = Preferences(defaults: defaults)
             self.services = services
-            allowDisk(disk)
-        }
-        func allowDisk(_ on: Bool) {
-            guard let i = system.protection.firstIndex(where: { $0.kind == .diskAccess }) else { return }
-            system.protection[i].state = on ? .good : .attention
         }
         func model() -> WelcomeModel { WelcomeModel(services: services, defaults: defaults) }
     }
@@ -64,6 +56,7 @@ struct WelcomeModelTests {
     @Test func withoutChargeControlTheBatteryPartsAreLeftOut() throws {
         let unsupported = try Mac(phase: .unsupported).model()
         #expect(unsupported.steps == [.hello, .permissions] && !unsupported.controlsBattery)
+        #expect(!unsupported.permissions.items.contains(.battery))
         let mac = try Mac()
         mac.battery.status = nil
         let model = mac.model()
@@ -78,55 +71,6 @@ struct WelcomeModelTests {
         #expect(model.steps.count == 2)
         mac.battery.status = status
         #expect(model.steps.count == 3)
-    }
-
-    @Test func diskAccessIsCheckedAgainAfterSettings() async throws {
-        let mac = try Mac()
-        let model = mac.model()
-        await model.recheckDisk()
-        #expect(model.disk == .missing, "no complaint before anyone asked")
-        model.openDiskSettings()
-        #expect(model.disk == .waiting)
-        await model.recheckDisk()
-        guard case .failed(let words) = model.disk else { Issue.record("\(model.disk)"); return }
-        #expect(!words.isEmpty)
-        mac.allowDisk(true)
-        #expect(model.disk == .given)
-    }
-
-    @Test func batteryPermissionGivenRefusedOrFailed() async throws {
-        let mac = try Mac()
-        let model = mac.model()
-        #expect(model.battery == .missing)
-        mac.battery.answer = .refuse(nil)
-        await model.allowBattery()
-        guard case .failed(let words) = model.battery else { Issue.record("\(model.battery)"); return }
-        #expect(!words.isEmpty)
-        mac.battery.answer = .refuse("Restart Mac")
-        await model.allowBattery()
-        #expect(model.battery == .failed("Restart Mac"))
-        mac.battery.answer = .accept
-        await model.allowBattery()
-        #expect(model.battery == .given)
-        await model.allowBattery()
-        #expect(mac.battery.installs == 3, "a given permission is not asked again")
-    }
-
-    @Test func thePasswordIsAskedOnlyOnce() async throws {
-        let mac = try Mac()
-        mac.battery.answer = .never
-        let model = mac.model()
-        let first = Task { await model.allowBattery() }
-        while mac.battery.installs == 0 { await Task.yield() }
-        #expect(model.battery == .busy)
-        await model.allowBattery()
-        #expect(mac.battery.installs == 1)
-        first.cancel()
-    }
-
-    @Test func anotherLimiterIsNamed() throws {
-        guard case .failed(let words) = try Mac(phase: .conflict(["AlDente"])).model().battery else { Issue.record(); return }
-        #expect(words.contains("AlDente"))
     }
 
     @Test func theLimitKeepsTheResumePointBelowIt() async throws {
