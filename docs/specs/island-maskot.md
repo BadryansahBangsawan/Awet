@@ -22,6 +22,11 @@ ngecas (cable), bersih-bersih (broom). No mascot may look like Vorssaint's (a co
 
 **Bubble:** above the mascot; beside it when the open island would cover it.
 
+**Hover:** a pointer that rests on the closed island for 0.2 seconds opens it on the page used last, and leaving closes it (owner,
+2026-12-23). Passing over it, dragging across it or a full-screen app opens nothing. The keyboard stays with the app in front
+until the first click inside. Closed with Escape or a swipe, it stays closed until the pointer comes back. The camera never starts
+by hover, and news is only held, not opened.
+
 **Clicks and swipes:** the whole island answers a click, up to the edge of the screen and between two rows or tabs. Its window never
 changes size while the button is down, and not at all when only a number changes. A list scrolls from anywhere on its page; a row
 that goes on sideways moves before the page turns; only a page that fits closes with a swipe up. A page that ends above a pointer

@@ -24,6 +24,9 @@ final class IslandWindow {
     private let host: IslandHost
     private var settling: Task<Void, Never>?
     private var leaving: Task<Void, Never>?
+    private var opening: Task<Void, Never>?
+    /// Where the pointer was when the island opened under it, and when. nil once it was clicked, or opened in another way.
+    private var glance: (place: CGPoint, at: ContinuousClock.Instant)?
     private var monitors: [Any] = []
     private var swipe = SwipeReader()
     /// The row that moves sideways, and whether it had room for that when the fingers came down.
@@ -50,6 +53,7 @@ final class IslandWindow {
             self?.pointerMoved()
         }
         host.onSwipe = { [weak self] in self?.swiped($0) }
+        panel.hearsPress = { [weak self] in self?.pressBegan() ?? true }
     }
 
     /// What the bubble must stay clear of.
@@ -69,6 +73,7 @@ final class IslandWindow {
         isShown = false
         settling?.cancel()
         leaving?.cancel()
+        opening?.cancel()
         stopListening()
         panel.orderOut(nil)
     }
@@ -156,8 +161,12 @@ final class IslandWindow {
         let inside = isPointerInside
         if inside != wasInside {
             wasInside = inside
-            if inside, model.stage == .closed { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+            let isClosed = model.stage == .closed
+            if inside, isClosed { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
             model.hover(inside)
+            opening?.cancel()
+            // Only a pointer that comes in opens it: closed under the pointer, the island stays closed until it comes back.
+            if inside, isClosed { openSoon() }
         }
         leaving?.cancel()
         guard !inside, model.stage.isOpen, hasEntered else {
@@ -170,6 +179,32 @@ final class IslandWindow {
             // Hands on the keyboard: the pointer may be anywhere. A click elsewhere or Escape still closes.
             if !Task.isCancelled, self?.isWriting != true { self?.model.close() }
         }
+    }
+
+    /// Resting on it is enough. A pointer on its way to a menu is gone before, and a drag has its own way in.
+    private func openSoon() {
+        opening = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.2))
+            guard !Task.isCancelled, let self, self.model.stage == .hint, !self.hand.isPressing() else { return }
+            self.glance = (self.hand.place(), .now)
+            self.model.openByHover()
+        }
+    }
+
+    /// The first press on an island that opened by itself brings the keyboard. When the pointer has not moved since, it was
+    /// meant for the closed island: what lies there now is a tab nobody chose.
+    private func pressBegan() -> Bool {
+        guard let glance else { return true }
+        self.glance = nil
+        takeKeys()
+        let place = hand.place()
+        let isHabit = glance.at.duration(to: .now) < .seconds(0.6) && hypot(place.x - glance.place.x, place.y - glance.place.y) < 6
+        return !isHabit
+    }
+
+    private func takeKeys() {
+        panel.takesKeys = true
+        panel.makeKey()
     }
 
     private func swiped(_ event: NSEvent) {
@@ -203,8 +238,8 @@ final class IslandWindow {
     private func startListening() {
         guard monitors.isEmpty else { return }
         hasEntered = wasInside
-        panel.takesKeys = true
-        panel.makeKey()
+        // Opened by hover, the user may be typing in another app: the keyboard stays there until a click.
+        if glance == nil { takeKeys() }
         let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let used = MainActor.assumeIsolated { self?.pressed(event) ?? false }
             return used ? nil : event
@@ -246,6 +281,7 @@ final class IslandWindow {
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
         hasEntered = false
+        glance = nil
         panel.returnKeys()
         panel.takesKeys = false
     }

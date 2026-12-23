@@ -110,7 +110,7 @@ struct ClosedBar: View {
         .accessibilityLabel(([t("Awet"), model.mood.words] + (tool.map { [UsageRow.words(model.facts, $0)] } ?? [])).joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { model.open() }
-        .help(tool.map { UsageRow.words(model.facts, $0) } ?? t("Klik buat buka"))
+        .help(tool.map { UsageRow.words(model.facts, $0) } ?? "")
     }
 
     private var withoutAgents: some View {

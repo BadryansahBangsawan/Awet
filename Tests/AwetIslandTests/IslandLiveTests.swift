@@ -61,6 +61,10 @@ struct IslandLiveTests {
             await rest(0.05)
         }
 
+        func opened() async {
+            for _ in 0..<200 where !model.stage.isOpen { await rest(0.01) }
+        }
+
         /// What the numbers of an agent at work do.
         func work(_ step: Int) {
             agents.sessions[0].since = Demo.now.addingTimeInterval(Double(step))
@@ -90,6 +94,12 @@ struct IslandLiveTests {
             if slip > 0 { mouse(.leftMouseDragged, x + slip, y) }
             mouse(.leftMouseUp, x + slip, y)
             await rest(0.15)
+        }
+
+        /// Without moving the pointer, whatever shape the island has by now.
+        func clickHere() async {
+            let island = model.notch.frame(model.look.size)
+            await click(pointer.x - island.minX, pointer.y - (screen.maxY - island.maxY))
         }
 
         /// The pointer comes to rest here, as the tracking area would tell.
@@ -126,6 +136,88 @@ struct IslandLiveTests {
         private static func scrollViews(_ view: NSView?) -> [NSScrollView] {
             (view?.subviews ?? []).flatMap { ($0 as? NSScrollView).map { [$0] } ?? scrollViews($0) }
         }
+    }
+
+    // MARK: hover
+
+    @Test func aPointerThatRestsOnItOpensIt() async {
+        let stage = await Stage()
+        defer { stage.end() }
+        stage.hover(60, 16)
+        await stage.opened()
+        #expect(stage.model.stage.isOpen)
+        // The user may be typing in another app: only a click takes the keyboard.
+        #expect(!stage.window.panel.takesKeys)
+        await stage.settled()
+        stage.hover(-200, 16)
+        await stage.rest(0.7)
+        #expect(!stage.model.stage.isOpen)
+    }
+
+    @Test func aPointerThatOnlyPassesDoesNot() async {
+        let stage = await Stage()
+        defer { stage.end() }
+        stage.hover(60, 16)
+        await stage.rest(0.06)
+        stage.hover(-200, 16)
+        await stage.rest(0.5)
+        #expect(!stage.model.stage.isOpen)
+    }
+
+    @Test func aDragAcrossItDoesNot() async {
+        let stage = await Stage()
+        defer { stage.end() }
+        stage.mouse(.leftMouseDragged, -200, 16)
+        stage.hover(60, 16)
+        await stage.rest(0.5)
+        #expect(!stage.model.stage.isOpen)
+    }
+
+    /// Escape or a swipe up closes it for good, although the pointer is still on it.
+    @Test func closedUnderThePointerItWaitsUntilThePointerComesBack() async {
+        let stage = await Stage()
+        defer { stage.end() }
+        stage.hover(60, 16)
+        await stage.opened()
+        stage.model.close()
+        await stage.settled()
+        stage.hover(64, 16)
+        await stage.rest(0.5)
+        #expect(!stage.model.stage.isOpen)
+        stage.hover(-200, 16)
+        stage.hover(60, 16)
+        await stage.opened()
+        #expect(stage.model.stage.isOpen)
+    }
+
+    /// Who is used to clicking the island clicks just after it opened, and what lies there now is a tab.
+    @Test func theClickOutOfHabitChangesNothing() async {
+        let stage = await Stage()
+        defer { stage.end() }
+        stage.model.open(.page(.battery))
+        stage.model.close()
+        await stage.settled()
+        // On the number: a tab hangs there once it is open.
+        stage.hover(300, 16)
+        await stage.opened()
+        #expect(stage.model.stage == .open(.page(.battery)))
+        await stage.clickHere()
+        #expect(stage.model.stage == .open(.page(.battery)))
+        #expect(stage.window.panel.takesKeys)
+        // A pointer that moved to a tab means it, however soon.
+        await stage.click(78, 16)
+        #expect(stage.model.stage == .open(.page(.monitor)))
+    }
+
+    @Test func theCameraNeverStartsByHover() async {
+        let stage = await Stage()
+        defer { stage.end() }
+        stage.model.open(.page(.camera))
+        stage.model.close()
+        await stage.settled()
+        stage.hover(60, 16)
+        await stage.opened()
+        #expect(stage.model.stage == .open(.page(.agent)))
     }
 
     // MARK: clicks

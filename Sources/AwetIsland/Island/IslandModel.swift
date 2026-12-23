@@ -188,6 +188,12 @@ final class IslandModel {
         show(tab ?? known ?? pages.first.map(IslandTab.page) ?? .all)
     }
 
+    /// The camera is the one page a pointer must never switch on by itself.
+    func openByHover() {
+        if lastTab == .page(.camera) { lastTab = nil }
+        open()
+    }
+
     func show(_ tab: IslandTab) {
         guard isAvailable(tab) else { return }
         lastTab = tab

@@ -18,6 +18,13 @@ final class CompanionPanel: NSPanel {
         isMovable = false
     }
 
+    /// False: this press does nothing.
+    var hearsPress: () -> Bool = { true }
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, !hearsPress() { return }
+        super.sendEvent(event)
+    }
+
     override var canBecomeKey: Bool { takesKeys }
     override var canBecomeMain: Bool { false }
     /// AppKit would push the panel below the menu bar.
