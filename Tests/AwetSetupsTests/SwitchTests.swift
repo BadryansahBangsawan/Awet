@@ -264,7 +264,7 @@ struct SwitchTests {
         let pid = mac.pid("test.editor"), place = CGRect(x: 100, y: 60, width: 800, height: 600)
         mac.frames[pid] = [("a", CGRect(x: 0, y: 30, width: 300, height: 300))]
         let setup = bench.save("Ngoding", [bench.app("test.editor")]) {
-            $0.layouts = [WindowLayout(displays: [DisplayReference(id: "utama", name: "")], places: [WindowPlace(app: bench.mac.installed["test.editor"]!, displayID: "utama", frame: place)])]
+            $0.layouts = [WindowLayout(displays: [DisplayReference(id: "utama", name: "")], places: [WindowPlace(app: mac.installed["test.editor"]!, displayID: "utama", frame: place)])]
         }
         #expect(await bench.open(setup)?.windows == .placed(1, of: 1))
         #expect(mac.frames[pid]?[0].frame == place)
@@ -347,6 +347,20 @@ struct SwitchTests {
         let last = try #require(await after.plan(for: setup.id))
         await after.open(last, answers: SwitchAnswers(runsCode: true))
         #expect(after.setups.first { $0.id == setup.id }?.origin == .file(approved: true))
+    }
+
+    @Test func `a file that is not there yet is asked about when it turns out to be a program`() async throws {
+        defer { bench.clean() }
+        let source = bench.save("Ngoding", [
+            SetupItem(.command(text: "ls", folder: nil, terminal: nil)), SetupItem(.folder(path: "~/nanti")),
+        ])
+        let setup = try bench.service.importFile(try bench.service.exportFile(source.id))
+        let whole = try #require(await bench.service.plan(for: setup.id))
+        #expect(whole.questions == [.runsCode([setup.items[0]])])
+        await bench.service.open(whole, answers: SwitchAnswers(runsCode: true))
+        mac.paths.insert("/Users/tes/nanti")
+        mac.programs.insert("/Users/tes/nanti")
+        #expect(await bench.service.plan(for: setup.id)?.questions == [.runsCode([setup.items[1]])])
     }
 
     @Test func `setups stored before single approvals existed still load`() throws {

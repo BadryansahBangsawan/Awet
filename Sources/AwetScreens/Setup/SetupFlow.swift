@@ -173,6 +173,12 @@ final class SetupFlow {
         await retry(setupID, [itemID])
     }
 
+    /// Without those taken out of the setup since: there is nothing left to repair.
+    func items(of report: SetupReport) -> [SetupReport.Item] {
+        guard let setup = setup(report.setupID) else { return report.items }
+        return report.items.filter { shown in setup.items.contains { $0.id == shown.id } }
+    }
+
     func remove(_ itemIDs: [UUID], from setupID: UUID) {
         change(setupID) { $0.items.removeAll { itemIDs.contains($0.id) } }
         card = nil

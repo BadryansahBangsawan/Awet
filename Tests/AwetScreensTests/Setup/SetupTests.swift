@@ -189,6 +189,19 @@ struct SetupHotKeyTests {
 }
 
 @MainActor
+struct SetupReportTests {
+    @Test func aRemovedItemLeavesTheReport() throws {
+        let setups = DemoSetups(.missingItem)
+        let flow = SetupFlow(setups: setups, route: .report)
+        let report = try #require(setups.lastReport)
+        let gone = report.items[2].id
+        #expect(flow.items(of: report).count == report.items.count)
+        flow.remove([gone], from: report.setupID)
+        #expect(flow.items(of: report).map(\.id) == report.items.map(\.id).filter { $0 != gone })
+    }
+}
+
+@MainActor
 struct SetupSearchTests {
     @Test func aSetupIsFoundByNameAndAsksTheRoomToOpenIt() throws {
         let setup = DemoSetups.four[2]

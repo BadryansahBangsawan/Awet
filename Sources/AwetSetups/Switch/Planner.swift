@@ -48,7 +48,7 @@ struct Planner: Sendable {
         guard !named.isEmpty else { return setup }
         var setup = setup
         setup.approvedItems = (setup.approvedItems ?? []).union(named)
-        if setup.items.allSatisfy({ setup.isApproved($0.id) || !resolver.runsCode($0.content) }) {
+        if setup.items.allSatisfy({ setup.isApproved($0.id) || resolver.isKnownNotToRunCode($0.content) }) {
             (setup.origin, setup.approvedItems) = (.file(approved: true), nil)
         }
         return setup

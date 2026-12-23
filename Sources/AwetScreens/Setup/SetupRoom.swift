@@ -96,7 +96,7 @@ private struct SetupPage: View {
                 if let report = flow.setups.lastReport {
                     SetupProgressView(
                         flow: flow, setupID: report.setupID, name: report.name,
-                        steps: report.items.map { .init(item: $0.item, outcome: $0.outcome) }, report: report)
+                        steps: flow.items(of: report).map { .init(item: $0.item, outcome: $0.outcome) }, report: report)
                 } else {
                     SetupListView(flow: flow)
                 }

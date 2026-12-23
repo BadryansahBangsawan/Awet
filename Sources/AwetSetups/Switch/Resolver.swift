@@ -55,6 +55,12 @@ struct Resolver: Sendable {
         return outside.files.exists(expand(path)) && !outside.files.isFolder(expand(path))
     }
 
+    /// A path with nothing behind it yet can still turn out to be a program.
+    func isKnownNotToRunCode(_ content: SetupItem.Content) -> Bool {
+        if case .folder(let path) = content, !outside.files.exists(expand(path)) { return false }
+        return !runsCode(content)
+    }
+
     private func usual(_ kind: DefaultApp) async -> AppReference? {
         guard let url = await outside.apps.defaultApp(for: kind) else { return nil }
         return await outside.apps.describe(url)

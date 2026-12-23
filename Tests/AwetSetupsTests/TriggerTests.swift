@@ -230,7 +230,8 @@ struct TriggerTests {
         await settle()
         #expect(service.offers.isEmpty, "still the same connection")
         unplug()
-        await settle()
+        // Plugged in again before Awet saw it go, it would be the same connection.
+        #expect(await eventually { service.surroundings == Surroundings() })
         mac.now = mac.now.addingTimeInterval(3600)
         plugIn()
         #expect(await eventually { service.offers.count == 3 })
