@@ -41,6 +41,7 @@ private struct LeftoversContent: View {
                 await leftovers.scan()
                 ghosts.greet()
             }
+            .onLookAgain { _ in await leftovers.scan() }
             .onChange(of: isStill) { ghosts.isStill = isStill }
             .onDisappear { ghosts.settle() }
             .modalCard(isPresented: $asks, width: 330) {
@@ -77,7 +78,9 @@ private struct LeftoversContent: View {
         case .failed(let reason):
             StateMessage.failed(reason) { Task { await leftovers.scan(again: true) } }
         case .ready:
-            if leftovers.all.isEmpty {
+            if leftovers.all.isEmpty, leftovers.isScanning {
+                AppsWaiting(title: t("Lagi nyari sisa app"))
+            } else if leftovers.all.isEmpty {
                 StateMessage(
                     .sparkles, level: 88, title: t("Nggak ada sisa app"), detail: doneDetail, button: t("Cari lagi"),
                     icon: .rotateCcw

@@ -30,6 +30,8 @@ private struct InstalledContent: View {
             await model.load()
             takeSelection()
         }
+        // An app may have come or gone in Finder meanwhile.
+        .onLookAgain { _ in await model.load() }
         .onChange(of: navigator.request) { takeSelection() }
     }
 

@@ -125,6 +125,7 @@ struct RailState: Equatable {
     var limit: Int?
     var junkBytes: Int64
     var hasSand: Bool
+    var junk: JunkState
     var updates: Int
 
     @MainActor
@@ -133,13 +134,14 @@ struct RailState: Equatable {
         limit = services.battery.status?.effectiveLimit
         junkBytes = services.cleanup.suggestedJunk.reduce(0) { $0 + $1.bytes }
         hasSand = junkBytes > 0
+        junk = JunkState(services.cleanup)
         updates = services.apps.updates.value?.filter { $0.state != .done }.count ?? 0
     }
 
     func detail(for room: Room) -> String {
         switch room {
         case .battery: limit.map { t("%@%%, batas %@%%", Fmt.number(level), "\($0)") } ?? ""
-        case .cleanup: hasSand ? t("%@ bisa dikuras", Fmt.bytes(junkBytes)) : t("Udah bersih")
+        case .cleanup: hasSand ? t("%@ bisa dikuras", Fmt.bytes(junkBytes)) : junk.words
         case .apps: updates > 0 ? t("%@ app punya versi baru", "\(updates)") : ""
         default: ""
         }

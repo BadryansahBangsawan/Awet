@@ -67,6 +67,11 @@ private struct PanelContent: View {
         }
         .padding(10)
         .background(Color.canvas)
+        // The panel is built on every opening, and the last scan may be days old.
+        .onAppear {
+            services.cleanup.refreshDiskAccess()
+            services.cleanup.refreshDisk()
+        }
     }
 
     private func tank(_ face: BatteryFace) -> some View {
@@ -106,7 +111,7 @@ private struct PanelDisk: View {
 
     var body: some View {
         let cleanup = services.cleanup
-        let junk: Int64 = cleanup.suggestedJunk.reduce(0) { $0 + $1.bytes }
+        let junk = JunkState(cleanup)
         PanelRow {
             Icon(.hardDrive, size: 20, color: .ink)
             Text(Fmt.bytes(cleanup.disk.freeBytes))
@@ -114,13 +119,17 @@ private struct PanelDisk: View {
                 .foregroundStyle(Color.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(t("Kosong %@", Fmt.bytes(cleanup.disk.freeBytes)))
-            if cleanup.isScanning {
+            switch junk {
+            case .scanning:
                 Spinner(size: 18)
-            } else if junk > 0 {
-                PillButton(Fmt.bytes(junk), icon: .brushCleaning, height: 32) { open(.cleanup) }
-                    .accessibilityLabel(t("Kuras %@", Fmt.bytes(junk)))
-            } else {
-                PillButton(t("Udah bersih"), icon: .check, look: .inset, height: 32) { open(.cleanup) }
+            case .found(let bytes):
+                PillButton(Fmt.bytes(bytes), icon: junk.icon, height: 32) { open(.cleanup) }
+                    .accessibilityLabel(t("Kuras %@", Fmt.bytes(bytes)))
+                    .fixedSize()
+            case .needsAccess, .unchecked, .clean:
+                PillButton(junk.words, icon: junk == .clean ? .check : junk.icon, look: .inset, height: 32) { open(.cleanup) }
+                    // The free space leaves it the room; without this the words are cut off.
+                    .fixedSize()
             }
         }
     }

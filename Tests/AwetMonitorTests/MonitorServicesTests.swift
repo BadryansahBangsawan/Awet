@@ -438,6 +438,12 @@ struct ServiceActionTests {
         #expect(await empty.deleteSnapshots())
     }
 
+    @Test func countsTheSnapshotsByThemselves() async {
+        let service = make(snapshots: { ["2026-12-20-123456", "2026-12-21-000001"] })
+        await service.refreshSnapshots()
+        #expect(service.snapshotCount == 2 && service.protection.isEmpty)
+    }
+
     @Test func onlyToggleableLoginItemsCanBeSwitched() async {
         var requests: [(URL, Bool)] = []
         let zoom = URL(fileURLWithPath: "/Applications/zoom.us.app")

@@ -186,6 +186,7 @@ public final class DemoCleanup: CleanupService {
     public func setSchedule(_ schedule: CleanSchedule) { self.schedule = schedule }
     public func openDiskAccessSettings() {}
     public func refreshDiskAccess() {}
+    public func refreshDisk() {}
 }
 
 @MainActor @Observable
@@ -285,7 +286,7 @@ public final class DemoSystem: SystemService {
     public var snapshotCount = 3
     public var protection = [
         ProtectionCheck(kind: .firewall, state: .attention), ProtectionCheck(kind: .macOSUpdate, state: .attention, detail: "macOS 26.7.5"), ProtectionCheck(kind: .fileVault, state: .good),
-        ProtectionCheck(kind: .systemIntegrity, state: .good), ProtectionCheck(kind: .diskAccess, state: .good), ProtectionCheck(kind: .appPermissions, state: .good)]
+        ProtectionCheck(kind: .systemIntegrity, state: .good), ProtectionCheck(kind: .diskAccess, state: .good), ProtectionCheck(kind: .appPermissions, state: .good, detail: t("%d aplikasi", 6))]
     public init() {}
     public func startVitals() -> AnyObject { NSObject() }
     public func refreshProcesses() async {}

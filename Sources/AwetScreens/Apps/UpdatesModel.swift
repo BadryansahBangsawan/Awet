@@ -1,4 +1,5 @@
 import AwetCore
+import Foundation
 import Observation
 
 @MainActor
@@ -9,7 +10,9 @@ final class UpdatesModel {
     private(set) var unticked: Set<String> = []
     private(set) var isUpdating = false
     @ObservationIgnored private var isChecking = false
-    @ObservationIgnored private var hasChecked = false
+    @ObservationIgnored private var checkedAt: Date?
+    /// The app runs for weeks: an older answer is asked again.
+    nonisolated static let lasts: TimeInterval = 6 * 3600
 
     init(service: any AppsService) { self.service = service }
 
@@ -48,12 +51,16 @@ final class UpdatesModel {
         }
     }
 
-    func check(again: Bool = false) async {
-        guard !isChecking, !isBusy, again || !hasChecked else { return }
+    @ObservationIgnored var now: () -> Date = { Date() }
+
+    /// A list that is already there stays on the screen meanwhile.
+    func check(again: Bool = false, olderThan age: TimeInterval = UpdatesModel.lasts) async {
+        guard !isChecking, !isBusy, again || checkedAt.map({ now().timeIntervalSince($0) >= age }) ?? true else { return }
         isChecking = true
-        if service.apps.value == nil { await service.loadApps() }
+        // Read again: an app may be new or gone since.
+        await service.loadApps()
         await service.checkUpdates()
-        hasChecked = true
+        if case .failed = service.updates {} else { checkedAt = now() }
         isChecking = false
     }
 

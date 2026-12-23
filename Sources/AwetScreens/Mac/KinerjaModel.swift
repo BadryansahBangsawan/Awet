@@ -29,6 +29,7 @@ final class KinerjaModel {
     var isReading: Bool { token != nil }
 
     func load(_ system: any SystemService) async {
+        await system.refreshSnapshots()
         await system.refreshProcesses()
         processesReadAt = Date()
         loadedProcesses = true

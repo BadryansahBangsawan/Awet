@@ -14,6 +14,17 @@ enum SummaryRoom {
             battery.status = nil
             return Demo.services(battery: battery)
         }
+        registry.snapshot("ringkas-belum-dicek", room: .summary, request: "disk") {
+            let cleanup = DemoCleanup(groups: JunkKind.allCases.map { JunkGroup(kind: $0) })
+            cleanup.lastScan = nil
+            return Demo.services(cleanup: cleanup)
+        }
+        registry.snapshot("ringkas-perlu-izin", room: .summary, request: "disk") {
+            let cleanup = DemoCleanup(groups: JunkKind.allCases.map { JunkGroup(kind: $0, state: .needsDiskAccess) })
+            cleanup.lastScan = nil
+            cleanup.hasDiskAccess = false
+            return Demo.services(cleanup: cleanup)
+        }
         registry.snapshot("ringkas-bersih", room: .summary, request: "disk") {
             Demo.services(cleanup: DemoCleanup(groups: JunkKind.allCases.map { JunkGroup(kind: $0, state: .ready) }))
         }

@@ -189,6 +189,10 @@ public final class LiveSystemService: SystemService {
         }
     }
 
+    public func refreshSnapshots() async {
+        if let found = await dependencies.readSnapshots() { snapshotCount = found.count }
+    }
+
     public func fix(_ kind: ProtectionCheck.Kind) {
         dependencies.openURL(SystemSettingsDestination.fixURL(for: kind))
     }

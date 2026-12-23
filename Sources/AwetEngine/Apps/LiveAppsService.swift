@@ -100,6 +100,7 @@ public final class LiveAppsService: AppsService {
         // A trashed app is no longer installed, and a failed removal keeps it.
         if case .ready(let list) = apps, FileIdentity(path: plan.app.url.path) == nil {
             apps = .ready(list.filter { $0.url.path != plan.app.url.path })
+            if let waiting = updates.value { updates = .ready(waiting.filter { $0.app.url.path != plan.app.url.path }) }
         }
         return outcome.result
     }
@@ -170,7 +171,8 @@ public final class LiveAppsService: AppsService {
         if apps.value?.isEmpty != false {
             await loadApps()
         }
-        orphans = .loading(progress: nil)
+        // A list that is already there stays on the screen.
+        if orphans.value == nil { orphans = .loading(progress: nil) }
         let allApps = apps.value ?? []
         let environment = env
         guard !allApps.isEmpty, environment.appFoldersAreReadable else {
@@ -205,7 +207,8 @@ public final class LiveAppsService: AppsService {
         if apps.value == nil {
             await loadApps()
         }
-        updates = .loading(progress: nil)
+        // A list that is already there stays on the screen.
+        if updates.value == nil { updates = .loading(progress: nil) }
         let list = apps.value ?? []
         let environment = env
         let offers = await Task.detached(priority: .utility) { () -> [AppUpdateOffer] in
@@ -224,10 +227,21 @@ public final class LiveAppsService: AppsService {
         var byID: [String: AppUpdateOffer] = [:]
         for offer in offers { byID[offer.appID] = offer }
         updateOffers = byID
-        let updatesList = offers.map {
+        var found = offers.map {
             AppUpdate(app: $0.app, newVersion: $0.newVersion, fromAppStore: $0.fromAppStore, state: .available)
         }
-        .sorted { $0.app.name.localizedCaseInsensitiveCompare($1.app.name) == .orderedAscending }
+        // What happened to a row stays: an install may be running meanwhile.
+        for old in updates.value ?? [] where old.state != .available {
+            if let index = found.firstIndex(where: { $0.id == old.id && $0.newVersion == old.newVersion }) {
+                found[index].state = old.state
+            } else {
+                switch old.state {
+                case .downloading, .installing: found.append(old)
+                case .available, .done, .failed: break
+                }
+            }
+        }
+        let updatesList = found.sorted { $0.app.name.localizedCaseInsensitiveCompare($1.app.name) == .orderedAscending }
         updates = .ready(updatesList)
     }
 
