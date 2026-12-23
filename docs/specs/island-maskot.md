@@ -39,6 +39,7 @@ that did not move stays open. `IslandLiveTests` holds all of this with real even
   user's own quota. Awet never offers a Claude login and never reads or stores a sign-in
   (https://code.claude.com/docs/en/legal-and-compliance).
 - When the agent asks for permission, the bubble shows what it wants to run, with "Boleh" and "Jangan". Permission checks are never skipped.
+  Requests queue: a second one waits behind the first.
 - Deleting files always needs a click in the bubble, never only a typed sentence.
 - Every bubble is also announced to VoiceOver.
 
@@ -51,9 +52,11 @@ not. Check OpenAI's rules for its logo the same way. Without permission, use a n
 
 **Island.** Closed: the logo of the AI tool in use left, what is left of its quota right, nothing else (owner, 2026-12-23). In use is the
 tool at work, of two the one asked last; at rest the one used last. A tool that gives no answer shows "–", never the number of another.
+A quota disappears at its reset or 15 minutes after it was read, with one wake-up and no poll.
 Only without any AI tool: the mascot left, the timer or the battery right. The width never changes. It grows only for news: agent finished or needs you, quota low, cutoff failed, timer done, a watched
 thing changed, SSD notices, safe to unplug, and setup offers when there is no mascot. News waits its turn, most urgent first.
 Open: Agent, Mac, Baterai, Setup, Musik, Semua, Setelan.
+A click on a session brings its app to the front, else opens the mascot chat, else the agent page.
 A click on the mascot also shows the work setups (`setup-kerja.md`). Notifikasi shows only the news of Awet and the agents: macOS lets no app
 read the notifications of others. Brightness has no control for the same reason: there is no supported way.
 

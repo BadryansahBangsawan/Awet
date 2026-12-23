@@ -117,6 +117,17 @@ with a project file), only for build folders git ignores. Ticked when nothing in
 Trash of its own disk, and what is on another disk does not count for the tank of this Mac. The other tiles do not wait for this scan:
 3 million files take about a minute.
 
+### Nothing in use
+
+Before it ticks or deletes, Awet reads which files, folders and command lines all processes use. A cache whose owner is not known to be
+closed must be quiet for 10 minutes. Old versions, models and recordings are never ticked. A list older than 6 hours is scanned
+again when the page opens, and a new exception takes its items off the list at once.
+
+### The Trash
+
+Its size stands on the tank of the disk. Emptying it asks first, names the size and the number of items, and removes only what was
+counted. The weekly clean never empties it. The button is hidden while a clean runs and on its result, where "Balikin" still works.
+
 ### Temporary files of agent sessions
 
 `/private/tmp/claude-<user>` is one folder for all sessions, so it is never judged as a whole. Each session is one item in "Alat AI",

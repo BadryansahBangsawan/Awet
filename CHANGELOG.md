@@ -12,7 +12,9 @@ First version.
 - **Cleaning:** caches, logs, developer and AI-tool leftovers, project folders, twin files, similar photos and a map of the disk. You
   see every file first. Caches that rebuild themselves are deleted, the rest goes to the Trash. Pick the folders your projects are in,
   also on an external disk, to clean what their builds left behind. Temporary files of closed agent sessions and old versions of
-  developer tools are listed too, never ticked for you.
+  developer tools are listed too, never ticked for you. Nothing a running app or build uses is touched, and the Trash can be emptied here.
+- **Permissions:** one page shows every permission Awet can use and asks for them one after the other. What you allow while Awet runs is
+  noticed.
 - **Apps:** remove an app with everything that provably belongs to it, clean up after apps that are gone, update apps.
 - **SSD:** health, temperature, what wrote to it today, a daily budget, a warning about unusual writing, and safe unplugging that names
   the app that still holds the disk.

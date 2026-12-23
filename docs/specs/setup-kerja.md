@@ -15,7 +15,8 @@
   last one is asked first ("Herdr masih jalanin 6 kerjaan"), because closing it would kill running work.
 - Opening is safe to repeat: what is already open is brought forward, not opened twice. Terminal commands run only once per opening.
 - Commands run exactly as the user typed them, only in setups made on this Mac. A setup that came from a file shows its commands and asks
-  before the first run. A "folder" in such a file that is really a program counts as a command.
+  before the first run. A "folder" in such a file that is really a program counts as a command. The yes covers only the items the question named;
+  the setup counts as approved once nothing is left to ask. Export, import and copies never carry a yes to other items.
 - Windows: Accessibility permission, asked when the user first adds window places. Without it everything else works. Places are stored per
   display set; a missing display puts windows on the main one. Moving windows between Spaces and full screen is not possible in a supported way.
 - Automatic start: schedule, device plugged in (display or disk), Wi-Fi name. Each one either offers through the mascot (default) or opens at
@@ -25,6 +26,9 @@
 - After waking, automatic starts wait about ten seconds. A device that was connected before the sleep and comes back within a minute is not new.
 - Wi-Fi needs the Location permission (macOS hides the name without it), asked only when the user adds a Wi-Fi trigger.
 - Mac mode: the values from before are kept and come back on "Selesai", also after a crash or restart. The battery's hard safety rules win.
+- A retry updates the last report instead of replacing it. An app that stayed open makes it unclean, unless the user chose to leave it.
+- The active setup counts as open only while one of its apps runs; otherwise its triggers work again.
+- The undo of a deletion leaves after 8 seconds on screen.
 
 ## Where it lives
 - Its own room in the rail, between Aplikasi and Mac, because it is used every day; the quick doors are the mascot and the island. The approved
