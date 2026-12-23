@@ -34,7 +34,7 @@ public final class LiveSetupService: SetupService {
     @ObservationIgnored private let store: SetupStore
     @ObservationIgnored private let mode: any MacModeControl
     @ObservationIgnored private let runner: CommandRunner
-    @ObservationIgnored private let planner: Planner
+    @ObservationIgnored let planner: Planner
     @ObservationIgnored private let switcher: Switcher
     private typealias Done = (closes: [SetupReport.Closed], items: [SetupReport.Item], windows: SetupReport.Windows)
     @ObservationIgnored private var opening: Task<Done, Never>?
@@ -193,10 +193,7 @@ public final class LiveSetupService: SetupService {
 
     public func captureWindows(of setup: WorkSetup) async -> WindowLayout? {
         guard permissions[.accessibility] == .granted else { return nil }
-        var wanted: [AppReference] = []
-        for item in setup.items {
-            if case .target(_, let app?) = await Resolver(outside: outside).find(item.content) { wanted.append(app) }
-        }
+        let wanted = await planner.apps(of: setup)
         return await placer.capture(outside.apps.running().filter { running in wanted.contains { $0.isSameApp(as: running.app) } })
     }
 

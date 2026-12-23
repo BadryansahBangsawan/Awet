@@ -54,6 +54,15 @@ struct Planner: Sendable {
         return setup
     }
 
+    /// The apps its items need, as far as they are installed.
+    func apps(of setup: WorkSetup) async -> [AppReference] {
+        var apps: [AppReference] = []
+        for item in setup.items {
+            if case .target(_, let app?) = await resolver.find(item.content) { apps.append(app) }
+        }
+        return apps
+    }
+
     /// By lowercase bundle id, because one app can run twice.
     func work(in apps: [RunningApp]) async -> [String: RunningWork] {
         guard !apps.isEmpty else { return [:] }

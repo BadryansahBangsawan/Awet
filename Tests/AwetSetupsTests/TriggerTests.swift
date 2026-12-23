@@ -329,4 +329,29 @@ struct TriggerTests {
         bench.again().request(.location)
         #expect(bench.desk.requests.map(\.askedBefore) == [false, true])
     }
+
+    // MARK: A setup nobody ended with "Selesai"
+
+    @Test func `the active setup is offered again once all its apps are closed`() async {
+        defer { done() }
+        let setup = scheduled("Ngoding", .offer, [bench.app("test.editor")])
+        await start()
+        _ = await bench.open(setup)
+        mac.now = date("2026-12-22 09:00")
+        await settle()
+        #expect(service.offers.isEmpty, "it is open")
+        mac.vanish("test.editor")
+        mac.now = date("2026-12-23 09:00")
+        #expect(await eventually { service.offers.map(\.setupID) == [setup.id] })
+    }
+
+    @Test func `the active setup opens by itself again once all its apps are closed`() async {
+        defer { done() }
+        let setup = scheduled("Ngoding", .atOnce, [bench.app("test.editor")])
+        await start()
+        _ = await bench.open(setup)
+        mac.vanish("test.editor")
+        mac.now = date("2026-12-22 09:00")
+        #expect(await eventually { mac.isOpen("test.editor") })
+    }
 }
