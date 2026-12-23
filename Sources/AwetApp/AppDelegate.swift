@@ -29,7 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.mainMenu = MainMenu.make(target: self)
         followAppearance()
         statusItem = StatusItemController(services: services, content: Composition.panel(services)) { [weak self] in
-            self?.open($0)
+            self?.open(CompanionTarget($0.rawValue))
         }
         let provider = UninstallServiceProvider { [weak self] in self?.showUninstall($0) }
         uninstallService = provider
@@ -222,5 +222,16 @@ struct CompanionTarget: Equatable {
         }
         room = name == "mascot" ? .settings : Room(rawValue: name)
         request = name == "mascot" ? "mascot" : nil
+        // A room named from outside means what it is about, not the tab looked at last.
+        if name != "mascot" {
+            page = switch room {
+            case .battery?: "now"
+            case .cleanup?: "clean"
+            case .apps?: "installed"
+            case .mac?: "performance"
+            case .settings?: "main"
+            case .summary?, .setup?, nil: nil
+            }
+        }
     }
 }

@@ -27,10 +27,21 @@ enum PanelRoom {
             battery.helperUpdateAvailable = true
             return battery
         }
+        disk(registry, "panel-belum-dicek", hasAccess: true)
+        disk(registry, "panel-perlu-izin", hasAccess: false)
         add(registry, "panel-kosong") {
             let battery = DemoBattery()
             battery.status = nil
             return battery
+        }
+    }
+
+    private static func disk(_ registry: RoomRegistry, _ name: String, hasAccess: Bool) {
+        registry.snapshot(name, size: CGSize(width: PanelView.width, height: 410)) {
+            let cleanup = DemoCleanup(groups: JunkKind.allCases.map { JunkGroup(kind: $0) })
+            cleanup.lastScan = nil
+            cleanup.hasDiskAccess = hasAccess
+            return AwetRoot(reduceMotion: true) { PanelView() }.services(Demo.services(cleanup: cleanup))
         }
     }
 

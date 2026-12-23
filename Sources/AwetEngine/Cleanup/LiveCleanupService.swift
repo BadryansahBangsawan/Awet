@@ -415,7 +415,7 @@ public final class LiveCleanupService: CleanupService {
         refreshProjectFolders()
     }
 
-    private func refreshDisk() {
+    public func refreshDisk() {
         disk = diskProvider()
     }
 

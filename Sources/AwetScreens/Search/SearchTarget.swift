@@ -129,7 +129,7 @@ enum SearchCatalog {
             page(.mac, "protection", t("Pengaman"), .shieldCheck, 90, aliases: ["Protection", "Security", "Keamanan", "Firewall", "FileVault", "Update macOS"]),
             page(.mac, "apple", t("Fitur Apple"), .sparkles, 60, aliases: ["Apple features", "Apple Intelligence", "Siri", "Analitik", "Iklan"]),
             page(.setup, nil, t("Setup"), .appWindow, 62, aliases: ["Work setup", "Template", "Setup kerja", "Mode kerja"]),
-            page(.settings, nil, t("Setelan"), .slidersHorizontal, 60, aliases: ["Settings", "Preferences", "Pengaturan"]),
+            page(.settings, "main", t("Setelan"), .slidersHorizontal, 60, aliases: ["Settings", "Preferences", "Pengaturan"]),
         ]
     }
 

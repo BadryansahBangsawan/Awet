@@ -1,4 +1,5 @@
 import AwetCore
+import Foundation
 import Observation
 
 @MainActor
@@ -11,8 +12,12 @@ final class LeftoversModel {
     /// Gone already, hidden until the next scan says otherwise.
     private(set) var removed: Set<String> = []
     private(set) var result: CleanResult?
-    @ObservationIgnored private var isScanning = false
-    @ObservationIgnored private var hasScanned = false
+    private(set) var isScanning = false
+    @ObservationIgnored private var isLooking = false
+    @ObservationIgnored private var scannedAt: Date?
+    /// The apps that were there, so a removed one is noticed.
+    @ObservationIgnored private var installed: Set<String> = []
+    static let lasts: TimeInterval = 6 * 3600
 
     init(service: any AppsService) { self.service = service }
 
@@ -37,12 +42,24 @@ final class LeftoversModel {
             .map { ($0.id, Double($0.bytes) / total) }
     }
 
+    @ObservationIgnored var now: () -> Date = { Date() }
+
+    /// Looks again when the answer is old or an app is gone. What is there stays on the screen, and so do the ticks.
     func scan(again: Bool = false) async {
-        guard !isScanning, !isRemoving, again || !hasScanned else { return }
+        guard !isLooking, !isRemoving else { return }
+        isLooking = true
+        defer { isLooking = false }
+        // Finder may have removed or added an app.
+        await service.loadApps()
+        let apps = Set((service.apps.value ?? []).map(\.id))
+        let isOld = scannedAt.map { now().timeIntervalSince($0) >= Self.lasts } ?? true
+        guard again || isOld || !installed.isSubset(of: apps) else { return installed.formUnion(apps) }
         isScanning = true
+        // What is thrown away while the search runs stays hidden.
+        let hidden = removed
         await service.scanOrphans()
-        removed = []
-        hasScanned = true
+        removed.subtract(hidden)
+        if case .failed = service.orphans {} else { (scannedAt, installed) = (now(), apps) }
         isScanning = false
     }
 

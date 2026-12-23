@@ -142,13 +142,13 @@ public final class LiveSystemService: SystemService {
 
     private func sampleVitals() {
         let counters = dependencies.probe.cpuCounters()
-        let cpu: Double
+        var share = vitals?.cpu
         if let counters {
-            cpu = CPUUsage.busyFraction(previous: cpuBaseline, current: counters) ?? 0
+            share = CPUUsage.busyFraction(previous: cpuBaseline, current: counters) ?? share
             cpuBaseline = counters
-        } else {
-            cpu = vitals?.cpu ?? 0
         }
+        // The first reading has nothing to compare with, and a made-up 0 would be read as a fact.
+        guard let cpu = share else { return }
         let memory = dependencies.probe.memory()
         let gpu = dependencies.probe.gpu()
         let smc = dependencies.probe.smc()
@@ -187,6 +187,10 @@ public final class LiveSystemService: SystemService {
         if let snapshotsValue {
             snapshotCount = snapshotsValue.count
         }
+    }
+
+    public func refreshSnapshots() async {
+        if let found = await dependencies.readSnapshots() { snapshotCount = found.count }
     }
 
     public func fix(_ kind: ProtectionCheck.Kind) {

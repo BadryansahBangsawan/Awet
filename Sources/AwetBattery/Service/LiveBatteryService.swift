@@ -20,12 +20,16 @@ public final class LiveBatteryService: BatteryService {
     @ObservationIgnored private let choices: ChoiceStore
     @ObservationIgnored private let history: HistoryStore
     @ObservationIgnored private let interval: Duration
+    @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var notifications: BatteryNotifications?
     @ObservationIgnored private var wasPluggedIn: Bool?
     @ObservationIgnored private var fetchedHistoryAt: Date?
     @ObservationIgnored private var lastSnapshot: HelperSnapshot?
     @ObservationIgnored private var toldPassedLimit: Date?
+    /// The `lastError` that is only news, and when it was told. Seen once or half a day old, it goes.
+    @ObservationIgnored private var news: (text: String, told: Date)?
+    private static let newsLasts: TimeInterval = 12 * 3600
     /// The helper may answer before it has the user's choices, so nothing is taken over from it.
     @ObservationIgnored private var isInstalling = false
 
@@ -38,12 +42,14 @@ public final class LiveBatteryService: BatteryService {
     }
 
     init(
-        probe: BatteryProbe, link: any HelperLink, installer: any HelperInstalling, folder: URL, interval: Duration = .seconds(5)
+        probe: BatteryProbe, link: any HelperLink, installer: any HelperInstalling, folder: URL, interval: Duration = .seconds(5),
+        now: @escaping () -> Date = Date.init
     ) {
         self.probe = probe
         self.link = link
         self.installer = installer
         self.interval = interval
+        self.now = now
         choices = ChoiceStore(file: folder.appendingPathComponent("choices.json"))
         history = HistoryStore(folder: folder)
         let saved = choices.load()
@@ -160,6 +166,12 @@ public final class LiveBatteryService: BatteryService {
         await refresh()
     }
 
+    public func dismissNotice() {
+        guard let news else { return }
+        if lastError == news.text { lastError = nil }
+        self.news = nil
+    }
+
     public func diagnosticReport() async -> String {
         let look = await probe.look()
         return DiagnosticReport.text(
@@ -170,6 +182,7 @@ public final class LiveBatteryService: BatteryService {
     // MARK: Refreshing
 
     func refresh() async {
+        if let news, now().timeIntervalSince(news.told) >= Self.newsLasts { dismissNotice() }
         isHelperInstalled = installer.isInstalled
         if installer.isInstalled, let snapshot = try? await link.snapshot() {
             lastSnapshot = snapshot
@@ -205,7 +218,8 @@ public final class LiveBatteryService: BatteryService {
         if let passed = snapshot.status?.passedLimitAsleepAt, passed != toldPassedLimit, lastError == nil {
             toldPassedLimit = passed
             saveChoices()
-            lastError = t("Waktu Mac tidur, baterai sempat keisi lewat batas. Sekarang udah dijaga lagi.")
+            let text = t("Waktu Mac tidur, baterai sempat keisi lewat batas. Sekarang udah dijaga lagi.")
+            (lastError, news) = (text, (text, now()))
         }
         guard let chosen = snapshot.settings else {
             // A helper that lost its file, or whose install ended too early.

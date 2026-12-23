@@ -34,6 +34,7 @@ private struct UpdatesContent: View {
             .frame(width: roomSize.width, height: roomSize.height, alignment: .topLeading)
             .appsPage(model)
             .task { await updates.check() }
+            .onLookAgain { _ in await updates.check() }
     }
 
     @ViewBuilder private var content: some View {

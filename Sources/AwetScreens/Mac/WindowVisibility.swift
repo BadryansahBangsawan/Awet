@@ -1,4 +1,5 @@
 import AppKit
+import AwetUI
 import SwiftUI
 
 extension View {
@@ -12,6 +13,31 @@ extension View {
         onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await refresh() }
         }
+    }
+
+    /// Calls `refresh` when the window can be seen again and when the user comes back to Awet, never while it cannot be
+    /// seen. `returned` is true for the second, also when the window shows a moment after Awet became active.
+    func onLookAgain(_ refresh: @escaping @MainActor (_ returned: Bool) async -> Void) -> some View {
+        modifier(LookAgain(refresh: refresh))
+    }
+}
+
+private struct LookAgain: ViewModifier {
+    let refresh: @MainActor (Bool) async -> Void
+    @Environment(\.isWindowVisible) private var isWindowVisible: Bool
+    @State private var cameBack = false
+
+    func body(content: Content) -> some View {
+        content
+            .onReturnToApp {
+                if isWindowVisible { await refresh(true) } else { cameBack = true }
+            }
+            .onChange(of: isWindowVisible) {
+                guard isWindowVisible else { return }
+                let returned = cameBack
+                cameBack = false
+                Task { await refresh(returned) }
+            }
     }
 }
 

@@ -22,7 +22,7 @@ struct AttentionTile: View {
         case .cutoffFailed:
             tile(t("Masih ngecas"), .shieldAlert, 20, .float, hint: t("Batasnya belum nahan")) { navigator.open(.battery, page: "now") }
         case .diskAccess:
-            tile(t("Akses disk"), .lock, 20, .float, hint: t("Biar Awet bisa nemuin sampah")) { navigator.open(.cleanup) }
+            tile(t("Akses disk"), .lock, 20, .float, hint: t("Biar Awet bisa nemuin sampah")) { navigator.open(.cleanup, page: "clean") }
         case .health(let percent):
             tile("\(Fmt.number(percent))%", .batteryMedium, percent, .water, hint: t("Kesehatan baterai")) { navigator.open(.battery, page: "history") }
         case .snapshots(let count):

@@ -28,9 +28,8 @@ struct SearchCard: View {
         }
         .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .tab], phases: [.down, .repeat], action: move)
         .onChange(of: source, initial: true) { model.update(apps: source.apps, groups: source.groups, setups: source.setups) }
-        .task {
-            if case .idle = services.apps.apps { await services.apps.loadApps() }
-        }
+        // On every opening, for the apps that came or went. The list that is there stays meanwhile.
+        .task { await services.apps.loadApps() }
         .task(id: model.unmeasured?.id) {
             // Waits until the typing pauses: measuring walks through the app's folders.
             guard let app = model.unmeasured else { return }

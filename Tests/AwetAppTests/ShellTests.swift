@@ -2,6 +2,7 @@ import AppKit
 import AwetCore
 import AwetScreens
 import Foundation
+import Observation
 import Testing
 @testable import AwetApp
 
@@ -64,6 +65,24 @@ struct LaunchTests {
         let missing = root.appendingPathComponent("Hilang.app")
         #expect(UninstallServiceProvider.app(in: [folder, file, missing]) == nil)
         #expect(UninstallServiceProvider.app(in: [folder, app])?.lastPathComponent == "Contoh.app")
+    }
+
+    /// "Buka Bersihkan", the junk button of the panel and "Lihat dulu" must not reopen Duplikat or Riwayat.
+    @Test func aRoomNamedFromOutsideOpensOnThePageThatIsMeant() {
+        #expect(CompanionTarget("cleanup").page == "clean")
+        #expect(CompanionTarget("battery").page == "now")
+        #expect(CompanionTarget("mac").page == "performance")
+        #expect(CompanionTarget("summary").page == nil)
+        #expect(NoticeKind.update.place.page == "update")
+    }
+
+    @Test func closingThePanelTellsTheBatteryTheNewsWasSeen() {
+        let battery = SeenBattery()
+        var services = Demo.services()
+        services.battery = battery
+        let item = StatusItemController(services: services, defaults: MemoryDefaults(), content: { _ in NSViewController() }) { _ in }
+        item.popoverDidClose(Notification(name: NSPopover.didCloseNotification))
+        #expect(battery.dismissals == 1)
     }
 
     @Test func theCompanionAsksForARoomOrTheMascotPicker() {
@@ -174,4 +193,31 @@ struct MainWindowTests {
         try? await Task.sleep(for: .milliseconds(80))
         #expect(window.isDrawn)
     }
+}
+
+/// The demo battery, counting how often its news was put away.
+@MainActor
+@Observable
+private final class SeenBattery: BatteryService {
+    private let demo = DemoBattery()
+    @ObservationIgnored var dismissals = 0
+    var status: BatteryStatus? { demo.status }
+    var settings: ChargeSettings { demo.settings }
+    var rules: [ChargeRule] { demo.rules }
+    var lowPowerModeBelow: Int? { demo.lowPowerModeBelow }
+    var lastError: String? { demo.lastError }
+    var helperUpdateAvailable: Bool { demo.helperUpdateAvailable }
+    var macModel: String { demo.macModel }
+    func dismissNotice() { dismissals += 1 }
+    func apply(_ settings: ChargeSettings) async {}
+    func setMode(_ mode: PowerMode) async {}
+    func save(rule: ChargeRule) async {}
+    func delete(ruleID: UUID) async {}
+    func setLowPowerMode(below level: Int?) async {}
+    func samples(since: Date) async -> [BatterySample] { [] }
+    func events(since: Date) async -> [BatteryEvent] { [] }
+    func installHelper() async {}
+    func removeHelper() async {}
+    func retryCutoff() async {}
+    func diagnosticReport() async -> String { "" }
 }

@@ -192,3 +192,17 @@ struct CleanupServiceBasicsTests {
     }
 
 }
+
+@MainActor
+@Suite struct FreeSpaceTests {
+    @Test func theFreeSpaceIsReadAgainOnAsking() throws {
+        let sandbox = try TestSandbox()
+        var free: Int64 = 10
+        let service = LiveCleanupService(
+            homeDirectory: sandbox.home, defaults: MemoryDefaults(), hasDiskAccess: { true },
+            diskProvider: { DiskSpace(totalBytes: 100, freeBytes: free) })
+        free = 20
+        service.refreshDisk()
+        #expect(service.disk.freeBytes == 20)
+    }
+}

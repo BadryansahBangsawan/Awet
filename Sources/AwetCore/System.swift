@@ -101,6 +101,8 @@ public protocol SystemService: AnyObject, Observable {
     func refreshLoginItems() async
     func setLoginItem(_ id: String, enabled: Bool) async -> LoginItemChange
     func refreshProtection() async
+    /// Counts the local snapshots again, without the other protection checks.
+    func refreshSnapshots() async
     /// Opens the System Settings pane that fixes the check.
     func fix(_ kind: ProtectionCheck.Kind)
     func deleteSnapshots() async -> Bool

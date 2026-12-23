@@ -225,6 +225,7 @@ public protocol BatteryService: AnyObject, Observable {
     var lowPowerModeBelow: Int? { get }
     /// Last action that failed, in words for the user.
     var lastError: String? { get }
+    func dismissNotice()
     /// The app carries a newer helper than the installed one; `installHelper()` replaces it.
     var helperUpdateAvailable: Bool { get }
     /// The helper's files are on this Mac, also when it does not answer. The phase tells only whether it answers.
@@ -245,6 +246,11 @@ public protocol BatteryService: AnyObject, Observable {
     func retryCutoff() async
     /// Text the user can send when the cutoff fails. Holds no personal data.
     func diagnosticReport() async -> String
+}
+
+extension BatteryService {
+    /// The user saw `lastError` and closed what showed it. Only news goes away with this; a fault that still holds stays.
+    public func dismissNotice() {}
 }
 
 extension BatteryService {

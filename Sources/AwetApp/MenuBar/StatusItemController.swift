@@ -124,6 +124,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
         popover.contentViewController = nil
+        services.battery.dismissNotice()
     }
 
     private func showMenu() {

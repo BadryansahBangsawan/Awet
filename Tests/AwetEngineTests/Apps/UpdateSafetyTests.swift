@@ -137,4 +137,33 @@ import AwetCore
         defer { withExtendedLifetime((fixture, app)) {} }
         #expect(service.updates.value?.isEmpty == true)
     }
+
+    /// A second check keeps the list on the screen while it looks, and what was done to a row.
+    @Test func checkingAgainKeepsTheListMeanwhile() async throws {
+        let ran = try await run(downloadVersion: "0.9")
+        let (fixture, app, service) = ran
+        defer { withExtendedLifetime((fixture, app)) {} }
+        let check = Task { await service.checkUpdates() }
+        while fixture.http.requests.filter({ $0 == feed }).count < 2 {
+            #expect(service.updates.value?.count == 1)
+            await Task.yield()
+        }
+        #expect(service.updates.value?.count == 1)
+        await check.value
+        #expect(failed(service))
+    }
+
+    @Test func anUninstalledAppLeavesTheListOfUpdates() async throws {
+        let fixture = try Fixture()
+        let app = try fixture.makeApp(
+            at: "Applications/Sparkle.app", bundleID: "com.example.sparkle", name: "Sparkle",
+            extraInfo: ["SUFeedURL": feed, "CFBundleVersion": "100"])
+        fixture.http.setData(Data(Fixture.appcastXML(version: "2.0", url: "https://example.test/new.app").utf8), for: feed)
+        let service = LiveAppsService(environment: fixture.env)
+        await service.checkUpdates()
+        #expect(service.updates.value?.count == 1)
+        let plan = await service.plan(for: app)
+        _ = await service.uninstall(plan, only: Set(plan.leftovers.map(\.id)))
+        #expect(service.updates.value?.isEmpty == true)
+    }
 }

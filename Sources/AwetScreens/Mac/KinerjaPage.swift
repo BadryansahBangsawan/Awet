@@ -47,6 +47,7 @@ struct KinerjaPage: View {
             if visible && isOnScreen { model.start(system) } else { model.stop() }
         }
         .task { await model.load(system) }
+        .onLookAgain { _ in await model.load(system) }
         .onChange(of: system.vitals) {
             model.absorb(system.vitals)
             Task { await model.refreshProcessesIfDue(system) }

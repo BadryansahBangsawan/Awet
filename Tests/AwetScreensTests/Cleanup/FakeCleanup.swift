@@ -54,5 +54,8 @@ final class FakeCleanup: CleanupService {
     func removeProjectFolder(_ path: String) { projectFolders.removeAll { $0.path == path } }
     func setSchedule(_ schedule: CleanSchedule) {}
     func openDiskAccessSettings() {}
-    func refreshDiskAccess() {}
+    @ObservationIgnored var accessReads = 0
+    @ObservationIgnored var diskReads = 0
+    func refreshDiskAccess() { accessReads += 1 }
+    func refreshDisk() { diskReads += 1 }
 }

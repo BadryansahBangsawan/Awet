@@ -10,6 +10,8 @@ struct ProtectionCopy: Equatable {
     /// Empty when there is nothing to do.
     var button: String
     var hint: String
+    /// Shown under the title.
+    var word = ""
 
     var needsAttention: Bool { level > 0 && level < 50 }
 
@@ -50,7 +52,11 @@ struct ProtectionCopy: Equatable {
             button = t("Cek")
             hint = t("Belum kebaca. Cek sendiri di Setelan Mac.")
         }
-        if !check.detail.isEmpty && check.kind != .macOSUpdate { hint += " · " + check.detail }
+        if check.kind == .appPermissions {
+            word = check.detail
+        } else if !check.detail.isEmpty && check.kind != .macOSUpdate {
+            hint += " · " + check.detail
+        }
     }
 }
 
@@ -92,12 +98,14 @@ struct ProtectionPage: View {
         let open = { services.system.fix(check.kind) }
         let state: String = check.state == .good ? t("aman") : check.state == .attention ? t("perlu dicek") : t("belum kebaca")
         return ShelfTile(
-            copy.title, size: size, objectSize: CGSize(width: 126, height: 126), label: "\(copy.title), \(state)",
+            copy.title, word: copy.word, size: size, objectSize: CGSize(width: 126, height: 126),
+            label: check.kind == .appPermissions && !copy.word.isEmpty ? "\(copy.title), \(copy.word)" : "\(copy.title), \(state)",
             hint: copy.hint, action: open
         ) {
             Vessel(copy.kind, size: 126, level: copy.level, color: copy.needsAttention ? .float : .water)
         } corner: {
-            if check.state == .good { Icon(.check, size: 20, color: .waterText) }
+            // A number of apps is nothing that passes or fails.
+            if check.state == .good && check.kind != .appPermissions { Icon(.check, size: 20, color: .waterText) }
         } footer: {
             if !copy.button.isEmpty {
                 PillButton(copy.button, look: check.state == .attention ? .primary : .card, height: 32, action: open)

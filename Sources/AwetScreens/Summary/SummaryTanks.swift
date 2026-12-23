@@ -70,21 +70,26 @@ struct SummaryTanks: View {
         let space = services.cleanup.disk
         let total: Double = Double(max(1, space.totalBytes))
         let free = Fmt.size(space.freeBytes)
-        let junk = services.cleanup.groups.filter { !$0.kind.isPersonal && $0.bytes > 0 }
+        // What is ticked, as in the panel and the rail.
+        let junk: [(kind: JunkKind, bytes: Int64)] = services.cleanup.groups.filter { !$0.kind.isPersonal }
+            .map { group in (group.kind, group.items.filter(\.suggested).reduce(0) { $0 + $1.bytes }) }
+            .filter { $0.bytes > 0 }
         let bytes: Int64 = junk.reduce(0) { $0 + $1.bytes }
         let layers: [TankLayer] = junk.enumerated().map { i, group in
             TankLayer(id: group.kind.rawValue, percent: Double(group.bytes) / total * 100, color: Color.sands[i % Color.sands.count])
         }
-        let status: TankStatus = services.cleanup.isScanning
-            ? TankStatus(.search, t("Lagi nyari")) : bytes > 0 ? TankStatus(.brushCleaning, Fmt.bytes(bytes)) : TankStatus(.sparkles, t("Udah bersih"))
+        let state = JunkState(services.cleanup)
+        let spoken: String = bytes > 0 || state == .clean
+            ? t("%@ kosong, %@ bisa dikuras", Fmt.bytes(space.freeBytes), Fmt.bytes(bytes))
+            : t("%@ kosong", Fmt.bytes(space.freeBytes)) + ", " + state.words
         return Tank(
             level: (total - Double(space.freeBytes)) / total * 100, label: t("Disk"),
-            spoken: t("%@ kosong, %@ bisa dikuras", Fmt.bytes(space.freeBytes), Fmt.bytes(bytes)),
-            number: TankNumber(free.value, unit: free.unit + " " + t("kosong"), size: 46 + 18 * big), status: [status], layers: layers,
-            action: { big < 0.5 ? diskFirst = true : navigator.open(.cleanup) })
+            spoken: spoken, number: TankNumber(free.value, unit: free.unit + " " + t("kosong"), size: 46 + 18 * big),
+            status: [TankStatus(state.icon, state.words)], layers: layers,
+            action: { big < 0.5 ? diskFirst = true : navigator.open(.cleanup, page: "clean") })
             .overlay(alignment: .bottomTrailing) {
                 if big > 0.6 {
-                    RoundButton(.arrowRight, label: t("Buka Bersihkan"), size: 42, look: .onWater) { navigator.open(.cleanup) }
+                    RoundButton(.arrowRight, label: t("Buka Bersihkan"), size: 42, look: .onWater) { navigator.open(.cleanup, page: "clean") }
                         .padding(14)
                         .transition(.scale.combined(with: .opacity))
                 }

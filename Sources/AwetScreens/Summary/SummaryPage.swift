@@ -31,6 +31,12 @@ struct SummaryPage: View {
         .onAppear(perform: takeRequest)
         .onChange(of: isWindowVisible, initial: true) { vitalsToken = isWindowVisible ? services.system.startVitals() : nil }
         .onDisappear { vitalsToken = nil }
+        .task { await refresh(returned: false) }
+        .onLookAgain { await refresh(returned: $0) }
+    }
+
+    private func refresh(returned: Bool) async {
+        await SummaryFreshness.of(services.system).refresh(services, returned: returned)
     }
 
     private var diskFirst: Binding<Bool> {
@@ -44,7 +50,7 @@ struct SummaryPage: View {
     }
 }
 
-private struct VitalsPill: View {
+struct VitalsPill: View {
     let vitals: SystemVitals?
     let battery: BatteryReading?
 
@@ -52,7 +58,7 @@ private struct VitalsPill: View {
         InfoPill {
             if let vitals {
                 Reading(.cpu, t("Prosesor"), "\(Fmt.number(vitals.cpu * 100))%")
-                Reading(.memoryStick, t("Memori"), memory(vitals), detail: t("Dipakai dari total, dalam GB"))
+                Reading(.memoryStick, t("Memori"), Self.memory(vitals), detail: t("Dipakai dari total, dalam GB"))
             }
             if let celsius = battery?.temperatureC ?? vitals?.temperatureC {
                 Reading(.thermometer, battery == nil ? t("Suhu") : t("Suhu baterai"), Fmt.celsius(celsius))
@@ -65,7 +71,8 @@ private struct VitalsPill: View {
         }
     }
 
-    private func memory(_ v: SystemVitals) -> String {
-        Fmt.number(Double(v.memoryUsedBytes) / 1e9, digits: 1) + "/" + Fmt.number(Double(v.memoryTotalBytes) / 1e9)
+    static func memory(_ v: SystemVitals) -> String {
+        let scale = MemoryScale(total: v.memoryTotalBytes)
+        return Fmt.number(Double(v.memoryUsedBytes) / scale.gigabyte, digits: 1) + "/" + scale.total(v.memoryTotalBytes)
     }
 }
