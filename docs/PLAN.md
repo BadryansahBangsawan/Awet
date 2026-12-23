@@ -45,3 +45,48 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 - [x] Legacy folder removed, README, CHANGELOG, LICENSE notices rewritten for Awet
 - [x] Code review, security review of the helper, audits of deletion, battery, setups and storage; every finding fixed or written down
 - [ ] Release 1.0.0 (real certificate, Sparkle keys, update server; after the hardware test)
+
+## 5. Small bugs and gaps (2026-12-23)
+
+Asked by the owner: permissions once for everything, a deeper clean, and every small bug or missing part. Found by reading every module and by two
+read-only audits. A box is ticked when the fix is merged with its test.
+
+**Permissions**
+- [ ] One place that walks through every permission, in the first run and in Settings
+- [ ] Screen recording, calendar, camera and disk access given while Awet runs are noticed without a restart
+- [ ] Disk access counts as given only when TCC.db can be read
+- [ ] The notifications switch says so when macOS does not allow them
+- [x] Open at login works for every app, not only for Awet (`402f161`)
+
+**Clean**
+- [ ] More places: Chromium and Electron caches, old app versions, package stores, AI tools, Homebrew, simulators
+- [ ] Nothing in use is deleted: open files, running build tools, caches written a moment ago
+- [ ] The Trash is shown and can be emptied
+- [ ] A new exception takes its items off the list at once; an old scan is repeated
+- [x] Clearing an app's cache frees the space; it only moved it to the Trash (`402f161`)
+
+**Old or wrong numbers**
+- [ ] "Udah bersih" only after a scan (Ringkas, panel, rail)
+- [ ] Memory in the unit of the Mac: 16, not 17 GB
+- [ ] Free space, protection, snapshots, app updates and leftovers are read again while the app keeps running
+- [ ] Links open the page they name; search knows new and removed apps
+- [x] Last opened is filled in, sizes stay between visits, the list keeps its order while measuring (`402f161`)
+
+**Setups and agents**
+- [ ] Approving one command of an imported setup approves only that one
+- [ ] A retry keeps the other failures in the report; apps that stayed open are told
+- [ ] An active setup of days ago no longer blocks its own schedule
+- [ ] Opening an agent brings its window to the front; quotas expire; a tool installed later is found
+
+**Island**
+- [x] Opens on hover (`0239313`)
+- [ ] Timer and watch news make a sound and are said by the mascot
+- [ ] Changing the language keeps "Melek", the timer and a running chat
+- [ ] Pantau notices a process or folder that appears later
+
+**Known, not started**
+- [ ] A warning when the battery tap is closed, and mode changes in the battery history
+- [ ] Memory after a real scan (250 to 275 MB, peak 405 MB)
+- [ ] A problem report for the whole app, not only the battery
+- [ ] Update feed: Sparkle key, R2 and the Worker (needs the owner)
+- [ ] Checks that run by themselves on GitHub
