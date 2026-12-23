@@ -38,9 +38,9 @@ struct SettingsHome: View {
         .roomHeader { AwetPill() }
         .onAppear {
             model.readLogin(hooks)
-            services.cleanup.refreshDiskAccess()
             takeRequest()
         }
+        .task { await services.refreshPermissions() }
         .onChange(of: navigator.request) { takeRequest() }
         .task(id: spotlight) {
             guard spotlight != nil else { return }
@@ -49,7 +49,7 @@ struct SettingsHome: View {
         }
         .onReturnToApp {
             model.readLogin(hooks)
-            services.cleanup.refreshDiskAccess()
+            await services.refreshPermissions()
         }
     }
 
@@ -72,7 +72,6 @@ struct SettingsHome: View {
         case .notifications: t("Notifikasi")
         case .sounds: t("Suara")
         case .appearance: t("Tampilan")
-        case .diskAccess: t("Akses disk")
         }
     }
 
@@ -99,16 +98,7 @@ struct SettingsHome: View {
         ) { model.setLogin($0, hooks) }
         .overlay { ring(.launch) }
         scheduleTile
-        // The tube is the master switch; the bell opens the list of what may interrupt.
-        tile(
-            t("Notifikasi"), hint: t("Klik lonceng buat pilih apa aja"), label: t("Pilih notifikasi"), tube: true,
-            action: { asksNotices = true }
-        ) {
-            Vessel(.bell, size: 75, level: preferences.notifications ? 84 : 0)
-        } corner: {
-            TubeSwitch(isOn: preferences.notifications, label: t("Notifikasi")) { preferences.notifications = $0 }
-        }
-        .overlay { ring(.notifications) }
+        noticeTile
     }
 
     private var scheduleTile: some View {
@@ -138,18 +128,38 @@ struct SettingsHome: View {
         tile(look, hint: t("Terang, gelap, atau ikut Mac"), label: t("Tampilan: %@", look), action: { asksAppearance = true }) {
             Vessel(solid: .sunMoon, size: 75)
         }
-        let access = services.cleanup.hasDiskAccess
-        tile(
-            t("Akses disk"), hint: access ? t("Udah diizinkan") : t("Klik buat buka Setelan Mac"),
-            label: access ? t("Akses disk, udah diizinkan") : t("Akses disk, belum diizinkan"),
-            action: { services.cleanup.openDiskAccessSettings() }
-        ) {
-            Vessel(.hardDrive, size: 75, level: access ? 88 : 20, color: access ? .water : .float)
-        } corner: {
-            if access { Icon(.check, size: 18, color: .waterText) }
-        }
-        .overlay { ring(.diskAccess) }
+        permissionTile
         batteryTile
+    }
+
+    private var permissionTile: some View {
+        let given = services.givenPermissions, all = services.permissionItems.count
+        return tile(
+            "\(given)/\(all)", word: t("Izin"), hint: t("Semua izin yang Awet butuh"), label: t("Izin, %d dari %d", given, all),
+            action: { open("permissions") }
+        ) {
+            Vessel(.shieldCheck, size: 75, level: 88 * Double(given) / Double(all), color: given == all ? .water : .float)
+        } corner: {
+            if given == all { Icon(.check, size: 18, color: .waterText) }
+        }
+    }
+
+    private var noticeTile: some View {
+        // Awet's own switch means nothing while macOS says no.
+        let isBlocked: Bool = preferences.notifications && services.permissions.states[.notifications] == .denied
+        let isOn: Bool = preferences.notifications && !isBlocked
+        // The tube is the master switch; the bell opens the list of what may interrupt.
+        return tile(
+            t("Notifikasi"), word: isBlocked ? t("Ditolak macOS") : "",
+            hint: isBlocked ? t("Klik buat buka Izin") : t("Klik lonceng buat pilih apa aja"),
+            label: isBlocked ? t("Notifikasi ditolak macOS") : t("Pilih notifikasi"), tube: true,
+            action: { if isBlocked { open("permissions") } else { asksNotices = true } }
+        ) {
+            Vessel(.bell, size: 75, level: isOn ? 84 : isBlocked ? 20 : 0, color: isBlocked ? .float : .water)
+        } corner: {
+            TubeSwitch(isOn: isOn, label: t("Notifikasi")) { if isBlocked { open("permissions") } else { preferences.notifications = $0 } }
+        }
+        .overlay { ring(.notifications) }
     }
 
     private var batteryTile: some View {

@@ -6,17 +6,7 @@ enum WelcomeStep: String, CaseIterable, Sendable {
     case hello, permissions, limit
 }
 
-/// One permission as the first run shows it.
-enum WelcomePermission: Equatable {
-    case missing
-    /// System Settings is open; Awet looks again when it comes back to the front.
-    case waiting
-    case busy
-    case given
-    case failed(String)
-}
-
-/// The first run: which steps this Mac needs, where the user is, and both permissions.
+/// The first run: which steps this Mac needs, and where the user is.
 @MainActor
 @Observable
 final class WelcomeModel {
@@ -24,10 +14,9 @@ final class WelcomeModel {
 
     @ObservationIgnored private let services: AppServices
     @ObservationIgnored private let defaults: UserDefaults
+    let permissions: PermissionsModel
     private var finished: Set<String>
     private var chosen: WelcomeStep
-    private var diskProgress: WelcomePermission = .missing
-    private var batteryProgress: WelcomePermission = .missing
     /// Why the limit could not be saved.
     private(set) var limitError: String?
     /// The water is on its way between two steps; keys and clicks wait until it is gone.
@@ -36,6 +25,7 @@ final class WelcomeModel {
     init(services: AppServices, defaults: UserDefaults = .standard) {
         self.services = services
         self.defaults = defaults
+        permissions = PermissionsModel(services: services)
         let done = Set(defaults.stringArray(forKey: Self.finishedKey) ?? [])
         finished = done
         chosen = WelcomeStep.allCases.first { !done.contains($0.rawValue) } ?? .limit
@@ -44,10 +34,7 @@ final class WelcomeModel {
     // MARK: Steps
 
     /// Without a battery that can be controlled there is no limit to choose.
-    var controlsBattery: Bool {
-        guard let status = services.battery.status else { return false }
-        return status.phase != .unsupported
-    }
+    var controlsBattery: Bool { services.controlsBattery }
 
     var steps: [WelcomeStep] { controlsBattery ? WelcomeStep.allCases : [.hello, .permissions] }
     var step: WelcomeStep { steps.contains(chosen) ? chosen : steps.last ?? .hello }
@@ -72,47 +59,6 @@ final class WelcomeModel {
     func finish() {
         defaults.removeObject(forKey: Self.finishedKey)
         services.preferences.onboardingDone = true
-    }
-
-    // MARK: Disk access
-
-    var disk: WelcomePermission {
-        services.system.protection.first { $0.kind == .diskAccess }?.state == .good ? .given : diskProgress
-    }
-
-    func openDiskSettings() {
-        diskProgress = .waiting
-        services.system.fix(.diskAccess)
-    }
-
-    /// Reads the permission again. Says it is still off only after the user went to switch it on.
-    func recheckDisk() async {
-        guard diskProgress != .busy else { return }
-        let asked = diskProgress != .missing
-        if asked { diskProgress = .busy }
-        await services.system.refreshProtection()
-        services.cleanup.refreshDiskAccess()
-        diskProgress = asked ? .failed(t("Belum nyala. Cari Awet di daftarnya, terus nyalain.")) : .missing
-    }
-
-    // MARK: Battery permission
-
-    var battery: WelcomePermission {
-        if batteryProgress == .busy { return .busy }
-        switch services.battery.status?.phase {
-        case nil, .helperMissing, .unsupported: return batteryProgress
-        case .conflict(let apps):
-            if case .failed = batteryProgress { return batteryProgress }
-            return .failed(t("%@ juga ngatur ngecas. Tutup dulu, terus coba lagi.", apps.first ?? t("App lain")))
-        default: return .given
-        }
-    }
-
-    func allowBattery() async {
-        guard battery != .busy, battery != .given else { return }
-        batteryProgress = .busy
-        await services.battery.installHelper()
-        batteryProgress = .failed(services.battery.lastError ?? t("Izinnya belum jadi dikasih. Bisa dicoba lagi kapan aja."))
     }
 
     // MARK: Limit

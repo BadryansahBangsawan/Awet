@@ -47,13 +47,13 @@ struct CleanGrid: View {
         let title = locked ? t("Perlu izin") : isMissingFolder ? t("Pilih folder") : isReading ? t("Lagi dicari...") : known ? (bytes > 0 ? Fmt.bytes(bytes) : "0 GB") : ""
         let action: (() -> Void)? =
             model.isCleaning ? nil
-            : locked ? { service.openDiskAccessSettings() }
+            : locked ? { Task { await services.askDisk() } }
             : group.state == .ready ? { model.opened = kind } : nil
         return ShelfTile(
             title, word: known || locked || isReading ? kind.title : "",
             titleColor: on || service.isScanning ? .ink : .ink2, size: size, objectSize: CGSize(width: 93, height: 93),
             label: [kind.title, title].filter { !$0.isEmpty }.joined(separator: ", "),
-            hint: locked ? t("Buka Setelan Mac buat kasih akses disk") : kind.explanation, action: action
+            hint: locked ? services.diskNeedsReopen ? t("Buka ulang Awet") : t("Buka Setelan Mac buat kasih akses disk") : kind.explanation, action: action
         ) {
             Vessel(kind.vessel, size: 93, level: known ? FillLevel.tile(bytes) : 0, color: kind.sand)
                 .shake(shakes[kind] ?? 0)

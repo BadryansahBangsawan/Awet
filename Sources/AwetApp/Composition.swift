@@ -15,7 +15,7 @@ import SwiftUI
 enum Composition {
     static func services(demo: Bool, welcome: Bool = false) -> AppServices {
         guard !demo else {
-            let services = Demo.services()
+            let services = Demo.services(permissions: DemoPermissions(welcome ? .notAsked : .granted))
             services.preferences.onboardingDone = !welcome
             return services
         }
@@ -30,7 +30,7 @@ enum Composition {
             storage: LiveStorageService.live(folder: folder),
             updater: LiveUpdater(),
             setups: LiveSetupService(mode: SetupMacMode(battery: battery, preferences: preferences)),
-            saver: LiveSaverService(folder: folder), preferences: preferences)
+            saver: LiveSaverService(folder: folder), permissions: LivePermissionService(), preferences: preferences)
     }
 
     /// Starts what reads in the background.

@@ -18,7 +18,7 @@ struct WelcomeLiveTests {
 
         init(still: Bool) throws {
             let defaults = try #require(UserDefaults.temporary())
-            var services = Demo.services()
+            var services = Demo.services(permissions: DemoPermissions(.notAsked))
             services.battery = WelcomeDemoBattery()
             services.preferences = Preferences(defaults: defaults)
             self.services = services
@@ -72,10 +72,10 @@ struct WelcomeLiveTests {
         await run.stage.click(404, 526)
         await run.arrives(at: .permissions)
         #expect(run.model.step == .permissions)
-        // "Izinkan" under the plug.
-        await run.stage.click(552, 404)
-        await run.stage.until { run.model.battery == .given }
-        #expect(run.model.battery == .given)
+        // "Izinkan semua", the last object.
+        await run.stage.click(683, 380)
+        await run.stage.until { run.model.permissions.isComplete }
+        #expect(run.model.permissions.isComplete)
         await run.stage.click(404, 548)
         await run.arrives(at: .limit)
         #expect(run.model.step == .limit)

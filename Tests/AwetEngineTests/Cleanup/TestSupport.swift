@@ -194,7 +194,6 @@ func makeCleanupService(
         projectFolders: projectFolders,
         historyFileURL: historyFileURL,
         hasDiskAccess: hasDiskAccess,
-        openDiskAccessSettings: {},
         diskProvider: diskProvider ?? { disk },
         runningIdentifiers: runningIdentifiers,
         isAppRunning: { _ in false },

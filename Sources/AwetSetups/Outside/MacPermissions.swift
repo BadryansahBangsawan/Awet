@@ -7,6 +7,8 @@ import CoreLocation
 final class MacPermissions: NSObject, PermissionDesk, CLLocationManagerDelegate {
     var onChange: (() -> Void)?
     private let location = CLLocationManager()
+    /// The permission page asks for Accessibility too.
+    private let asked = AskedPermissions()
 
     override init() {
         super.init()
@@ -25,7 +27,7 @@ final class MacPermissions: NSObject, PermissionDesk, CLLocationManagerDelegate 
 
     func state(of permission: SetupPermission, askedBefore: Bool) -> PermissionState {
         switch permission {
-        case .accessibility: AXIsProcessTrusted() ? .granted : askedBefore ? .denied : .notAsked
+        case .accessibility: AXIsProcessTrusted() ? .granted : askedBefore || asked.contains(.accessibility) ? .denied : .notAsked
         case .location:
             switch location.authorizationStatus {
             case .authorizedAlways, .authorized: .granted
@@ -37,7 +39,8 @@ final class MacPermissions: NSObject, PermissionDesk, CLLocationManagerDelegate 
 
     func request(_ permission: SetupPermission, askedBefore: Bool) {
         switch permission {
-        case .accessibility where !askedBefore:
+        case .accessibility where !askedBefore && !asked.contains(.accessibility):
+            asked.insert(.accessibility)
             _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
         case .accessibility: openSettings("Privacy_Accessibility")
         case .location where location.authorizationStatus == .notDetermined: location.requestWhenInUseAuthorization()

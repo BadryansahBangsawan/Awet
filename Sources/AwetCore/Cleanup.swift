@@ -183,7 +183,6 @@ public protocol CleanupService: AnyObject, Observable {
     func addProjectFolder(_ url: URL) -> ProjectFolderAnswer
     func removeProjectFolder(_ path: String)
     func setSchedule(_ schedule: CleanSchedule)
-    func openDiskAccessSettings()
     func refreshDiskAccess()
 }
 

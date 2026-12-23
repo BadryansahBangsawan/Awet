@@ -65,20 +65,12 @@ enum ProtectionParsing {
         return ProtectionCheck(kind: .macOSUpdate, state: .attention, detail: detail)
     }
 
-    enum FileOutcome: Equatable {
-        case readable
-        case denied
-        case missing
-    }
-
-    static func fullDiskAccess(_ outcomes: [FileOutcome]) -> ProtectionCheck {
-        if outcomes.contains(.readable) {
-            return ProtectionCheck(kind: .diskAccess, state: .good)
+    static func fullDiskAccess(_ answer: FullDiskAccess.Answer) -> ProtectionCheck {
+        switch answer {
+        case .given: ProtectionCheck(kind: .diskAccess, state: .good)
+        case .denied: ProtectionCheck(kind: .diskAccess, state: .attention, detail: t("Belum diizinkan"))
+        case .unknown: unknown(.diskAccess)
         }
-        if outcomes.contains(.denied) {
-            return ProtectionCheck(kind: .diskAccess, state: .attention, detail: t("Belum diizinkan"))
-        }
-        return unknown(.diskAccess)
     }
 
     static func appPermissions(_ result: CommandOutput, ownBundleID: String?) -> ProtectionCheck {
@@ -118,7 +110,6 @@ struct ProtectionProbe {
     }
 
     static func live(run: @escaping CommandRunnerFn) -> ProtectionProbe {
-        let tccDatabase = "/Library/Application Support/com.apple.TCC/TCC.db"
         let sensitiveServices = [
             "kTCCServiceCamera", "kTCCServiceMicrophone", "kTCCServiceScreenCapture",
             "kTCCServiceAccessibility", "kTCCServiceListenEvent", "kTCCServiceSystemPolicyAllFiles",
@@ -147,52 +138,11 @@ struct ProtectionProbe {
                 let result = await run("/usr/bin/csrutil", ["status"], 5)
                 return ProtectionParsing.systemIntegrity(result)
             },
-            diskAccess: {
-                let outcomes = await Task.detached { FullDiskAccessProbe.outcomes() }.value
-                return ProtectionParsing.fullDiskAccess(outcomes)
-            },
+            diskAccess: { ProtectionParsing.fullDiskAccess(await Task.detached { FullDiskAccess.answer() }.value) },
             appPermissions: {
-                let result = await run("/usr/bin/sqlite3", [tccDatabase, query], 5)
+                let result = await run("/usr/bin/sqlite3", [FullDiskAccess.proof, query], 5)
                 return ProtectionParsing.appPermissions(result, ownBundleID: Bundle.main.bundleIdentifier)
             }
         )
-    }
-}
-
-enum FullDiskAccessProbe {
-    private static let probes: [String] = {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return [
-            "/Library/Application Support/com.apple.TCC/TCC.db",
-            "\(home)/Library/Safari/CloudTabs.db",
-            "\(home)/Library/Mail",
-            "\(home)/Library/Cookies",
-            "\(home)/Library/HTTPStorages"
-        ]
-    }()
-
-    static func outcomes() -> [ProtectionParsing.FileOutcome] {
-        probes.map(probe(_:))
-    }
-
-    private static func probe(_ path: String) -> ProtectionParsing.FileOutcome {
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else { return .missing }
-        if isDirectory.boolValue {
-            do {
-                _ = try FileManager.default.contentsOfDirectory(atPath: path)
-                return .readable
-            } catch {
-                return .denied
-            }
-        }
-        do {
-            let handle = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
-            defer { try? handle.close() }
-            _ = try handle.read(upToCount: 1)
-            return .readable
-        } catch {
-            return .denied
-        }
     }
 }

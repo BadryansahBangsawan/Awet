@@ -152,7 +152,10 @@ enum SearchCatalog {
             setting("sounds", t("Suara"), .volume2, ["Sound", "Sounds"]),
             setting("language", t("Bahasa"), .languages, ["Language", "English", "Indonesia"]),
             setting("appearance", t("Tampilan"), .sunMoon, ["Appearance", "Theme", "Dark mode", "Mode gelap", "Terang"]),
-            setting("diskAccess", t("Akses disk"), .hardDrive, ["Full disk access", "Permission", "Izin disk"]),
+            setting("permissions", t("Izin"), .shieldCheck, [
+                "Permission", "Permissions", "Allow", "Akses disk", "Full disk access", "Izin disk", "Accessibility", "Automation",
+                "Screen recording",
+            ]),
             setting("batteryAccess", t("Izin baterai"), .plugZap, ["Battery permission", "Helper", "Pembantu"]),
             setting("excluded", t("Dilewati"), .folderX, ["Excluded", "Exclusions", "Pengecualian", "Ignore"]),
             setting("history", t("Riwayat kuras"), .scrollText, ["Cleaning history", "Catatan"]),

@@ -27,7 +27,6 @@ public final class LiveCleanupService: CleanupService {
     private let defaults: UserDefaults
     private let now: () -> Date
     private let hasDiskAccessProvider: () -> Bool
-    private let openSettings: () -> Void
     private let diskProvider: () -> DiskSpace
     private let scanEngine: ScanEngine
     private let cleaningEngine: CleaningEngine
@@ -73,8 +72,7 @@ public final class LiveCleanupService: CleanupService {
         engineCategories: Set<CleaningCategory>? = nil,
         projectFolders: [URL]? = nil,
         historyFileURL: URL? = nil,
-        hasDiskAccess: @escaping () -> Bool = { FullDiskAccessManager.shared.hasFullDiskAccess },
-        openDiskAccessSettings: @escaping () -> Void = { FullDiskAccessManager.shared.openFullDiskAccessSettings() },
+        hasDiskAccess: @escaping () -> Bool = { FullDiskAccess.answer() == .given },
         diskProvider: @escaping () -> DiskSpace = {
             let info = ScanEngine.readDiskInfo()
             return DiskSpace(totalBytes: info.totalSpace, freeBytes: info.freeSpace)
@@ -115,7 +113,6 @@ public final class LiveCleanupService: CleanupService {
         self.defaults = defaults
         self.now = now
         self.hasDiskAccessProvider = hasDiskAccess
-        self.openSettings = openDiskAccessSettings
         self.diskProvider = diskProvider
         self.scanEngine = scanEngine
         self.cleaningEngine = cleaningEngine
@@ -394,10 +391,6 @@ public final class LiveCleanupService: CleanupService {
     private func refreshProjectFolders() {
         let folders = projectRoots.map { ProjectFolder(path: $0.path, isReachable: fileManager.fileExists(atPath: $0.path)) }
         if folders != projectFolders { projectFolders = folders }
-    }
-
-    public func openDiskAccessSettings() {
-        openSettings()
     }
 
     /// Called whenever a screen appears, so it also picks up what the

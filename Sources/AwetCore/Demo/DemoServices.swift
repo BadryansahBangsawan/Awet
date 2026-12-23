@@ -6,12 +6,13 @@ import Observation
 public enum Demo {
     public static func services(
         battery: DemoBattery? = nil, cleanup: DemoCleanup? = nil, apps: DemoApps? = nil, agents: DemoAgents? = nil,
-        storage: (any StorageService)? = nil, setups: DemoSetups? = nil, saver: DemoSaver? = nil
+        storage: (any StorageService)? = nil, setups: DemoSetups? = nil, saver: DemoSaver? = nil,
+        permissions: DemoPermissions? = nil
     ) -> AppServices {
         AppServices(
             battery: battery ?? DemoBattery(), cleanup: cleanup ?? DemoCleanup(), duplicates: DemoDuplicates(),
             spaceMap: DemoSpaceMap(), apps: apps ?? DemoApps(), system: DemoSystem(), agents: agents ?? DemoAgents(), storage: storage ?? DemoStorage(),
-            updater: DemoUpdater(), setups: setups ?? DemoSetups(), saver: saver ?? DemoSaver(),
+            updater: DemoUpdater(), setups: setups ?? DemoSetups(), saver: saver ?? DemoSaver(), permissions: permissions ?? DemoPermissions(),
             preferences: Preferences(defaults: UserDefaults(suiteName: "awet.demo") ?? .standard))
     }
 
@@ -184,7 +185,6 @@ public final class DemoCleanup: CleanupService {
     }
     public func removeProjectFolder(_ path: String) { projectFolders.removeAll { $0.path == path } }
     public func setSchedule(_ schedule: CleanSchedule) { self.schedule = schedule }
-    public func openDiskAccessSettings() {}
     public func refreshDiskAccess() {}
 }
 

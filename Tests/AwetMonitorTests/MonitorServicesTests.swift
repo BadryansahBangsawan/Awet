@@ -341,10 +341,9 @@ struct ProtectionTests {
     }
 
     @Test func fullDiskAccessAndAppPermissionsUseUnknownWhenUnreadable() {
-        #expect(ProtectionParsing.fullDiskAccess([.missing, .denied, .readable]).state == .good)
-        #expect(ProtectionParsing.fullDiskAccess([.missing, .denied]).state == .attention)
-        #expect(ProtectionParsing.fullDiskAccess([.missing, .missing]).state == .unknown)
-        #expect(ProtectionParsing.fullDiskAccess([]).state == .unknown)
+        #expect(ProtectionParsing.fullDiskAccess(.given).state == .good)
+        #expect(ProtectionParsing.fullDiskAccess(.denied).state == .attention)
+        #expect(ProtectionParsing.fullDiskAccess(.unknown).state == .unknown)
 
         let allowed = ProtectionParsing.appPermissions(
             output("com.apple.Safari\ncom.tracker.app\ncom.awet.app\ncom.other.app\n"),

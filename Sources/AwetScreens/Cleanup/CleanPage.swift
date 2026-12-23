@@ -73,8 +73,9 @@ struct CleanPage: View {
         case .noAccess:
             BigState(
                 object: Vessel(.lock, size: 185, level: 20, color: .float), title: t("Butuh akses disk"),
-                detail: t("File kamu nggak dikirim ke mana-mana"), button: t("Buka Setelan Mac"), icon: .arrowUpRight
-            ) { service.openDiskAccessSettings() }
+                detail: t("File kamu nggak dikirim ke mana-mana"), button: services.diskNeedsReopen ? t("Buka ulang Awet") : t("Buka Setelan Mac"),
+                icon: services.diskNeedsReopen ? .refreshCw : .arrowUpRight
+            ) { Task { await services.askDisk(); await start() } }
         case .clean:
             BigState(
                 object: Vessel(.sparkles, size: 185, level: 88), title: t("Udah bersih"), button: t("Cari lagi"), icon: .refreshCw
