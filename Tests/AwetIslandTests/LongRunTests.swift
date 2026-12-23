@@ -167,6 +167,19 @@ struct LongRunTests {
         #expect(page == picture(EmptyObject(.batteryMedium, t("Nggak ada baterai")).frame(height: 178)))
     }
 
+    @Test func aPointerNeverSwitchesTheCameraOn() {
+        let island = testIsland([.camera, .files], live: false)
+        island.openByHover()
+        #expect(island.stage == .open(.page(.files)))
+        island.open(.page(.camera))
+        island.close()
+        island.openByHover()
+        #expect(island.stage == .open(.page(.files)))
+        let alone = testIsland([.camera], live: false)
+        alone.openByHover()
+        #expect(alone.stage == .open(.all))
+    }
+
     @Test func theMascotHasANameForVoiceOverFromTheStart() throws {
         _ = NSApplication.shared
         let screen = try #require(NSScreen.screens.first)

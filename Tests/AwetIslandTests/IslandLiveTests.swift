@@ -373,4 +373,27 @@ struct IslandLiveTests {
         await stage.swipe(300, 120, dy: -12)
         #expect(!stage.model.stage.isOpen)
     }
+
+    /// Asleep with the pointer on it: what it knew about the pointer is gone on waking.
+    @Test func wakingUpItIsNotStillHovered() async {
+        let stage = await Stage()
+        defer { stage.end() }
+        stage.hover(20, 10)
+        stage.window.hide()
+        #expect(stage.model.stage == .closed)
+    }
+
+    @Test func sleepingAndWakingDoesNotAddFollowers() async {
+        let stage = await Stage()
+        defer { stage.end() }
+        for _ in 0..<5 {
+            stage.window.hide()
+            stage.window.show()
+        }
+        let before = stage.window.follows
+        stage.model.open()
+        await stage.settled()
+        #expect(stage.window.follows - before == 1)
+    }
+
 }
