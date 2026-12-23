@@ -44,7 +44,9 @@ Characters shipped with Awet must be our own.
 **Before selling:** the Claude logo in the island and the prompt field needs Anthropic's written permission; the plain text name "Claude Code" does
 not. Check OpenAI's rules for its logo the same way. Without permission, use a neutral icon with the name.
 
-**Island.** Closed: mascot left, quota right. It grows only for news: agent finished or needs you, quota low, cutoff failed, timer done, a watched
+**Island.** Closed: the logo of the AI tool in use left, what is left of its quota right, nothing else (owner, 2026-12-23). In use is the
+tool at work, of two the one asked last; at rest the one used last. A tool that gives no answer shows "–", never the number of another.
+Only without any AI tool: the mascot left, the timer or the battery right. The width never changes. It grows only for news: agent finished or needs you, quota low, cutoff failed, timer done, a watched
 thing changed, SSD notices, safe to unplug, and setup offers when there is no mascot. News waits its turn, most urgent first.
 Open: Agent, Mac, Baterai, Setup, Musik, Semua, Setelan.
 A click on the mascot also shows the work setups (`setup-kerja.md`). Notifikasi shows only the news of Awet and the agents: macOS lets no app

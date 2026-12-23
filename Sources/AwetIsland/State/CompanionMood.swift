@@ -45,8 +45,14 @@ struct CompanionFacts: Equatable {
     var lowestQuota: Double? { quotas.compactMap(\.lowest).min() }
     var working: [AgentSession] { sessions.filter { $0.state == .working } }
     var waiting: [AgentSession] { sessions.filter { $0.state == .needsYou } }
-    /// The quota shown beside the camera: the tool the user talks to, or the only one that answers.
-    var shownQuota: AgentQuota? { quotas.first { $0.tool == chatTool } ?? quotas.first }
+    /// The tool whose logo and usage stand beside the camera: the one at work, else the one used last, else the one chosen for
+    /// talking. Sessions come newest first.
+    var usedTool: AgentTool? {
+        if let session = sessions.first(where: { $0.state != .done }) ?? sessions.first { return session.tool }
+        return (quotas.first { $0.tool == chatTool } ?? quotas.first)?.tool
+    }
+    /// Nil when that tool gives no answer: the number of another tool would be wrong beside its logo.
+    var shownQuota: AgentQuota? { quotas.first { $0.tool == usedTool } }
 }
 
 extension AgentQuota {

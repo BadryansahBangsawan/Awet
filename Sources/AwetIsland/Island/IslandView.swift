@@ -19,7 +19,6 @@ struct IslandView: View {
         .clipShape(outline)
         .contentShape(outline)
         .animation(isStill ? nil : reduceMotion ? .easeOut(duration: 0.12) : Motion.morph, value: model.stage)
-        .animation(isStill || reduceMotion ? nil : Motion.morph, value: model.isWide)
         .environment(\.colorScheme, .dark)
         .environment(\.locale, L10n.locale)
     }
@@ -63,17 +62,44 @@ struct Ticking<Content: View>: View {
     }
 }
 
-/// Mascot left of the camera, the one number that matters right of it.
+/// The logo of the AI tool in use left of the camera, what is left of its quota right of it. The news has the same row on top.
+struct UsageRow: View {
+    let facts: CompanionFacts
+    let tool: AgentTool
+    var gap: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let left = facts.shownQuota?.shown?.remaining
+        HStack(spacing: 0) {
+            // OpenAI's file has a wide margin around the mark; drawn larger, both logos look the same size.
+            BrandMark(tool).view(tool == .codex ? 27 : 18)
+                .frame(width: 18, height: 18)
+                .id(tool)
+                .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
+            Spacer(minLength: gap)
+            Text(left.map(Words.percent) ?? "–")
+                .foregroundStyle(left.map { $0 <= Quota.low } == true ? Ink.floatText : Ink.text)
+                .contentTransition(.numericText())
+        }
+        .motion(Motion.settle, value: tool)
+        .motion(Motion.settle, value: left)
+    }
+
+    static func words(_ facts: CompanionFacts, _ tool: AgentTool) -> String {
+        guard let left = facts.shownQuota?.shown?.remaining else { return t("Kuota %@ belum kebaca.", Words.short(tool)) }
+        return t("Sisa kuota %@: %@", Words.short(tool), Words.percent(left))
+    }
+}
+
+/// The usage of the AI tool in use. Without any AI tool: the mascot, and the timer or the battery.
 struct ClosedBar: View {
     let model: IslandModel
 
     var body: some View {
-        HStack(spacing: 7) {
-            SpriteView(sheet: model.sheet, state: model.mood.sprite, quota: model.facts.lowestQuota, pixel: 0.5, headOnly: true)
-            let active = model.facts.working.count + model.facts.waiting.count
-            if active > 0 { Text("\(active)").contentTransition(.numericText()) }
-            Spacer(minLength: model.notch.notch.width)
-            trailing
+        let tool = model.facts.usedTool
+        Group {
+            if let tool { UsageRow(facts: model.facts, tool: tool, gap: model.notch.notch.width) } else { withoutAgents }
         }
         .font(.awet(13, .semibold))
         .foregroundStyle(Ink.text)
@@ -81,39 +107,28 @@ struct ClosedBar: View {
         .frame(height: model.notch.notch.height)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
+        .accessibilityLabel(([t("Awet"), model.mood.words] + (tool.map { [UsageRow.words(model.facts, $0)] } ?? [])).joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { model.open() }
-        .help(t("Klik buat buka"))
+        .help(tool.map { UsageRow.words(model.facts, $0) } ?? t("Klik buat buka"))
     }
 
-    @ViewBuilder
-    private var trailing: some View {
-        if let session = model.facts.waiting.first ?? model.facts.working.first {
-            HStack(spacing: 6) {
-                if session.state == .needsYou { Circle().fill(Ink.float).frame(width: 8, height: 8) } else { BrandMark(session.tool).view(15) }
-                Ticking(model: model, every: 60) { Text(Fmt.duration($0.timeIntervalSince(session.since))) }
-            }
-        } else if model.timer.isRunning {
-            HStack(spacing: 6) {
-                VesselGlyph(kind: .timer)
-                Ticking(model: model, every: 60) { Text("\(Int((model.timer.left(at: $0) / 60).rounded(.up)))m") }
-            }
-        } else if let quota = model.facts.shownQuota?.shown {
-            Text(Words.percent(quota.remaining)).foregroundStyle(quota.remaining <= Quota.low ? Ink.floatText : Ink.text)
-                .contentTransition(.numericText())
-        } else if let reading = model.services.battery.status?.reading {
-            HStack(spacing: 6) {
-                Icon(.batteryMedium, size: 17)
-                Text(Words.battery(reading))
+    private var withoutAgents: some View {
+        HStack(spacing: 7) {
+            SpriteView(sheet: model.sheet, state: model.mood.sprite, quota: nil, pixel: 0.5, headOnly: true)
+            Spacer(minLength: model.notch.notch.width)
+            if model.timer.isRunning {
+                HStack(spacing: 6) {
+                    VesselGlyph(kind: .timer)
+                    Ticking(model: model, every: 60) { Text("\(Int((model.timer.left(at: $0) / 60).rounded(.up)))m") }
+                }
+            } else if let reading = model.services.battery.status?.reading {
+                HStack(spacing: 6) {
+                    Icon(.batteryMedium, size: 17)
+                    Text(Words.battery(reading))
+                }
             }
         }
-    }
-
-    private var label: String {
-        var parts = [t("Awet"), model.mood.words]
-        if let left = model.facts.shownQuota?.shown?.remaining { parts.append(t("kuota %@", Words.percent(left))) }
-        return parts.joined(separator: ", ")
     }
 }
 

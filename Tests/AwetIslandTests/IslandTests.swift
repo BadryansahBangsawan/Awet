@@ -38,16 +38,16 @@ struct NotchTests {
         // Setup, music, all and settings stand right of the camera.
         let needed: CGFloat = 16 + 4 * 38 + 3 * 5
         for tab in IslandPage.allCases.map(IslandTab.page) + [.all] {
-            let look = IslandLook.of(.open(tab), notch: laptop.notch, isReal: true, wide: false, pages: IslandPage.allCases)
+            let look = IslandLook.of(.open(tab), notch: laptop.notch, isReal: true, pages: IslandPage.allCases)
             let side: CGFloat = (look.size.width - laptop.notch.width) / 2
             #expect(side >= needed, "\(tab)")
         }
     }
 
     @Test func aFullScreenAppHidesItInTheNotch() {
-        let look = IslandLook.of(.hidden, notch: laptop.notch, isReal: true, wide: false)
+        let look = IslandLook.of(.hidden, notch: laptop.notch, isReal: true)
         #expect(look.size == laptop.notch.size)
-        #expect(IslandLook.of(.hidden, notch: laptop.notch, isReal: false, wide: false).size.height == 0)
+        #expect(IslandLook.of(.hidden, notch: laptop.notch, isReal: false).size.height == 0)
     }
 }
 

@@ -5,7 +5,7 @@ import SwiftUI
 extension CompanionController {
     /// Named states with fixed data, for comparing with the design. Nothing is shown on screen.
     public static let snapshotNames = [
-        "closed", "working", "finished", "needs-you", "quota-low", "cutoff-failed", "quota", "monitor", "battery", "music", "cleaning",
+        "closed", "closed-codex", "closed-unread", "closed-empty", "working", "finished", "needs-you", "quota-low", "cutoff-failed", "quota", "monitor", "battery", "music", "cleaning",
         "timer", "notifications", "notifications-empty", "calendar", "calendar-empty", "calendar-ask",
         "calendar-denied", "downloads", "downloads-idle", "downloads-empty", "downloads-denied",
         "sound", "sound-muted", "sound-screen", "sound-none",
@@ -46,6 +46,9 @@ private struct SnapshotScene: View {
         case "closed", "finished", "monitor", "battery", "music", "cleaning", "timer", "all", "all-pages":
             agents.sessions = []
             agents.quotas.removeLast()
+        case "closed-codex": agents.sessions = agents.sessions.filter { $0.tool == .codex }
+        case "closed-unread": (agents.sessions, agents.quotas) = (Array(agents.sessions.prefix(1)), [])
+        case "closed-empty": (agents.sessions, agents.quotas) = ([], [])
         case "working":
             agents.sessions = agents.sessions.map {
                 var session = $0

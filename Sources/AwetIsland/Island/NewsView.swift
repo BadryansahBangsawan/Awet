@@ -9,17 +9,8 @@ struct NewsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                let active = model.facts.working.count + model.facts.waiting.count
-                if active > 0 {
-                    Text("\(active)")
-                    Text(t("agent")).fontWeight(.medium).foregroundStyle(Ink.text2)
-                }
-                Spacer()
-                if let quota = model.facts.shownQuota, let left = quota.shown?.remaining {
-                    if active > 0 { BrandMark(quota.tool).view(15) }
-                    Text(Words.percent(left))
-                }
+            Group {
+                if let tool = model.facts.usedTool { UsageRow(facts: model.facts, tool: tool) } else { Color.clear }
             }
             .font(.awet(13, .semibold))
             .padding(.horizontal, 14)

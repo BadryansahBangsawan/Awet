@@ -23,8 +23,8 @@ struct IslandLook: Equatable {
     var size: CGSize
     var radius: CGFloat
 
-    static func of(_ stage: IslandStage, notch: CGRect, isReal: Bool, wide: Bool, pages: [IslandPage] = []) -> IslandLook {
-        let sides: CGFloat = wide ? 188 : 152
+    static func of(_ stage: IslandStage, notch: CGRect, isReal: Bool, pages: [IslandPage] = []) -> IslandLook {
+        let sides: CGFloat = 152
         switch stage {
         case .hidden: return IslandLook(size: CGSize(width: notch.width, height: isReal ? notch.height : 0), radius: 10)
         case .closed: return IslandLook(size: CGSize(width: notch.width + sides, height: notch.height), radius: 14)

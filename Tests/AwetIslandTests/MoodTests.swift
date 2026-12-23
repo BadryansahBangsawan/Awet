@@ -5,8 +5,10 @@ import Testing
 
 private let noon = Date(timeIntervalSinceReferenceDate: 788_000_000)
 
-private func session(_ id: String, _ state: AgentSession.State, minutesAgo: Double = 10) -> AgentSession {
-    AgentSession(id: id, tool: .claudeCode, project: "proyek-\(id)", state: state, since: noon.addingTimeInterval(-minutesAgo * 60))
+private func session(
+    _ id: String, _ state: AgentSession.State, tool: AgentTool = .claudeCode, minutesAgo: Double = 10
+) -> AgentSession {
+    AgentSession(id: id, tool: tool, project: "proyek-\(id)", state: state, since: noon.addingTimeInterval(-minutesAgo * 60))
 }
 
 private func quota(_ tool: AgentTool, _ left: Double, weekly: Double? = nil) -> AgentQuota {
@@ -50,6 +52,41 @@ struct MoodTests {
         #expect(CompanionMood.resolve(facts(phase: .charging(to: 80))) == .charging)
         #expect(CompanionMood.resolve(facts(phase: .holding(at: 80))) == .relaxed)
         #expect(CompanionMood.resolve(facts()) == .relaxed)
+    }
+}
+
+/// The logo and the number beside the camera. Sessions come newest first, as the service sorts them.
+struct UsageBesideTheCameraTests {
+    private let both = [quota(.claudeCode, 0.8), quota(.codex, 0.3)]
+
+    @Test func theToolAtWorkIsShownWithItsOwnUsage() {
+        // The user talks to Claude Code through the mascot, but Codex is the one at work.
+        let busy = facts([session("b", .done, minutesAgo: 1), session("a", .working, tool: .codex)], quotas: both)
+        #expect(busy.chatTool == .claudeCode)
+        #expect(busy.usedTool == .codex)
+        #expect(busy.shownQuota?.shown?.remaining == 0.3)
+    }
+
+    @Test func ofTwoAtWorkTheOneAskedLastIsShown() {
+        let busy = facts([session("a", .needsYou, tool: .codex, minutesAgo: 2), session("b", .working, minutesAgo: 9)], quotas: both)
+        #expect(busy.usedTool == .codex)
+    }
+
+    @Test func atRestTheToolUsedLastStays() {
+        let resting = facts([session("a", .done, tool: .codex, minutesAgo: 2), session("b", .done, minutesAgo: 9)], quotas: both)
+        #expect(resting.usedTool == .codex)
+    }
+
+    @Test func withoutSessionsTheChosenToolOrTheOnlyOneThatAnswers() {
+        #expect(facts(quotas: both).usedTool == .claudeCode)
+        #expect(facts(quotas: [quota(.codex, 0.3)]).usedTool == .codex)
+        #expect(facts().usedTool == nil)
+    }
+
+    @Test func aToolThatGivesNoAnswerNeverBorrowsTheNumberOfAnother() {
+        let busy = facts([session("a", .working, tool: .codex)], quotas: [quota(.claudeCode, 0.8)])
+        #expect(busy.usedTool == .codex)
+        #expect(busy.shownQuota == nil)
     }
 }
 
