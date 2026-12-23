@@ -60,6 +60,21 @@ struct LongRunTests {
         return controller
     }
 
+    @Test func theTimerAndTheWatcherSoundLikeAllOtherNews() {
+        let services = services()
+        let controller = controller(services)
+        var chimes = 0
+        controller.chime = { chimes += 1 }
+        services.preferences.sounds = true
+        controller.island.timer.onDone(5)
+        controller.island.models.watch.onNews(WatchNews(id: UUID(), kind: .ended, name: "ffmpeg"))
+        #expect(chimes == 2)
+        #expect(controller.island.log.entries.count == 2)
+        services.preferences.sounds = false
+        controller.island.timer.onDone(5)
+        #expect(chimes == 2)
+    }
+
     @Test func theMascotHasANameForVoiceOverFromTheStart() throws {
         _ = NSApplication.shared
         let screen = try #require(NSScreen.screens.first)

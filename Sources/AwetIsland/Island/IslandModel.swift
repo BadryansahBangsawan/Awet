@@ -40,6 +40,8 @@ final class IslandModel {
     /// Sleeps before news leaves. Tests bring their own clock.
     @ObservationIgnored var wait: (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
     @ObservationIgnored var openMainWindow: (String) -> Void = { _ in }
+    /// Where news of the island's own pages goes. The controller sends it the way of all news, with its sound.
+    @ObservationIgnored var deliver: ([News]) -> Void = { _ in }
     /// Until the shape of the island has settled.
     @ObservationIgnored var aside = Duration.milliseconds(600)
     @ObservationIgnored var now: () -> Date = Date.init
@@ -56,8 +58,9 @@ final class IslandModel {
         self.isLive = isLive
         vitals = VitalsFeed(system: services.system)
         facts = CompanionFacts(services)
-        self.models.watch.onNews = { [weak self] in self?.announce([.watched($0)]) }
-        timer.onDone = { [weak self] in self?.announce([.timerDone(minutes: $0)]) }
+        deliver = { [weak self] in self?.announce($0) }
+        self.models.watch.onNews = { [weak self] in self?.deliver([.watched($0)]) }
+        timer.onDone = { [weak self] in self?.deliver([.timerDone(minutes: $0)]) }
     }
 
     var timer: TimerModel { models.timer }
