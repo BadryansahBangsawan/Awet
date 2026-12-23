@@ -187,6 +187,44 @@ struct LongRunTests {
         mascot.show(sheet: SpriteSheet(id: "oyen", folder: AwetResources.url("mascots")))
         #expect(mascot.panel.contentView?.accessibilityLabel()?.isEmpty == false)
     }
+
+    /// A window behind the desktop picture, with the pointer resting on the closed island.
+    private func window(_ model: IslandModel) -> IslandWindow {
+        _ = NSApplication.shared
+        var hand = Hand()
+        hand.place = { CGPoint(x: testNotch.notch.midX, y: testNotch.notch.midY) }
+        hand.clicksElsewhere = { _ in nil }
+        let window = IslandWindow(model: model, hand: hand)
+        window.panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
+        window.panel.ignoresMouseEvents = true
+        window.show()
+        return window
+    }
+
+    /// Asleep with the pointer on it: what it knew about the pointer is gone on waking.
+    @Test func wakingUpItIsNotStillHovered() {
+        let model = IslandModel(services: services(), notch: testNotch, models: .fakes(), isLive: false)
+        let window = window(model)
+        (window.panel.contentView as? IslandHost)?.onHover()
+        #expect(model.stage == .hint)
+        window.hide()
+        #expect(model.stage == .closed)
+    }
+
+    @Test func sleepingAndWakingDoesNotAddFollowers() async {
+        let model = IslandModel(services: services(), notch: testNotch, models: .fakes(), isLive: false)
+        let window = window(model)
+        defer { window.hide() }
+        for _ in 0..<5 {
+            window.hide()
+            window.show()
+        }
+        let before = window.follows
+        model.open()
+        await until { window.follows > before }
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(window.follows - before == 1)
+    }
 }
 
 private let testNotch = NotchGeometry(
