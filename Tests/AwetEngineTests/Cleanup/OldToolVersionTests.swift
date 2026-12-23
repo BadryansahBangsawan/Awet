@@ -43,7 +43,7 @@ final class OldToolVersionTests {
 
     @Test func rustKeepsWhatAProjectAsksFor() async throws {
         try rust(["1.70.0", "1.88.0", "1.90.0", "1.99.1"], settings: "default_toolchain = \"1.90.0-aarch64-apple-darwin\"\n")
-        try write("[toolchain]\nchannel = \"1.88\"\ncomponents = [\"clippy\"]\n", "Work/kerja/native/rust-toolchain.toml")
+        try write("[toolchain]\nchannel = \"1.88\" # as in CI\ncomponents = [\"clippy\"]\n", "Work/kerja/native/rust-toolchain.toml")
         try write("1.99.1\n", "Work/.worktrees/port/rust-toolchain")
         try write("1.70.0\n", "Work/kerja/node_modules/dep/rust-toolchain")
         await service.scan()

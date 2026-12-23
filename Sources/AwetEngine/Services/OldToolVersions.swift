@@ -61,7 +61,9 @@ struct OldToolVersions {
     private static func value(of key: String, in line: Substring) -> String? {
         let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
         guard parts.count == 2, parts[0].trimmingCharacters(in: ["\""]) == key else { return nil }
-        return parts[1].trimmingCharacters(in: ["\"", "'"])
+        // A note may follow the closing quote.
+        guard let quote = parts[1].first, "\"'".contains(quote) else { return parts[1] }
+        return parts[1].dropFirst().prefix { $0 != quote }.description
     }
 
     // MARK: Rust
