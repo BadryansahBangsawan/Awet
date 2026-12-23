@@ -52,7 +52,7 @@ enum FileSizeCalculator {
         // and mismatching deletion (removeItem deletes only the link). Check
         // isSymbolicLink first so the directory branch only sees real dirs.
         if values?.isSymbolicLink != true, values?.isDirectory == true {
-            return directorySize(of: url, fileManager: fileManager)
+            return directorySize(of: url)
         }
         return fileSize(of: url, fileManager: fileManager)
     }
@@ -98,67 +98,38 @@ enum FileSizeCalculator {
         return size
     }
 
-    /// What comes back when the whole folder goes. `onFile` hears every entry,
-    /// for a progress line.
-    static func directorySize(
-        of url: URL,
-        fileManager: FileManager = .default,
-        onFile: (String) -> Void = { _ in }
-    ) -> Int64 {
-        // No .skipsHiddenFiles: every caller deletes or trashes the whole
-        // subtree, hidden entries included. Skipping them here under-reported
-        // the freed size of every directory item.
-        let keys: [URLResourceKey] = [
-            .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .isRegularFileKey, .isSymbolicLinkKey, .linkCountKey,
-        ]
-        guard let enumerator = fileManager.enumerator(
-            at: url,
-            includingPropertiesForKeys: keys,
-            options: [],
-            errorHandler: { _, _ in true }
-        ) else { return 0 }
+    /// What comes back when the whole folder goes, hidden files included.
+    static func directorySize(of url: URL) -> Int64 { directorySizes(of: [url])[0] }
 
-        let keySet = Set(keys)
-        var total: Int64 = 0
-        var links = HardLinkTally()
-        var hasMore = true
-        while hasMore, !Task.isCancelled {
-            // Each entry leaves temporary objects behind; drained here, a walk
-            // over a million files stays small.
-            autoreleasepool {
-                guard let fileURL = enumerator.nextObject() as? URL else {
-                    hasMore = false
-                    return
-                }
-                onFile(fileURL.path)
-                // Skip symlinks so we don't double-count or follow links that
-                // escape the directory. Only sum regular-file payload.
-                guard let values = try? fileURL.resourceValues(forKeys: keySet),
-                      values.isSymbolicLink != true, values.isRegularFile == true else { return }
-                if let count = values.linkCount, count > 1,
-                   !links.isLastLink(atPath: fileURL.path, linkCount: count) { return }
-                let allocated = values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0
-                total = total.saturatedSum(privateFileSize(atPath: fileURL.path) ?? Int64(allocated))
-            }
+    /// The same for many folders at once, in the order they were given.
+    static func directorySizes(of folders: [URL]) -> [Int64] {
+        struct Name: Hashable {
+            var root: Int
+            var file: UInt64
         }
-        return total
-    }
-}
-
-/// A file with several names only frees its space when the last name goes.
-/// pnpm keeps such second names outside the folder that is being removed.
-private struct HardLinkTally {
-    private struct Identity: Hashable {
-        var device: dev_t
-        var inode: ino_t
-    }
-    private var seen: [Identity: Int] = [:]
-
-    mutating func isLastLink(atPath path: String, linkCount: Int) -> Bool {
-        var info = stat()
-        guard lstat(path, &info) == 0 else { return false }
-        let count = seen[Identity(device: info.st_dev, inode: info.st_ino), default: 0] + 1
-        seen[Identity(device: info.st_dev, inode: info.st_ino)] = count
-        return count == linkCount
+        struct Part {
+            var sizes: [Int: Int64] = [:]
+            /// Files with several names: how many of them were met here, how many there are, and the size.
+            var linked: [Name: (met: Int, names: Int, bytes: Int64)] = [:]
+        }
+        let parts = FolderReader.read(folders.map(\.path), collecting: Part()) { part, place, entry in
+            guard entry.kind == .file else { return true }
+            if entry.linkCount > 1 {
+                let name = Name(root: place.root, file: entry.fileID)
+                part.linked[name, default: (0, entry.linkCount, entry.bytes)].met += 1
+            } else {
+                part.sizes[place.root, default: 0] = part.sizes[place.root, default: 0].saturatedSum(entry.bytes)
+            }
+            return false
+        }
+        var sizes = [Int64](repeating: 0, count: folders.count)
+        var linked: [Name: (met: Int, names: Int, bytes: Int64)] = [:]
+        for part in parts {
+            for (root, bytes) in part.sizes { sizes[root] = sizes[root].saturatedSum(bytes) }
+            linked.merge(part.linked) { ($0.met + $1.met, $0.names, $0.bytes) }
+        }
+        // Such a file only frees its space when its last name goes. pnpm keeps second names outside the folder.
+        for (name, file) in linked where file.met == file.names { sizes[name.root] = sizes[name.root].saturatedSum(file.bytes) }
+        return sizes
     }
 }
