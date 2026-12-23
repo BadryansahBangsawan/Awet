@@ -92,9 +92,15 @@ read-only audits. A box is ticked when the fix is merged with its test.
 - [x] Started behind a locked screen, the island and the mascot rest at once; they kept moving until the next unlock
 - [x] An open window rests behind a locked screen; macOS calls it visible there, so it kept reading and drawing every second
 
+**Warning, report, memory, checks**
+- [x] A closed battery tap is told: Ringkas, the island (else a notification) when the charger comes back or two hours later, never behind
+  a locked screen; the modes the user chose are in the battery history
+- [x] A problem report for the whole app (Setelan > Versi, Help menu, search), read on the owner's Mac: no name, path or disk name in it
+- [x] Memory after a real scan of the owner's Mac: 130 MB with the window open, 73 MB a minute after it closed (was 250 to 275 MB, peak
+  405 MB; now 139 MB). `malloc_zone_pressure_relief` was tried and gives nothing back on macOS 26
+- [x] The live window tests run after the other groups, so a busy Mac no longer fails them
+- [ ] Checks on GitHub: `.github/workflows/` is ready and its Linux steps pass in a clean clone, but GitHub starts no job until the
+  account's billing is settled. Both are switched off; then: `gh workflow enable checks.yml && gh workflow enable mac.yml`
+
 **Known, not started**
-- [ ] A warning when the battery tap is closed, and mode changes in the battery history
-- [ ] Memory after a real scan (250 to 275 MB, peak 405 MB)
-- [ ] A problem report for the whole app, not only the battery
 - [ ] Update feed: Sparkle key, R2 and the Worker (needs the owner)
-- [ ] Checks that run by themselves on GitHub
