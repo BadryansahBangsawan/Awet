@@ -2,6 +2,17 @@ import AwetCore
 import AwetUI
 import SwiftUI
 
+extension BatteryStatus {
+    /// The charger feeds the Mac, so the listed apps run normally. Draining to the limit runs on the battery with the charger
+    /// plugged in.
+    var runsOnCharger: Bool {
+        switch phase {
+        case .batteryOnly, .drainingToLimit: false
+        default: reading.adapterConnected
+        }
+    }
+}
+
 extension SaverApp {
     /// The water in the jar: its share of the processor, full at a fifth of all cores. Empty when not running.
     var jarLevel: Double { isRunning ? min(88, 12 + cpu * 400) : 0 }
@@ -9,7 +20,7 @@ extension SaverApp {
     func status(isCharging: Bool) -> String {
         if !isRunning { return t("Lagi nggak dibuka") }
         if !isOn { return t("Jalan normal") }
-        return isCharging ? t("Lagi dicas, jadi jalan normal") : t("Pelan, kecuali pas lagi dibuka")
+        return isCharging ? t("Lagi dicas, jadi jalan normal") : t("Pelan, kecuali pas di depan")
     }
 }
 
