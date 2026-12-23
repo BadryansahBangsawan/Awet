@@ -366,7 +366,10 @@ struct SaverTests {
 /// The real calls, on a process this test starts itself.
 @MainActor
 struct SaverRealProcessTests {
-    fileprivate func priority(of pid: Int32) async throws -> String {
+    /// macOS holds a slowed process at 4 or below. A normal one has 31 and less after some work: 16 was seen.
+    fileprivate func isSlowed(_ pid: Int32) async throws -> Bool { try #require(await Int(priority(of: pid))) <= 4 }
+
+    private func priority(of pid: Int32) async throws -> String {
         let ps = Process()
         let output = Pipe()
         ps.executableURL = URL(fileURLWithPath: "/bin/ps")
@@ -389,11 +392,11 @@ struct SaverRealProcessTests {
         let found = try #require(mac.processes().first { $0.pid == pid })
         #expect(found.parent == mac.ownPID)
         #expect(mac.startTime(of: pid) == found.start)
-        let normal = try await priority(of: pid)
+        #expect(try await !isSlowed(pid))
         #expect(mac.setBackground(pid, true))
-        #expect(try await priority(of: pid) == "4")
+        #expect(try await isSlowed(pid))
         #expect(mac.setBackground(pid, false))
-        #expect(try await priority(of: pid) == normal)
+        #expect(try await !isSlowed(pid))
     }
 }
 
@@ -443,7 +446,7 @@ extension SaverRealProcessTests {
             try #require(children.count == count)
         }
         try await waitForChildren(1)
-        let normal = try await priority(of: shell.processIdentifier)
+        #expect(try await !isSlowed(shell.processIdentifier))
         mac.app = SaverRunningApp(
             bundleID: "test.shell", name: "Shell", path: "/nonexistent/Shell.app", pid: shell.processIdentifier, isRegular: true)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("awet-saver-\(UUID().uuidString)")
@@ -452,17 +455,17 @@ extension SaverRealProcessTests {
         service.add(SaverChoice(bundleID: "test.shell", name: "Shell"))
         service.start()
         let first = children[0]
-        #expect(try await priority(of: shell.processIdentifier) == "4")
-        #expect(try await priority(of: first) == "4")
+        #expect(try await isSlowed(shell.processIdentifier))
+        #expect(try await isSlowed(first))
 
         input.fileHandleForWriting.write(Data("go\n".utf8))
         try await waitForChildren(2)
         let late = try #require(children.first { $0 != first })
-        #expect(try await priority(of: late) == "4", "born slowed")
+        #expect(try await isSlowed(late), "born slowed")
 
         service.stop()
         for pid in [shell.processIdentifier, first, late] {
-            #expect(try await priority(of: pid) == normal)
+            #expect(try await !isSlowed(pid))
         }
     }
 
