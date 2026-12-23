@@ -168,6 +168,24 @@ struct ChatTests {
         #expect(agents.answers == ["p1 false"])
     }
 
+    @Test func everyQuestionGetsItsTurnAndItsAnswer() async {
+        ask("jalanin semua")
+        await until { agents.output != nil }
+        agents.output?.yield(.permission(id: "p1", summary: "bun test"))
+        agents.output?.yield(.permission(id: "p2", summary: "git push"))
+        agents.output?.yield(.text("Sambil nunggu, "))
+        agents.output?.yield(.text("ini catatannya."))
+        await until { chat.bubble != nil }
+        try? await Task.sleep(for: .milliseconds(40))
+        #expect(chat.bubble?.text == "Boleh jalanin bun test?")
+        press("Boleh")
+        #expect(chat.bubble?.text == "Boleh jalanin git push?")
+        press("Jangan")
+        #expect(agents.answers == ["p1 true", "p2 false"])
+        await until { chat.bubble?.text == "Sambil nunggu, ini catatannya." }
+        #expect(chat.bubble?.text == "Sambil nunggu, ini catatannya.")
+    }
+
     @Test func aRemarkGoesWhenItsReasonIsGone() {
         let session = AgentSession(id: "a", tool: .codex, project: "api-kasir", state: .needsYou, since: Demo.now)
         var facts = CompanionFacts()

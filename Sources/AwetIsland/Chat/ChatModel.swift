@@ -30,6 +30,10 @@ final class ChatModel {
     @ObservationIgnored private var typing: Task<Void, Never>?
     @ObservationIgnored private var leaving: Task<Void, Never>?
     @ObservationIgnored private var stream: Task<Void, Never>?
+    /// What the agent wants to run, oldest first. The first one is in the bubble; the agent waits for an answer to each.
+    @ObservationIgnored private var questions: [(id: String, summary: String)] = []
+    /// What it wrote meanwhile, so an answer never covers a question.
+    @ObservationIgnored private var held = ""
     /// Goes up with every new conversation, so an old one can never write into the present bubble.
     @ObservationIgnored private var turn = 0
 
@@ -226,6 +230,8 @@ final class ChatModel {
     }
 
     // MARK: sending
+        questions = []
+        held = ""
 
     func submit() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -380,7 +386,7 @@ final class ChatModel {
             }
             agents.projectFolder = folder
         }
-        draft = ""
+        (draft, held) = ("", "")
         turn += 1
         let mine = turn
         isWorking = true
@@ -397,8 +403,10 @@ final class ChatModel {
 
     private func receive(_ event: ChatEvent) {
         switch event {
-        case .text(let text): append(text)
-        case .permission(let id, let summary): askPermission(id, summary)
+        case .text(let text): if questions.isEmpty { append(text) } else { held += text }
+        case .permission(let id, let summary):
+            questions.append((id, summary))
+            if questions.count == 1 { askPermission() }
         case .finished: finishWork()
         case .failed(let reason):
             endWork()
@@ -406,12 +414,9 @@ final class ChatModel {
         }
     }
 
-    private func askPermission(_ id: String, _ summary: String) {
-        let reply: (Bool) -> Void = { [weak self] allow in
-            guard let self else { return }
-            self.services.agents.answer(id, allow: allow)
-            if self.isWorking { self.think() } else { self.hush() }
-        }
+    private func askPermission() {
+        guard let (id, summary) = questions.first else { return }
+        let reply: (Bool) -> Void = { [weak self] allow in self?.reply(to: id, allow: allow) }
         say(t("Boleh jalanin %@?", summary), actions: [
             BubbleAction(title: t("Boleh"), isPrimary: true) { reply(true) },
             BubbleAction(title: t("Jangan")) { reply(false) },
@@ -422,8 +427,21 @@ final class ChatModel {
         guard isWorking else { return }
         endWork()
         // A question that is still open keeps its buttons.
-        if let bubble, !bubble.actions.isEmpty { return }
+    private func reply(to id: String, allow: Bool) {
+        services.agents.answer(id, allow: allow)
+        questions.removeAll { $0.id == id }
+        guard questions.isEmpty else { return askPermission() }
+        let text = held
+        held = ""
+        if !text.isEmpty { isWorking ? append(text) : say(text) } else if isWorking { think() } else { hush() }
+    }
+
+        if let bubble, !bubble.actions.isEmpty {
+            held = text
+            return
+        }
         if var last = bubble, last.isOpenEnded {
+        let text = held
             last.isOpenEnded = false
             bubble = last
             announce(last.text)
