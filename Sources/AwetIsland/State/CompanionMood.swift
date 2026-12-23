@@ -58,6 +58,11 @@ struct CompanionFacts: Equatable {
 extension AgentQuota {
     var lowest: Double? { [session?.remaining, weekly?.remaining].compactMap { $0 }.min() }
     var shown: QuotaWindow? { session ?? weekly }
+    /// How old the figure is, once that is worth saying: since then more may have been used.
+    func age(at now: Date) -> TimeInterval? {
+        let age = now.timeIntervalSince(readAt)
+        return age > 15 * 60 ? age : nil
+    }
 }
 
 enum Quota {

@@ -23,9 +23,28 @@ struct QuotaTests {
         #expect(quota.readAt == Date(timeIntervalSince1970: Fixtures.nowEpoch - 300))
     }
 
-    @Test func claudeCachedQuotaOlderThanFifteenMinutesIsDropped() {
-        let stale = (Fixtures.nowEpoch - 16 * 60) * 1000
-        #expect(ClaudeQuotaParser.quota(fromConfig: Data(Fixtures.claudeConfig(fetchedAtMs: stale).utf8), now: now) == nil)
+    /// Claude Code renews its figure rarely: once it stayed the same for almost six hours while it worked.
+    @Test func anOldClaudeFigureStaysUntilItsWindowStartsAnew() throws {
+        let old = (Fixtures.nowEpoch - 6 * 3600) * 1000
+        let data = Data(Fixtures.claudeConfig(fetchedAtMs: old).utf8)
+
+        let quota = try #require(ClaudeQuotaParser.quota(fromConfig: data, now: now))
+        #expect(quota.session != nil && quota.weekly != nil)
+        #expect(quota.readAt == Date(timeIntervalSince1970: Fixtures.nowEpoch - 6 * 3600), "the screens can say how old it is")
+
+        let later = try #require(ClaudeQuotaParser.quota(fromConfig: data, now: Date(timeIntervalSince1970: Fixtures.sessionResetEpoch)))
+        #expect(later.session == nil)
+        #expect(later.weekly != nil)
+        #expect(ClaudeQuotaParser.quota(fromConfig: data, now: Date(timeIntervalSince1970: Fixtures.weeklyResetEpoch)) == nil)
+    }
+
+    @Test func aFigureWithoutAResetGoesAfterFifteenMinutes() {
+        func quota(age: Double) -> AgentQuota? {
+            let json = #"{"cachedUsageUtilization":{"fetchedAtMs":\#((Fixtures.nowEpoch - age) * 1000),"utilization":{"five_hour":{"utilization":40}}}}"#
+            return ClaudeQuotaParser.quota(fromConfig: Data(json.utf8), now: now)
+        }
+        #expect(quota(age: 14 * 60) != nil)
+        #expect(quota(age: 16 * 60) == nil)
     }
 
     @Test func claudeCachedQuotaWithoutWindowsIsAbsent() {

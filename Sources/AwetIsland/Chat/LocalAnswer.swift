@@ -19,6 +19,7 @@ struct LocalAnswer {
             var text = t("%@ sisa %@", Words.short(tool), Words.percent(shown.remaining))
             if let resets = shown.resetsAt, resets > now { text += t(", keisi lagi %@", Words.span(resets.timeIntervalSince(now))) }
             if quota.session != nil, let weekly = quota.weekly { text += t(". Minggu ini sisa %@", Words.percent(weekly.remaining)) }
+            if let age = quota.age(at: now) { text += t(". Itu angka %@ lalu", Words.span(age)) }
             return text + "."
         }
         .joined(separator: " ")

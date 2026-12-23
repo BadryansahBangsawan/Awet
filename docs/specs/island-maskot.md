@@ -52,7 +52,8 @@ not. Check OpenAI's rules for its logo the same way. Without permission, use a n
 
 **Island.** Closed: the logo of the AI tool in use left, what is left of its quota right, nothing else (owner, 2026-12-23). In use is the
 tool at work, of two the one asked last; at rest the one used last. A tool that gives no answer shows "–", never the number of another.
-A quota disappears at its reset or 15 minutes after it was read, with one wake-up and no poll.
+A quota disappears at its reset, with one wake-up and no poll; Codex, which can be asked again, also 15 minutes after it was read.
+Claude Code renews its own figure rarely (once after almost six hours, 2026-12-23), so that one stays and says how old it is.
 Only without any AI tool: the mascot left, the timer or the battery right. The width never changes. It grows only for news: agent finished or needs you, quota low, cutoff failed, timer done, a watched
 thing changed, SSD notices, safe to unplug, and setup offers when there is no mascot. News waits its turn, most urgent first.
 Open: Agent, Mac, Baterai, Setup, Musik, Semua, Setelan.

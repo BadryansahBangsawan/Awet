@@ -124,6 +124,7 @@ private struct QuotaTank: View {
         ZStack {
             Ink.tank
             number(left).foregroundStyle(Ink.text)
+            age.foregroundStyle(Ink.text2)
             if let left {
                 Filling(level: left) { level in
                     let front = WaterShape(level: level, wave: 4, top: 0.16)
@@ -132,6 +133,7 @@ private struct QuotaTank: View {
                         front.fill(low ? Ink.float : Ink.water)
                         ZStack {
                             number(left)
+                            age
                             reset
                         }
                         .foregroundStyle(Ink.onWater).mask(front.fill())
@@ -156,13 +158,24 @@ private struct QuotaTank: View {
             .offset(y: -6)
     }
 
+    /// Claude Code renews its figure rarely, so an old one says how old it is.
+    @ViewBuilder
+    private var age: some View {
+        if let quota, quota.age(at: model.now()) != nil {
+            Ticking(model: model, every: 60) { Text(t("%@ lalu", Fmt.duration($0.timeIntervalSince(quota.readAt)))) }
+                .font(.awet(12, .medium))
+                .offset(y: 38)
+        }
+    }
+
     @ViewBuilder
     private var reset: some View {
         if let resets = quota?.shown?.resetsAt, resets > model.now() {
             VStack {
                 Spacer()
                 HStack(spacing: 7) {
-                    Icon(.clock, size: 18)
+                    // The week alone: the short window has started anew and has no figure yet.
+                    Icon(quota?.session == nil ? .calendarDays : .clock, size: 18)
                     Ticking(model: model, every: 60) { Text(Fmt.duration(resets.timeIntervalSince($0))).font(.awet(16, .semibold)) }
                 }
                 .frame(height: 38)
@@ -205,6 +218,8 @@ private struct QuotaTank: View {
 
     private var label: String {
         guard let left = quota?.shown?.remaining else { return t("Kuota %@ belum kebaca", Words.short(tool)) }
-        return t("Kuota %@ sisa %@", Words.short(tool), Words.percent(left))
+        let text = t("Kuota %@ sisa %@", Words.short(tool), Words.percent(left))
+        guard let age = quota?.age(at: model.now()) else { return text }
+        return text + ", " + t("%@ lalu", Words.span(age))
     }
 }

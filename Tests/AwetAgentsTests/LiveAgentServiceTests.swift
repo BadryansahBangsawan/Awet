@@ -50,13 +50,12 @@ struct LiveAgentServiceTests {
         #expect(launcher.requests.isEmpty)
     }
 
-    @Test func staleOrMissingClaudeQuotaIsAbsent() async throws {
+    @Test func endedOrMissingClaudeQuotaIsAbsent() async throws {
         let home = try TempHome.make()
         defer { try? FileManager.default.removeItem(at: home) }
         try TempHome.installExecutable(home.appendingPathComponent(".local/bin/claude"))
-        let staleFetchedAt = (Fixtures.nowEpoch - 16 * 60) * 1000
-        try TempHome.write(home.appendingPathComponent(".claude.json"), Fixtures.claudeConfig(fetchedAtMs: staleFetchedAt))
-        let service = LiveAgentService(dependencies: makeDependencies(home: home, now: now))
+        try TempHome.write(home.appendingPathComponent(".claude.json"), Fixtures.claudeConfig(fetchedAtMs: Fixtures.nowEpoch * 1000))
+        let service = LiveAgentService(dependencies: makeDependencies(home: home, now: Date(timeIntervalSince1970: Fixtures.weeklyResetEpoch)))
 
         await service.refreshQuotas()
         #expect(service.quotas.isEmpty)
@@ -354,8 +353,14 @@ struct LiveAgentServiceTests {
         #expect(service.quotas.count == 1)
         clock.advance(61)
         sleeper.wakeAll()
+        #expect(await waitFor { service.quotas.first?.session == nil })
+        #expect(service.quotas.first?.weekly != nil, "the week goes on")
+        let week = Fixtures.weeklyResetEpoch - Fixtures.sessionResetEpoch
+        #expect(await waitFor { sleeper.sleeps == [61, week] })
+        clock.advance(week)
+        sleeper.wakeAll()
         #expect(await waitFor { service.quotas.isEmpty })
-        #expect(sleeper.sleeps == [61], "nothing left to wait for")
+        #expect(sleeper.sleeps.count == 2, "nothing left to wait for")
     }
 
     @Test func anOldCodexQuotaIsReadOnceMoreAndThenGoes() async throws {
@@ -540,6 +545,25 @@ struct LiveAgentServiceTests {
         #expect(await waitFor { service.sessions.first?.state == .done })
         await service.quotaTask?.value
         #expect(service.quotas.isEmpty)
+    }
+
+    @Test func aFigureClaudeJustRenewedIsReadAtTheNextSessionChange() async throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try TempHome.installExecutable(home.appendingPathComponent(".local/bin/claude"))
+        let config = home.appendingPathComponent(".claude.json"), watcher = FakeWatcher()
+        try TempHome.write(config, Fixtures.claudeConfig(fetchedAtMs: (Fixtures.nowEpoch - 3600) * 1000))
+        try TempHome.touch(config, modified: Date(timeIntervalSince1970: Fixtures.nowEpoch - 3600))
+        let service = LiveAgentService(dependencies: makeDependencies(home: home, watcher: watcher, now: now))
+        service.start()
+        defer { service.stop() }
+        await service.quotaTask?.value
+        #expect(service.quotas.first?.readAt == now.addingTimeInterval(-3600))
+
+        try TempHome.write(config, Fixtures.claudeConfig(fetchedAtMs: Fixtures.nowEpoch * 1000))
+        try TempHome.touch(config, modified: now)
+        watcher.fire()
+        #expect(await waitFor { service.quotas.first?.readAt == now })
     }
 
     @Test func theSessionFilesAreReadOffTheMainThread() async throws {

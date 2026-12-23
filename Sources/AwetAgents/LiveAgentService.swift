@@ -53,6 +53,8 @@ public final class LiveAgentService: AgentService {
     @ObservationIgnored private let dependencies: AgentServiceDependencies
     @ObservationIgnored private var foundPaths: [AgentTool: URL]?
     @ObservationIgnored private var refreshedAt: Date?
+    /// When Claude Code had last written its file as it was read.
+    @ObservationIgnored private var claudeWrittenAt: Date?
     @ObservationIgnored private var codex: CodexQuestion?
     @ObservationIgnored private var codexCount = 0
 
@@ -179,7 +181,8 @@ public final class LiveAgentService: AgentService {
     private func readQuotas(askingAgain: Bool) async {
         let now = dependencies.now()
         refreshedAt = now
-        let configURL = dependencies.homeDirectory.appendingPathComponent(".claude.json")
+        let configURL = claudeConfig
+        claudeWrittenAt = writtenAt(configURL)
         let claudeReader = dependencies.claudeQuotaReader
         let question = codexQuestion(now: now, again: askingAgain)
 
@@ -193,7 +196,7 @@ public final class LiveAgentService: AgentService {
     /// Only what still holds, with one wake-up for the moment the first of them no longer does.
     private func show(_ found: [AgentQuota]) {
         let now = dependencies.now()
-        let holding = found.filter { $0.end > now }
+        let holding = found.compactMap { $0.holding(at: now) }
         if quotas != holding { quotas = holding }
         expiry?.cancel()
         expiry = nil
@@ -235,8 +238,17 @@ public final class LiveAgentService: AgentService {
         return question
     }
 
+    private var claudeConfig: URL { dependencies.homeDirectory.appendingPathComponent(".claude.json") }
+
+    private func writtenAt(_ url: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+    }
+
+    /// After five minutes, or at once when Claude Code wrote its file: a new figure must not wait for the next turn.
     private func refreshQuotasIfOld() {
-        guard isRunning, let refreshedAt, dependencies.now().timeIntervalSince(refreshedAt) >= Self.quotaInterval else { return }
+        guard isRunning, let refreshedAt else { return }
+        let isOld = dependencies.now().timeIntervalSince(refreshedAt) >= Self.quotaInterval
+        guard isOld || writtenAt(claudeConfig).map({ $0 != claudeWrittenAt }) == true else { return }
         quotaTask = Task { [weak self] in await self?.refreshQuotas() }
     }
 
@@ -329,12 +341,5 @@ public final class LiveAgentService: AgentService {
             await wait(Self.recheckAfter)
             if !Task.isCancelled { self?.reloadSessions() }
         }
-    }
-}
-
-private extension AgentQuota {
-    /// From here on the number is wrong: too old, or a window has started anew.
-    var end: Date {
-        ([readAt.addingTimeInterval(ClaudeQuotaParser.maxAge)] + [session?.resetsAt, weekly?.resetsAt].compactMap { $0 }).min() ?? readAt
     }
 }

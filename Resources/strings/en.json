@@ -179,6 +179,8 @@
   "Belum kebaca": "Not read yet",
   "Bentar...": "One sec...",
   "Kuota %@ belum kebaca": "Can't read %@ quota yet",
+  ". Itu angka %@ lalu": ". That figure is %@ old",
+  "%@ lalu": "%@ ago",
   "Kuota %@ sisa %@": "%@ quota, %@ left",
   "Semua halaman lagi dimatiin.": "All pages are turned off.",
   "Pilih halaman": "Choose pages",
