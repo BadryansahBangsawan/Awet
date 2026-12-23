@@ -11,7 +11,7 @@ struct MonitorPage: View {
                 HStack(alignment: .bottom, spacing: 12) {
                     item(.cpu, vitals.cpu, Words.percent(vitals.cpu), t("Prosesor"), hot: vitals.cpu > 0.9)
                     let memory = share(vitals.memoryUsedBytes, vitals.memoryTotalBytes)
-                    item(.memoryStick, memory, Fmt.size(vitals.memoryUsedBytes).value, t("Memori"), hot: memory > 0.92)
+                    item(.memoryStick, memory, Self.memory(vitals), t("Memori"), hot: memory > 0.92)
                     if let gpu = vitals.gpu { item(.gauge, gpu, Words.percent(gpu), t("GPU"), hot: gpu > 0.95) }
                     if let heat = vitals.temperatureC {
                         item(.thermometer, (heat - 15) / 80, Fmt.celsius(heat), t("Suhu"), hot: heat > 90)
@@ -39,6 +39,9 @@ struct MonitorPage: View {
         .buttonStyle(PressStyle())
         .accessibilityLabel("\(label) \(value)")
     }
+
+    /// "9,4", in the gigabytes the memory of this Mac is counted in.
+    static func memory(_ vitals: SystemVitals) -> String { MemoryScale(total: vitals.memoryTotalBytes).size(vitals.memoryUsedBytes).value }
 
     private func share(_ part: Int64, _ whole: Int64) -> Double { whole > 0 ? Double(part) / Double(whole) : 0 }
 }

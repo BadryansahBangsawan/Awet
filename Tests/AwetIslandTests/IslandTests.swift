@@ -187,3 +187,11 @@ struct TimerTests {
         #expect(timer.minutes == 180)
     }
 }
+
+@MainActor
+struct MonitorPageTests {
+    @Test func memoryIsCountedTheWayMacOSCountsIt() {
+        let mac = SystemVitals(cpu: 0.2, memoryUsedBytes: 12 << 30, memoryTotalBytes: 16 << 30)
+        #expect(MonitorPage.memory(mac) == Fmt.number(12, digits: 1))
+    }
+}
