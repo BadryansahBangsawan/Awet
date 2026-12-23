@@ -146,8 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.mainMenu = MainMenu.make(target: self)
         statusItem?.refresh()
         window?.reload()
-        companion?.stop()
-        companion?.start()
+        companion?.reloadLanguage()
     }
 
     /// Applies the appearance preference now and after every change.

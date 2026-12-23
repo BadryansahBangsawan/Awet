@@ -27,6 +27,8 @@ public final class CompanionController {
     private var onIsland: Set<SetupOffer.ID> = []
     /// The sound that goes with news. Tests count it.
     var chime: () -> Void = { NSSound(named: "Glass")?.play() }
+    /// Touches each window before it is shown. Tests keep theirs out of sight.
+    var dress: (NSPanel) -> Void = { _ in } { didSet { talk.dress = dress } }
 
     public convenience init(services: AppServices) {
         self.init(services: services, mascotFolder: AwetResources.url("mascots"))
@@ -85,6 +87,17 @@ public final class CompanionController {
         island.models.control.sleepAgain()
         closeMascot()
         setAgents(false)
+    }
+
+    /// A new language needs new windows and nothing else: Melek, a running chat and the timer go on.
+    public func reloadLanguage() {
+        guard isStarted else { return }
+        talk.close()
+        island.close()
+        window?.hide()
+        window = nil
+        mascot?.name()
+        apply()
     }
 
     // MARK: following the services
@@ -187,6 +200,7 @@ public final class CompanionController {
         guard window == nil else { return }
         let made = IslandWindow(model: island)
         made.onFrame = { [weak self] in self?.placeTalk() }
+        dress(made.panel)
         window = made
         island.isRunning = true
     }
@@ -208,6 +222,7 @@ public final class CompanionController {
         made.onHide = { [weak self] in self?.hideMascot() }
         made.onChoose = { [weak self] in self?.openMainWindow("mascot") }
         made.onThrown = { [weak self] in self?.chat.remark(t("Aduh! Pelan-pelan dong.")) }
+        dress(made.panel)
         mascot = made
         size = services.preferences.mascotSize
         if let sheet = island.sheet { made.show(sheet: sheet) }

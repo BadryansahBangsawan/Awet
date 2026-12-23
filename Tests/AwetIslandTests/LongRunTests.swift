@@ -56,6 +56,11 @@ struct LongRunTests {
     private func controller(_ services: AppServices) -> CompanionController {
         _ = NSApplication.shared
         let controller = CompanionController(services: services, mascotFolder: AwetResources.url("mascots"), models: .fakes())
+        // Behind the desktop picture: nobody sees these windows and they take no click.
+        controller.dress = {
+            $0.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
+            $0.ignoresMouseEvents = true
+        }
         controller.chat.announce = { _ in }
         return controller
     }
@@ -73,6 +78,26 @@ struct LongRunTests {
         services.preferences.sounds = false
         controller.island.timer.onDone(5)
         #expect(chimes == 2)
+    }
+
+    @Test func aNewLanguageKeepsTheMacAwakeAndTheAgentAtWork() async throws {
+        let agents = DemoAgents()
+        agents.projectFolder = URL(fileURLWithPath: "/demo/proyek")
+        let services = services { $0.agents = agents }
+        services.preferences.placement = .both
+        let controller = controller(services)
+        controller.start()
+        defer { controller.stop() }
+        controller.island.models.control.press(.open)
+        controller.chat.draft = "rapihin kodenya"
+        controller.chat.submit()
+        await until { controller.chat.isWorking }
+        let before = try #require(controller.window)
+        controller.reloadLanguage()
+        #expect(controller.island.models.control.awake == .open)
+        #expect(controller.chat.isWorking)
+        let after = try #require(controller.window)
+        #expect(after !== before && after.isShown && !before.isShown)
     }
 
     @Test func theMascotHasANameForVoiceOverFromTheStart() throws {
