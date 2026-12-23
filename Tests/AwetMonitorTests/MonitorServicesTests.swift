@@ -335,6 +335,9 @@ struct ProtectionTests {
         let mixedCheck = ProtectionParsing.macOSUpdate(plistData: mixed, runningVersion: "macOS 26.6.2")
         #expect(mixedCheck.state == .attention)
         #expect(mixedCheck.detail == "macOS 27.3.1")
+        // The list is from before the update to the version that runs now.
+        #expect(ProtectionParsing.macOSUpdate(plistData: mixed, runningVersion: "macOS 27.3.1").state == .good)
+        #expect(ProtectionParsing.macOSUpdate(plistData: mixed, runningVersion: "macOS 27.10").state == .good)
         #expect(ProtectionParsing.macOSUpdate(plistData: nil, runningVersion: "macOS 26.6.2").state == .unknown)
         #expect(ProtectionParsing.macOSUpdate(plistData: Data("bad".utf8), runningVersion: "macOS 26.6.2").state == .unknown)
         #expect(ProtectionParsing.macOSUpdate(plistData: Data(), runningVersion: "macOS 26.6.2").state == .unknown)

@@ -50,9 +50,13 @@ enum ProtectionParsing {
               let dictionary = plist as? [String: Any],
               let updates = dictionary["RecommendedUpdates"] as? [[String: Any]]
         else { return unknown(.macOSUpdate) }
+        let running = runningVersion.replacingOccurrences(of: "macOS ", with: "")
         let systemUpdates = updates.filter { update in
-            update["MobileSoftwareUpdate"] as? Bool == true
+            let isSystem = update["MobileSoftwareUpdate"] as? Bool == true
                 || (update["Display Name"] as? String)?.hasPrefix("macOS") == true
+            // macOS writes the list only when it looks for updates, so one that is installed by now can still be in it.
+            guard isSystem, let version = update["Display Version"] as? String else { return isSystem }
+            return version.compare(running, options: .numeric) == .orderedDescending
         }
         if systemUpdates.isEmpty {
             return ProtectionCheck(kind: .macOSUpdate, state: .good, detail: runningVersion)
