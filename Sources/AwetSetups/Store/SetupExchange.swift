@@ -17,7 +17,7 @@ enum SetupExchange {
 
     static func export(_ setup: WorkSetup, home: String) throws -> Data {
         var copy = setup
-        copy.shortcut = nil
+        (copy.shortcut, copy.approvedItems) = (nil, nil)
         copy.items = setup.items.map { item in
             var item = item
             item.content = item.content.mapPaths { path in
@@ -49,7 +49,7 @@ enum SetupExchange {
         setup.automaticMayClose = false
         setup.asksBefore = true
         setup.shortcut = nil
-        setup.origin = .file(approved: false)
+        (setup.origin, setup.approvedItems) = (.file(approved: false), nil)
         return setup
     }
 }

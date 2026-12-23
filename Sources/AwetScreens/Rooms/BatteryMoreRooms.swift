@@ -29,6 +29,7 @@ enum BatteryMoreRooms {
         }
         saver(registry, "hemat-pilih", request: "saver.add") { DemoSaver() }
         saver(registry, "hemat-app", request: "saver.app.com.spotify.client") { DemoSaver() }
+        saver(registry, "hemat-app-pelan", request: "saver.app.com.hnc.Discord") { DemoSaver() }
         window(registry, "hemat-mati", page: "saver") {
             let battery = onBattery()
             battery.lowPowerModeBelow = nil

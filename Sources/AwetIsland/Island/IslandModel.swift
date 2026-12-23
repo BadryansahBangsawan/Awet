@@ -40,6 +40,8 @@ final class IslandModel {
     /// Sleeps before news leaves. Tests bring their own clock.
     @ObservationIgnored var wait: (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
     @ObservationIgnored var openMainWindow: (String) -> Void = { _ in }
+    /// Opens the chat of the mascot. False without a mascot on the screen.
+    @ObservationIgnored var openChat: () -> Bool = { false }
     /// Until the shape of the island has settled.
     @ObservationIgnored var aside = Duration.milliseconds(600)
     @ObservationIgnored var now: () -> Date = Date.init
@@ -249,12 +251,17 @@ final class IslandModel {
         open(pages.contains(page) ? .page(page) : nil)
     }
 
+    /// The app the agent runs in, else the mascot's chat, else what the island knows about it.
+    func openAgent(_ session: AgentSession) {
+        guard services.agents.open(session) || openChat() else { return open(pages.contains(.agent) ? .page(.agent) : nil) }
+        if case .news = stage { dismissNews() } else { close() }
+    }
+
     /// From the list of today's news: straight to the agent itself, or to the page that explains it.
     func openEntry(_ news: News) {
         switch news {
         case .needsYou(let session), .finished(let session, _):
-            close()
-            services.agents.open(session)
+            openAgent(session)
         case .quotaLow, .cutoffFailed, .timerDone, .watched, .ssd, .ejected, .offer: follow(news)
         }
     }

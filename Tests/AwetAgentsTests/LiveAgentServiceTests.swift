@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import Observation
 import AwetCore
 @testable import AwetAgents
 
@@ -303,6 +304,139 @@ struct LiveAgentServiceTests {
         service.open(session)
         #expect(service.chatTool == .codex)
         #expect(service.projectFolder?.path == "/home/person/project")
+    }
+
+    @Test func openBringsTheAppAroundTheSessionToTheFront() throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        // claude 900 in zsh 800 in login 700 in Terminal 600; 950 in tmux, which belongs to nobody.
+        let parents: [Int32: Int32] = [900: 800, 800: 700, 700: 600, 600: 1, 950: 940, 940: 1]
+        var shown: [Int32] = []
+        var dependencies = makeDependencies(home: home, now: now, isAlive: { $0 != 999 })
+        dependencies.sessionApp = SessionApp(parent: { parents[$0] }, show: { pid in
+            guard pid == 600 else { return false }
+            shown.append(pid)
+            return true
+        })
+        let service = LiveAgentService(dependencies: dependencies)
+        func open(_ process: Int32?) -> Bool {
+            service.open(AgentSession(id: "s", tool: .claudeCode, project: "p", folder: home, state: .working, since: now, process: process))
+        }
+        #expect(open(900) && shown == [600])
+        #expect(service.projectFolder == home)
+        #expect(!open(950), "no app around it")
+        #expect(!open(999), "closed meanwhile")
+        #expect(!open(nil), "Codex names no process")
+        #expect(shown == [600])
+    }
+
+    @Test func aSessionKnowsItsProcess() {
+        let data = Data(Fixtures.claudeSession(pid: 4242, id: "s", startedAtMs: 1, status: "busy").utf8)
+        #expect(ClaudeSessionParser.session(from: data, isAlive: { _ in true })?.process == 4242)
+    }
+
+    // MARK: Quotas that end
+
+    @Test func aQuotaGoesAtItsResetEvenWhenNothingHappens() async throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try TempHome.installExecutable(home.appendingPathComponent(".local/bin/claude"))
+        let clock = TestClock(), sleeper = Sleeper()
+        // Read a moment before the window starts anew.
+        clock.advance(Fixtures.sessionResetEpoch - Fixtures.nowEpoch - 60)
+        try TempHome.write(home.appendingPathComponent(".claude.json"), Fixtures.claudeConfig(fetchedAtMs: clock.now.timeIntervalSince1970 * 1000))
+        var dependencies = makeDependencies(home: home, clock: clock)
+        dependencies.wait = { await sleeper.sleep($0) }
+        let service = LiveAgentService(dependencies: dependencies)
+        service.start()
+        defer { service.stop(); sleeper.wakeAll() }
+        #expect(await waitFor { sleeper.sleeps == [61] })
+        #expect(service.quotas.count == 1)
+        clock.advance(61)
+        sleeper.wakeAll()
+        #expect(await waitFor { service.quotas.isEmpty })
+        #expect(sleeper.sleeps == [61], "nothing left to wait for")
+    }
+
+    @Test func anOldCodexQuotaIsReadOnceMoreAndThenGoes() async throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try TempHome.installExecutable(home.appendingPathComponent(".local/bin/codex"))
+        let launcher = FakeLauncher(), clock = TestClock(), sleeper = Sleeper()
+        var dependencies = makeDependencies(home: home, launcher: launcher, codexTimeout: 60, clock: clock)
+        dependencies.wait = { await sleeper.sleep($0) }
+        let service = LiveAgentService(dependencies: dependencies)
+        service.start()
+        defer { service.stop(); sleeper.wakeAll() }
+        await answerCodex(launcher, count: 1)
+        #expect(await waitFor { sleeper.sleeps == [901] })
+        clock.advance(901)
+        sleeper.wakeAll()
+        await answerCodex(launcher, count: 2)
+        #expect(await waitFor { sleeper.sleeps == [901, 901] })
+        #expect(service.quotas.first?.readAt == clock.now)
+        clock.advance(901)
+        sleeper.wakeAll()
+        #expect(await waitFor { service.quotas.isEmpty })
+        #expect(launcher.processes.count == 2 && sleeper.sleeps.count == 2, "no poll")
+    }
+
+    @Test func tryingAgainReallyAsksCodexAgain() async throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try TempHome.installExecutable(home.appendingPathComponent(".local/bin/codex"))
+        let launcher = FakeLauncher()
+        let service = LiveAgentService(dependencies: makeDependencies(home: home, launcher: launcher, codexTimeout: 60))
+        let failed = Task { await service.refreshQuotas() }
+        #expect(await waitFor { launcher.processes.count == 1 })
+        launcher.lastProcess?.emit(Fixtures.codexInitializeResponse)
+        launcher.lastProcess?.emit(Fixtures.codexRateLimitsError)
+        await failed.value
+        #expect(service.quotas.isEmpty)
+        let again = Task { await service.refreshQuotas(askingAgain: true) }
+        await answerCodex(launcher, count: 2)
+        await again.value
+        #expect(service.quotas.map(\.tool) == [.codex])
+    }
+
+    // MARK: Looking again
+
+    @Test func aToolInstalledWhileAwetRunsIsFoundAndFollowed() async throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let watcher = FakeWatcher()
+        let service = LiveAgentService(dependencies: makeDependencies(home: home, watcher: watcher))
+        service.start()
+        defer { service.stop() }
+        #expect(service.installedTools.isEmpty && watcher.starts == 0)
+        let changed = Counter()
+        withObservationTracking { _ = service.installedTools } onChange: { changed.increment() }
+        service.lookAgain()
+        #expect(changed.value == 0)
+        try TempHome.installExecutable(home.appendingPathComponent(".local/bin/claude"))
+        service.lookAgain()
+        #expect(service.installedTools == [.claudeCode] && watcher.starts == 1)
+        #expect(changed.value == 1, "the page draws itself again")
+        service.stop()
+        service.lookAgain()
+        #expect(watcher.starts == 1, "switched off stays off")
+    }
+
+    @Test func lookingAgainDropsAFinishedSessionWhoseProcessIsGone() async throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try TempHome.installExecutable(home.appendingPathComponent(".local/bin/claude"))
+        try TempHome.write(home.appendingPathComponent(".claude/sessions/5100.json"), Fixtures.claudeSession(
+            pid: 5100, id: "sess", cwd: home.path, startedAtMs: Fixtures.startedEpoch * 1000, status: "idle"
+        ))
+        let dead = ExitFlag()
+        let service = LiveAgentService(dependencies: makeDependencies(home: home, isAlive: { _ in dead.value == nil }))
+        service.start()
+        defer { service.stop() }
+        #expect(await waitFor { service.sessions.map(\.state) == [.done] })
+        dead.set(9)
+        service.lookAgain()
+        #expect(await waitFor { service.sessions.isEmpty })
     }
 
     @Test func nothingIsReadBeforeStartAndNothingRunsWithoutATool() throws {

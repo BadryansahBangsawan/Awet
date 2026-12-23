@@ -260,3 +260,30 @@ final class TestClock: @unchecked Sendable {
         lock.unlock()
     }
 }
+
+/// Sleeps that end when the test says so.
+final class Sleeper: @unchecked Sendable {
+    private let lock = NSLock()
+    private var sleeping: [(seconds: TimeInterval, wake: CheckedContinuation<Void, Never>)] = []
+    private var asked: [TimeInterval] = []
+
+    /// Every sleep so far, in seconds.
+    var sleeps: [TimeInterval] { lock.withLock { asked } }
+
+    func sleep(_ seconds: TimeInterval) async {
+        await withCheckedContinuation { wake in
+            lock.withLock {
+                asked.append(seconds)
+                sleeping.append((seconds, wake))
+            }
+        }
+    }
+
+    func wakeAll() {
+        let all = lock.withLock {
+            defer { sleeping = [] }
+            return sleeping
+        }
+        all.forEach { $0.wake.resume() }
+    }
+}

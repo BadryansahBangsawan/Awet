@@ -40,13 +40,16 @@ public struct AgentSession: Sendable, Equatable, Identifiable {
     public var folder: URL?
     public var state: State
     public var since: Date
-    public init(id: String, tool: AgentTool, project: String, folder: URL? = nil, state: State, since: Date) {
+    /// The process it runs in. nil when the tool does not say, as Codex.
+    public var process: Int32?
+    public init(id: String, tool: AgentTool, project: String, folder: URL? = nil, state: State, since: Date, process: Int32? = nil) {
         self.id = id
         self.tool = tool
         self.project = project
         self.folder = folder
         self.state = state
         self.since = since
+        self.process = process
     }
 }
 
@@ -68,9 +71,17 @@ public protocol AgentService: AnyObject, Observable {
     var projectFolder: URL? { get set }
     func start()
     func stop()
-    func refreshQuotas() async
+    /// `askingAgain` skips the answer that is kept from a moment ago: the user pressed "Coba lagi".
+    func refreshQuotas(askingAgain: Bool) async
+    /// Someone looks: finds tools that were installed or removed since, and sessions that ended without a trace.
+    func lookAgain()
     func send(_ prompt: String) -> AsyncStream<ChatEvent>
     func answer(_ permissionID: String, allow: Bool)
     func cancelChat()
-    func open(_ session: AgentSession)
+    /// Chooses its tool and folder for the chat and brings the app it runs in to the front. False when there is no such app.
+    func open(_ session: AgentSession) -> Bool
+}
+
+extension AgentService {
+    public func refreshQuotas() async { await refreshQuotas(askingAgain: false) }
 }

@@ -105,6 +105,27 @@ struct ListTests {
         #expect(bench.service.setups.isEmpty)
     }
 
+    @Test func `a good file that cannot be stored says why`() throws {
+        defer { bench.clean() }
+        let data = try SetupExchange.export(WorkSetup(name: "Ngoding"), home: "/Users/tes")
+        try Data().write(to: bench.folder)
+        #expect(throws: SetupFileError.notStored(t("Setup-nya gagal disimpan. Cek ruang disk, terus coba lagi."))) {
+            try bench.service.importFile(data)
+        }
+        bench.service.clearError()
+        #expect(bench.service.lastError == nil)
+    }
+
+    @Test func `undo is over once it is forgotten`() async {
+        defer { bench.clean() }
+        let setup = bench.save("Ngoding")
+        await bench.service.delete(setup.id)
+        bench.service.forgetDeleted()
+        #expect(bench.service.deleted == nil)
+        bench.service.undoDelete()
+        #expect(bench.service.setups.isEmpty)
+    }
+
     // MARK: Recording and templates
 
     @Test func `recording takes apps, Finder folders, tabs from browsers that allow it, and window places`() async {

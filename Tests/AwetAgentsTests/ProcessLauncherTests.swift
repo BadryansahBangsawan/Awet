@@ -70,4 +70,26 @@ struct ProcessLauncherTests {
             return parts[0]
         }
     }
+
+    /// `codex` from npm is a script that asks `env` for `node`, and an app started from Finder has only the folders of the system.
+    /// Links to programs of the system stand in for both: macOS checks a program written just now before its first start, which
+    /// takes seconds on a busy Mac.
+    @Test func aScriptFindsTheProgramBesideIt() async throws {
+        let home = try TempHome.make()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let tool = home.appendingPathComponent("tool"), runtime = "awet-runtime-\(UUID().uuidString)"
+        try FileManager.default.createSymbolicLink(at: tool, withDestinationURL: URL(fileURLWithPath: "/usr/bin/env"))
+        try FileManager.default.createSymbolicLink(
+            at: home.appendingPathComponent(runtime), withDestinationURL: URL(fileURLWithPath: "/usr/bin/true"))
+        let exited = ExitFlag()
+        let process = try POSIXProcessLauncher().launch(
+            ProcessRequest(executable: tool, arguments: [runtime], cwd: nil), onLine: { _ in }, onExit: { exited.set($0) })
+        #expect(await waitFor { exited.value != nil })
+        #expect(exited.value == 0 && !process.isRunning)
+    }
+
+    @Test func thePathHasTheUsualFoldersOnce() {
+        let path = POSIXProcessLauncher.path(for: URL(fileURLWithPath: "/opt/homebrew/bin/codex"), inherited: "/usr/bin:/bin")
+        #expect(path == "/opt/homebrew/bin:/usr/bin:/bin:/usr/local/bin")
+    }
 }

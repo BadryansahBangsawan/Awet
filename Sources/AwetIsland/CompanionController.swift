@@ -39,6 +39,7 @@ public final class CompanionController {
         chat = ChatModel(services: services)
         talk = TalkWindows(chat: chat)
         island.openMainWindow = { [weak self] in self?.openMainWindow($0) }
+        island.openChat = { [weak self] in self?.openChat() ?? false }
         chat.openMainWindow = { [weak self] in self?.openMainWindow($0) }
         chat.pickFolder = { await FolderPicker.pick() }
         chat.onTrick = { [weak self] in self?.mascot?.perform($0) }
@@ -266,6 +267,12 @@ public final class CompanionController {
                 self?.openSetup(id)
             }
         }
+    }
+
+    private func openChat() -> Bool {
+        guard mascot != nil, !watch.isAway, !watch.isFullScreen else { return false }
+        chat.openField()
+        return true
     }
 
     // MARK: setups

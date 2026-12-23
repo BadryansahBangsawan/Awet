@@ -39,7 +39,7 @@ private struct SaverContent: View {
                 .frame(height: 286 + spare)
                 .overlay(alignment: .topLeading) { controls(below) }
             SaverShelf(
-                saver: services.saver, isCharging: isCharging, width: roomSize.width,
+                saver: services.saver, isCharging: status.runsOnCharger, width: roomSize.width,
                 open: { shownApp = $0.bundleID }, add: { showsPicker = true })
         }
         .overlay(alignment: .bottom) { BatteryNotice(battery: battery) }
@@ -52,7 +52,7 @@ private struct SaverContent: View {
         .modalCard(
             isPresented: Binding(get: { shownApp != nil }, set: { if !$0 { shownApp = nil } }), width: SaverAppCard.width
         ) {
-            SaverAppCard(bundleID: shownApp ?? "", isCharging: isCharging) { shownApp = nil }.services(services)
+            SaverAppCard(bundleID: shownApp ?? "", isCharging: status.runsOnCharger) { shownApp = nil }.services(services)
         }
         .task(id: Watched(isVisible: isWindowVisible, apps: services.saver.apps.map(\.id))) {
             if isWindowVisible { await services.saver.refresh() }
@@ -83,9 +83,6 @@ private struct SaverContent: View {
         var isVisible: Bool
         var apps: [String]
     }
-
-    /// Running on the battery alone, which is when the listed apps are slowed.
-    private var isCharging: Bool { status.reading.adapterConnected && status.phase != .batteryOnly }
 
     private func refresh() {
         guard isWindowVisible else { return }

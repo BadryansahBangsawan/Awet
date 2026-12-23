@@ -19,14 +19,15 @@ struct SetupEditorView: View {
             shelf.frame(height: 132)
             triggers
             let active = flow.setups.activeID == setup.id
+            let works = active || SetupEdit.canOpen(setup)
             PillButton(
                 active ? t("Selesai") : t("Buka %@", setup.name), icon: active ? .square : .play, width: .infinity, height: 52,
                 isBusy: flow.isPlanning
             ) {
                 Task { if active { await flow.finish() } else { await flow.start(setup.id) } }
             }
-            .disabled(setup.items.isEmpty)
-            .opacity(setup.items.isEmpty ? 0.45 : 1)
+            .disabled(!works)
+            .opacity(works ? 1 : 0.45)
         }
         .dropDestination(for: URL.self) { urls, _ in
             let new = urls.compactMap(SetupEdit.item(from:))

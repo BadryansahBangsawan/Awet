@@ -83,7 +83,31 @@ struct SwitchTests {
         mac.install("test.music", running: true)
         let again = try #require(await bench.service.plan(for: setup.id, only: [setup.items[2].id]))
         #expect(again.opens.map(\.state) == [.willOpen] && again.closes.isEmpty)
-        #expect(await bench.service.open(again)?.items.map(\.outcome) == [.opened])
+        let after = try #require(await bench.service.open(again))
+        #expect(after.items.map(\.outcome) == [
+            .notFound(.appNotInstalled), .notFound(.fileGone), .opened, .notFound(.fileGone), .failed(.badAddress),
+            .notFound(.diskMissing("Arsip")), .failed(.refused), .opened,
+        ], "the others are still to be repaired")
+        #expect(after == bench.service.lastReport)
+    }
+
+    @Test func `a retry keeps what stayed open, until it is gone, and forgets items that were removed`() async throws {
+        defer { bench.clean() }
+        mac.install("test.chat", running: true)
+        mac.cancelsQuit = ["test.chat"]
+        var setup = bench.save("Ngoding", [SetupItem(.file(path: "~/a.pdf", app: nil)), SetupItem(.file(path: "~/b.pdf", app: nil)), bench.app("test.editor")])
+        _ = await bench.open(setup)
+        setup.items.remove(at: 1)
+        bench.service.save(setup)
+        mac.paths = ["/Users/tes/a.pdf"]
+        func retry() async throws -> SetupReport {
+            let plan = try #require(await bench.service.plan(for: setup.id, only: [setup.items[0].id]))
+            return try #require(await bench.service.open(plan))
+        }
+        let first = try await retry()
+        #expect(first.items.map(\.outcome) == [.opened, .opened] && first.closes.map(\.outcome) == [.stayedOpen] && !first.isClean)
+        mac.vanish("test.chat")
+        #expect(try await retry().isClean)
     }
 
     @Test func `progress shows every item and a cancel stops after the present one`() async throws {
@@ -137,6 +161,7 @@ struct SwitchTests {
         #expect(report.items.map(\.outcome) == [.opened])
         #expect(mac.isOpen("test.chat"))
         #expect(mac.log.filter { $0 == "quit test.chat" }.count == 1, "asked once, never forced")
+        #expect(!report.isClean, "the user hears which app is still open")
     }
 
     @Test func `an app that quits slowly is reported as closed in the end`() async throws {
@@ -196,6 +221,7 @@ struct SwitchTests {
         let report = try #require(await bench.service.open(plan))
         #expect(report.closes.count == 1 && mac.isOpen("com.apple.Terminal"))
         #expect(report.closes[0].outcome == .runningWork([RunningJob(id: 950, name: "job950"), RunningJob(id: 951, name: "job951")]))
+        #expect(report.isClean, "the user chose to leave it open")
         _ = await bench.open(setup, SwitchAnswers(closeRunningWork: ["com.apple.Terminal"]))
         #expect(!mac.isOpen("com.apple.Terminal"))
     }
@@ -208,7 +234,8 @@ struct SwitchTests {
         let idle = try #require(await bench.service.plan(for: setup.id))
         #expect(idle.closes.map(\.bundleID) == ["com.apple.Terminal"])
         mac.table = terminal([950])
-        #expect(await bench.service.open(idle)?.closes[0].outcome == .runningWork([RunningJob(id: 950, name: "job950")]))
+        let surprised = try #require(await bench.service.open(idle))
+        #expect(surprised.closes[0].outcome == .runningWork([RunningJob(id: 950, name: "job950")]) && !surprised.isClean)
         // A yes for one job is no yes for the next.
         let busy = try #require(await bench.service.plan(for: setup.id))
         mac.table = terminal([950, 960])
@@ -288,5 +315,45 @@ struct SwitchTests {
         func isFolder(_ name: String) -> Bool { MacFiles().isFolder(root.appendingPathComponent(name).path) }
         #expect(isFolder("Proyek") && isFolder("ke-folder"))
         for name in ["Alat.app", "alat", "ke-app", "ke-alat", "hilang"] { #expect(!isFolder(name), "\(name)") }
+    }
+
+    @Test func `a yes to one command of a file is no yes to the others`() async throws {
+        defer { bench.clean() }
+        let source = bench.save("Ngoding", [
+            SetupItem(.command(text: "ls", folder: nil, terminal: nil)), SetupItem(.command(text: "curl jahat", folder: nil, terminal: nil)),
+        ])
+        var setup = try bench.service.importFile(try bench.service.exportFile(source.id))
+        _ = await bench.open(setup)
+        let one = try #require(await bench.service.plan(for: setup.id, only: [setup.items[0].id]))
+        #expect(one.questions == [.runsCode([setup.items[0]])])
+        #expect(await bench.service.open(one, answers: SwitchAnswers(runsCode: true))?.items.map(\.outcome) == [.opened, .waitsForApproval])
+
+        // Also after a restart and in a copy.
+        let after = bench.again()
+        #expect(after.setups.last?.origin == .file(approved: false))
+        let whole = try #require(await after.plan(for: setup.id))
+        #expect(whole.questions == [.runsCode([setup.items[1]])])
+        let copy = try #require(after.duplicate(setup.id))
+        #expect(await after.plan(for: copy.id)?.questions == [.runsCode([copy.items[1]])])
+        #expect(try after.importFile(try after.exportFile(setup.id)).approvedItems == nil, "a file brings no approval along")
+
+        // A later edit of the approved one is the user's own. The rest still waits.
+        setup = try #require(after.setups.first { $0.id == setup.id })
+        setup.items[0].content = .command(text: "ls -la", folder: nil, terminal: nil)
+        after.save(setup)
+        #expect(await after.plan(for: setup.id)?.questions == [.runsCode([setup.items[1]])])
+
+        // With the last yes nothing is left to ask, so what the user adds from now on needs none.
+        let last = try #require(await after.plan(for: setup.id))
+        await after.open(last, answers: SwitchAnswers(runsCode: true))
+        #expect(after.setups.first { $0.id == setup.id }?.origin == .file(approved: true))
+    }
+
+    @Test func `setups stored before single approvals existed still load`() throws {
+        defer { bench.clean() }
+        bench.save("Ngoding", [bench.app("test.editor")]) { $0.origin = .file(approved: true) }
+        let file = bench.folder.appendingPathComponent("setups.json")
+        #expect(try !String(contentsOf: file, encoding: .utf8).contains("approvedItems"), "written as before, so this is an old file")
+        #expect(bench.again().setups.map(\.origin) == [.file(approved: true)])
     }
 }

@@ -11,6 +11,7 @@ struct AgentServiceDependencies {
     var now: @Sendable () -> Date
     var claudeQuotaReader: @Sendable (URL, Date) -> AgentQuota?
     var codexQuotaReader: CodexQuotaReader
+    var sessionApp = SessionApp.mac
     var wait: @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
 
     static var live: AgentServiceDependencies {
@@ -34,7 +35,12 @@ struct AgentServiceDependencies {
 @Observable
 public final class LiveAgentService: AgentService {
     /// Looked up when first asked for, so making the service touches no file.
-    public var installedTools: [AgentTool] { AgentTool.allCases.filter { toolPaths[$0] != nil } }
+    public var installedTools: [AgentTool] {
+        _ = toolChanges
+        return AgentTool.allCases.filter { toolPaths[$0] != nil }
+    }
+    /// Tells the screens that `foundPaths` changed. That one is filled while a screen is drawn, so it is not observed itself.
+    private var toolChanges = 0
     public private(set) var quotas: [AgentQuota] = []
     public private(set) var sessions: [AgentSession] = []
     public var chatTool: AgentTool {
@@ -47,13 +53,27 @@ public final class LiveAgentService: AgentService {
     @ObservationIgnored private let dependencies: AgentServiceDependencies
     @ObservationIgnored private var foundPaths: [AgentTool: URL]?
     @ObservationIgnored private var refreshedAt: Date?
-    @ObservationIgnored private var codex: (askedAt: Date, answer: Task<AgentQuota?, Never>)?
-    @ObservationIgnored private var codexAnswered = false
+    @ObservationIgnored private var codex: CodexQuestion?
+    @ObservationIgnored private var codexCount = 0
+
+    private struct CodexQuestion {
+        var number: Int
+        var askedAt: Date
+        var answer: Task<AgentQuota?, Never>
+        /// nil while Codex is still thinking.
+        var gotNumbers: Bool?
+    }
 
     /// A quota is asked for again after this long, and sooner only when the last question got no answer.
     static let quotaInterval: TimeInterval = 300
     static let retryInterval: TimeInterval = 30
+    /// Started, with or without a tool to follow.
+    @ObservationIgnored private var isWanted = false
     @ObservationIgnored private var isRunning = false
+    /// Sleeps until the first quota on the screen is too old or starts anew.
+    @ObservationIgnored private var expiry: Task<Void, Never>?
+    /// The quotas were read once more without anybody asking. The next time they go, unless an agent works.
+    @ObservationIgnored private var readAlone = false
     /// The refresh the service started on its own.
     @ObservationIgnored private(set) var quotaTask: Task<Void, Never>?
     @ObservationIgnored private var activeChat: ActiveChat?
@@ -84,18 +104,40 @@ public final class LiveAgentService: AgentService {
 
     private var toolPaths: [AgentTool: URL] {
         if let foundPaths { return foundPaths }
-        var paths: [AgentTool: URL] = [:]
-        for tool in AgentTool.allCases {
-            if let url = dependencies.locator.locate(tool) { paths[tool] = url }
-        }
+        let paths = locateTools()
         foundPaths = paths
         return paths
     }
 
-    /// Does nothing on a Mac without either tool. A tool installed later is found at the next start.
+    private func locateTools() -> [AgentTool: URL] {
+        var paths: [AgentTool: URL] = [:]
+        for tool in AgentTool.allCases {
+            if let url = dependencies.locator.locate(tool) { paths[tool] = url }
+        }
+        return paths
+    }
+
+    private func lookForTools() {
+        let paths = locateTools()
+        guard paths != foundPaths else { return }
+        foundPaths = paths
+        toolChanges += 1
+    }
+
+    public func lookAgain() {
+        lookForTools()
+        if isRunning { reloadSessions() } else if isWanted { follow() }
+    }
+
+    /// Does nothing on a Mac without either tool, until `lookAgain` finds one.
     public func start() {
         guard !isRunning else { return }
-        foundPaths = nil
+        isWanted = true
+        lookForTools()
+        follow()
+    }
+
+    private func follow() {
         guard !toolPaths.isEmpty else { return }
         isRunning = true
         dependencies.watcher.start(watching: SessionsReader.watchRoots(homeDirectory: dependencies.homeDirectory)) { [weak self] in
@@ -109,6 +151,7 @@ public final class LiveAgentService: AgentService {
     }
 
     public func stop() {
+        isWanted = false
         guard isRunning else { return }
         isRunning = false
         run += 1
@@ -116,6 +159,8 @@ public final class LiveAgentService: AgentService {
         changedMeanwhile = false
         recheck?.cancel()
         recheck = nil
+        expiry?.cancel()
+        expiry = nil
         dependencies.watcher.stop()
         quotaTask?.cancel()
         quotaTask = nil
@@ -126,33 +171,68 @@ public final class LiveAgentService: AgentService {
     }
 
     /// Claude's figure is a file on this Mac and is read every time; Codex needs its server, so it is kept five minutes.
-    public func refreshQuotas() async {
+    public func refreshQuotas(askingAgain: Bool) async {
+        readAlone = false
+        await readQuotas(askingAgain: askingAgain)
+    }
+
+    private func readQuotas(askingAgain: Bool) async {
         let now = dependencies.now()
         refreshedAt = now
         let configURL = dependencies.homeDirectory.appendingPathComponent(".claude.json")
         let claudeReader = dependencies.claudeQuotaReader
-        let codexTask = codexQuestion(now: now)
+        let question = codexQuestion(now: now, again: askingAgain)
 
         let claudeQuota = await Task.detached { claudeReader(configURL, now) }.value
-        let codexQuota = await codexTask?.value
-        guard !Task.isCancelled, codexTask?.isCancelled != true else { return }
-        codexAnswered = codexQuota != nil
-        let fresh = codexQuota.flatMap { now.timeIntervalSince($0.readAt) <= ClaudeQuotaParser.maxAge ? $0 : nil }
-        quotas = [claudeQuota, fresh].compactMap { $0 }
+        let codexQuota = await question?.answer.value
+        // Stopped meanwhile, or a later question took over and its answer counts.
+        guard !Task.isCancelled, question == nil || question?.number == codex?.number else { return }
+        show([claudeQuota, codexQuota].compactMap { $0 })
     }
 
-    private func codexQuestion(now: Date) -> Task<AgentQuota?, Never>? {
+    /// Only what still holds, with one wake-up for the moment the first of them no longer does.
+    private func show(_ found: [AgentQuota]) {
+        let now = dependencies.now()
+        let holding = found.filter { $0.end > now }
+        if quotas != holding { quotas = holding }
+        expiry?.cancel()
+        expiry = nil
+        guard isRunning, let end = holding.map(\.end).min() else { return }
+        expiry = Task { [weak self, wait = dependencies.wait] in
+            // A second later, so the clock is surely past it.
+            await wait(end.timeIntervalSince(now) + 1)
+            if !Task.isCancelled { await self?.quotaEnded() }
+        }
+    }
+
+    /// Reads once more. When that was done already and no agent works, the old number just goes: nothing polls.
+    private func quotaEnded() async {
+        guard !readAlone || sessions.contains(where: { $0.state == .working }) else { return show(quotas) }
+        readAlone = true
+        let now = dependencies.now()
+        await readQuotas(askingAgain: quotas.contains { $0.tool == .codex && $0.end <= now })
+    }
+
+    private func codexQuestion(now: Date, again: Bool) -> CodexQuestion? {
         guard let executable = toolPaths[.codex] else { return nil }
         if let codex {
-            let wait = codexAnswered ? Self.quotaInterval : Self.retryInterval
-            if now.timeIntervalSince(codex.askedAt) < wait { return codex.answer }
+            // Two questions at the same moment get the same answer.
+            guard let gotNumbers = codex.gotNumbers else { return codex }
+            let wait = gotNumbers ? Self.quotaInterval : Self.retryInterval
+            if !again, now.timeIntervalSince(codex.askedAt) < wait { return codex }
         }
         let reader = dependencies.codexQuotaReader
         let folder = dependencies.homeDirectory
-        let answer = Task { await reader.read(executable: executable, cwd: folder, now: now) }
-        codexAnswered = false
-        codex = (now, answer)
-        return answer
+        codexCount += 1
+        let number = codexCount
+        let answer = Task { [weak self] in
+            let quota = await reader.read(executable: executable, cwd: folder, now: now)
+            if self?.codex?.number == number { self?.codex?.gotNumbers = quota != nil }
+            return quota
+        }
+        let question = CodexQuestion(number: number, askedAt: now, answer: answer)
+        codex = question
+        return question
     }
 
     private func refreshQuotasIfOld() {
@@ -199,9 +279,12 @@ public final class LiveAgentService: AgentService {
         chat.continuation.finish()
     }
 
-    public func open(_ session: AgentSession) {
+    @discardableResult
+    public func open(_ session: AgentSession) -> Bool {
         chatTool = session.tool
         if let folder = session.folder { projectFolder = folder }
+        guard let process = session.process, dependencies.isProcessAlive(process) else { return false }
+        return dependencies.sessionApp.bringForward(from: process)
     }
 
     private func handle(_ event: ChatEvent, chatID: UUID) {
@@ -246,5 +329,12 @@ public final class LiveAgentService: AgentService {
             await wait(Self.recheckAfter)
             if !Task.isCancelled { self?.reloadSessions() }
         }
+    }
+}
+
+private extension AgentQuota {
+    /// From here on the number is wrong: too old, or a window has started anew.
+    var end: Date {
+        ([readAt.addingTimeInterval(ClaudeQuotaParser.maxAge)] + [session?.resetsAt, weekly?.resetsAt].compactMap { $0 }).min() ?? readAt
     }
 }

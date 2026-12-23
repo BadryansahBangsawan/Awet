@@ -18,7 +18,8 @@ enum ClaudeSessionParser {
             project: folder.lastPathComponent,
             folder: folder,
             state: state(status: root["status"] as? String),
-            since: promptedAt ?? startedAt
+            since: promptedAt ?? startedAt,
+            process: pid
         )
     }
 

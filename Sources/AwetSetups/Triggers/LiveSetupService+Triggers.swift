@@ -144,10 +144,26 @@ extension LiveSetupService {
         }
     }
 
-    /// At most one setup opens by itself. Everything else at the same moment, or during a switch, becomes an offer.
     private func fire(_ calls: [Call]) {
+        guard let active = calls.first(where: { $0.setup.id == activeID })?.setup else { return start(calls) }
+        // "Selesai" is easily forgotten, and the setup stays the active one for days. It is open while one of its apps runs.
+        Task { [weak self] in
+            guard let self else { return }
+            let isOpen = await self.isOpen(active)
+            self.start(calls, closed: isOpen ? nil : active.id)
+        }
+    }
+
+    private func isOpen(_ setup: WorkSetup) async -> Bool {
+        let apps = await planner.apps(of: setup), running = await outside.apps.running()
+        return apps.contains { app in running.contains { $0.app.isSameApp(as: app) } }
+    }
+
+    /// At most one setup opens by itself. Everything else at the same moment, or during a switch, becomes an offer.
+    /// - Parameter closed: the active setup when none of its apps runs any more.
+    private func start(_ calls: [Call], closed: UUID? = nil) {
         var mayOpen = run == nil
-        for call in calls where call.setup.id != activeID && run?.setup.id != call.setup.id {
+        for call in calls where (call.setup.id != activeID || call.setup.id == closed) && run?.setup.id != call.setup.id {
             if call.trigger.start == .atOnce, !call.late, mayOpen {
                 mayOpen = false
                 Task { [weak self] in await self?.openByItself(call) }
@@ -164,7 +180,10 @@ extension LiveSetupService {
 
     private func openByItself(_ call: Call) async {
         // A dock brings a display and a disk moments apart, and both may start the same setup.
-        func isOpenAlready() -> Bool { activeID == call.setup.id || run?.setup.id == call.setup.id }
+        let last = lastReport
+        func isOpenAlready() -> Bool {
+            run?.setup.id == call.setup.id || activeID == call.setup.id && lastReport?.setupID == call.setup.id && lastReport != last
+        }
         guard var plan = await plan(for: call.setup.id, only: nil), !isOpenAlready() else { return }
         let others = plan.closes
         // Closing waits for a yes, unless the user allowed it for this setup. Running work always waits.

@@ -87,4 +87,13 @@ struct CloseOfferTests {
         #expect(service.offers.isEmpty)
         #expect(await service.accept(offer.id) == nil)
     }
+
+    @Test func `an app that does not close is named in the report`() async throws {
+        defer { done() }
+        let (_, offer) = try await openedByItself()
+        mac.cancelsQuit = ["test.chat"]
+        let report = await service.open(try #require(await service.accept(offer.id)))
+        #expect(report?.isClean == false)
+        #expect(service.lastReport?.closes.map(\.app.bundleID) == ["test.chat"] && service.lastReport?.items.count == 1)
+    }
 }

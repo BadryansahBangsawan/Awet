@@ -34,7 +34,8 @@ struct Switcher: Sendable {
             // A yes covers the jobs the user saw, nothing that started later.
             let agreed = shown[id].map { jobs in yes.contains(id) && Set(work.jobs.map(\.id)).isSubset(of: jobs.map(\.id)) && (!work.unsure || jobs.isEmpty) }
             guard agreed ?? work.isIdle else {
-                results.append(SetupReport.Closed(app: app, outcome: .runningWork(work.jobs)))
+                results.append(SetupReport.Closed(
+                    app: app, outcome: .runningWork(work.jobs), wasDeclined: shown[id] != nil && !yes.contains(id)))
                 continue
             }
             for process in processes { await outside.apps.quit(process.pid) }
@@ -52,12 +53,12 @@ struct Switcher: Sendable {
         return results
     }
 
-    /// Some apps need longer to quit than Awet waits. By the end of the switch they may be gone.
+    /// Some apps need longer to quit than Awet waits, or are closed by hand. By now they may be gone.
     func lookAgain(at closes: [SetupReport.Closed]) async -> [SetupReport.Closed] {
-        guard closes.contains(where: { $0.outcome == .stayedOpen }) else { return closes }
+        guard closes.contains(where: { $0.outcome != .closed }) else { return closes }
         let running = await outside.apps.running()
         return closes.map { close in
-            guard close.outcome == .stayedOpen, !running.contains(where: { $0.app.isSameApp(as: close.app) }) else { return close }
+            guard close.outcome != .closed, !running.contains(where: { $0.app.isSameApp(as: close.app) }) else { return close }
             return SetupReport.Closed(app: close.app, outcome: .closed)
         }
     }

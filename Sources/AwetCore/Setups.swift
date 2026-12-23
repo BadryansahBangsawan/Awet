@@ -8,7 +8,7 @@ import Observation
 // 2. Show the plan when `plan.needsConfirmation`, collect the user's choices in `SwitchAnswers`.
 // 3. `await open(plan, answers:)` does it. Meanwhile `run` holds the progress of every item.
 // 4. The returned report (also `lastReport`) names what is missing. Repair the item with `save`, then open again with
-//    `plan(for:only:)` holding the ids of the items that failed.
+//    `plan(for:only:)` holding the ids of the items that failed. Its report still holds the rest of the last one.
 // 5. `await finish()` is "Selesai": the Mac mode goes back to the values from before.
 //
 // Triggers fill `offers`. Show the first one; answer it with `accept` or `dismiss`.
@@ -179,6 +179,9 @@ public struct WorkSetup: Codable, Sendable, Equatable, Identifiable {
     public var automaticMayClose: Bool
     public var shortcut: SetupShortcut?
     public var origin: Origin
+    /// The items of a setup from a file that got their own yes while the whole setup has none. By id, so a later edit on this
+    /// Mac stays the user's own. nil in setups stored before this existed.
+    public var approvedItems: Set<UUID>?
 
     public init(
         id: UUID = UUID(), name: String, symbol: String = "square.grid.2x2", items: [SetupItem] = [],
@@ -198,6 +201,9 @@ public struct WorkSetup: Codable, Sendable, Equatable, Identifiable {
         self.shortcut = shortcut
         self.origin = origin
     }
+
+    /// False: this item waits for a yes when it can run code.
+    public func isApproved(_ item: UUID) -> Bool { origin != .file(approved: false) || approvedItems?.contains(item) == true }
 }
 
 // MARK: - Before a switch
@@ -244,14 +250,18 @@ public struct SwitchPlan: Sendable, Equatable {
     public var questions: [Question]
     /// The yes to "Tutup yang lain?": the setup is open already, so this only closes apps. nil for a real switch.
     public var closeOffer: SetupOffer.ID?
+    /// Only some items, once more: the outcome belongs to the report that is there already.
+    public var isRetry: Bool
     public init(
-        setup: WorkSetup, opens: [Opening], closes: [AppReference] = [], questions: [Question] = [], closeOffer: SetupOffer.ID? = nil
+        setup: WorkSetup, opens: [Opening], closes: [AppReference] = [], questions: [Question] = [], closeOffer: SetupOffer.ID? = nil,
+        isRetry: Bool = false
     ) {
         self.setup = setup
         self.opens = opens
         self.closes = closes
         self.questions = questions
         self.closeOffer = closeOffer
+        self.isRetry = isRetry
     }
     /// False: go straight to `open`.
     public var needsConfirmation: Bool {
@@ -267,7 +277,7 @@ public struct SwitchAnswers: Sendable, Equatable {
     public var keepOpen: Set<String>
     /// Bundle ids of apps with running work that may be closed anyway. Covers only the jobs the plan showed.
     public var closeRunningWork: Set<String>
-    /// Yes to `runsCode`. Remembered for this setup.
+    /// Yes to `runsCode`. Remembered for the items the question named, and for the whole setup once every one of them was named.
     public var runsCode: Bool
     public init(keepOpen: Set<String> = [], closeRunningWork: Set<String> = [], runsCode: Bool = false) {
         self.keepOpen = keepOpen
@@ -349,10 +359,14 @@ public struct SetupReport: Sendable, Equatable {
         public var id: String { app.bundleID }
         public var app: AppReference
         public var outcome: CloseOutcome
-        public init(app: AppReference, outcome: CloseOutcome) {
+        /// The plan asked about the work in it and got no yes, so it is open because the user wants it.
+        public var wasDeclined: Bool
+        public init(app: AppReference, outcome: CloseOutcome, wasDeclined: Bool = false) {
             self.app = app
             self.outcome = outcome
+            self.wasDeclined = wasDeclined
         }
+        public var isProblem: Bool { outcome != .closed && !wasDeclined }
     }
     public enum Windows: Sendable, Equatable {
         case nothingToPlace
@@ -383,7 +397,23 @@ public struct SetupReport: Sendable, Equatable {
         self.automatic = automatic
     }
     public var problems: [Item] { items.filter(\.outcome.isProblem) }
-    public var isClean: Bool { problems.isEmpty && modeProblems.isEmpty && windows != .noPermission }
+    /// Windows that found no place do not count: an app that comes back with fewer windows than it had is normal, and
+    /// there is nothing to repair.
+    public var isClean: Bool {
+        problems.isEmpty && modeProblems.isEmpty && windows != .noPermission && !closes.contains(where: \.isProblem)
+    }
+
+    /// This report after some of its items were opened again. What went wrong with the others stays.
+    public func merged(with retry: SetupReport, of setup: WorkSetup) -> SetupReport {
+        var merged = retry
+        merged.items = setup.items.compactMap { item in
+            retry.items.first { $0.id == item.id } ?? items.first { $0.id == item.id }
+        }
+        merged.closes = closes.filter { old in !retry.closes.contains { $0.app.isSameApp(as: old.app) } } + retry.closes
+        // A retry that was stopped, or a setup without places, looked at no window.
+        if retry.windows == .nothingToPlace, !setup.layouts.allSatisfy(\.places.isEmpty) { merged.windows = windows }
+        return merged
+    }
 }
 
 // MARK: - Offers
@@ -460,7 +490,11 @@ public struct SetupRecording: Sendable, Equatable {
     }
 }
 
-public enum SetupFileError: Error, Sendable, Equatable { case notASetup, newerVersion, unreadable }
+public enum SetupFileError: Error, Sendable, Equatable {
+    case notASetup, newerVersion, unreadable
+    /// The file is fine, but the setup could not be stored. The reason, in words for the user.
+    case notStored(String)
+}
 
 // MARK: - Service
 
@@ -479,10 +513,12 @@ public protocol SetupService: AnyObject, Observable {
     var keptApps: [AppReference] { get }
     var permissions: [SetupPermission: PermissionState] { get }
     var surroundings: Surroundings { get }
-    /// The last deleted setup, until `undoDelete` or the next change.
+    /// The last deleted setup, until `undoDelete`, `forgetDeleted` or the next change.
     var deleted: WorkSetup? { get }
     /// Last action that failed, in words for the user.
     var lastError: String? { get }
+    /// The user has read it.
+    func clearError()
 
     /// Adds a new setup at the end or replaces the one with the same id. False when it could not be stored.
     @discardableResult func save(_ setup: WorkSetup) -> Bool
@@ -493,6 +529,8 @@ public protocol SetupService: AnyObject, Observable {
     /// Deleting the active setup first gives the Mac mode back.
     func delete(_ id: UUID) async
     func undoDelete()
+    /// The time to undo is over.
+    func forgetDeleted()
     func setKeptApps(_ apps: [AppReference])
 
     /// Ngoding, Kuliah, Bengkel, Meeting, each with installed apps only. Not stored until saved.

@@ -94,8 +94,7 @@ struct NewsView: View {
         switch news {
         case .needsYou(let s), .finished(let s, _):
             IconButton(icon: .arrowUpRight, tip: t("Buka agent"), prominent: true) {
-                model.services.agents.open(s)
-                model.dismissNews()
+                model.openAgent(s)
             }
         case .cutoffFailed:
             IconButton(icon: .rotateCcw, tip: t("Coba lagi"), prominent: true) {

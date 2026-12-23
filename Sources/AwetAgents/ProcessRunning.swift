@@ -58,6 +58,15 @@ struct LineBuffer: Sendable {
 
 /// Spawns directly with an argument list (no shell) in its own session, so the whole process group can be killed.
 final class POSIXProcessLauncher: ProcessLauncher {
+    /// An app started from Finder has only the folders of the system. A tool from npm is a script that looks for `node`, which
+    /// lies beside it or in one of the usual two.
+    static func path(for executable: URL, inherited: String?) -> String {
+        let folders = [executable.deletingLastPathComponent().path] + (inherited ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init)
+            + ToolLocator.defaultSystemFolders.map(\.path)
+        var seen = Set<String>()
+        return folders.filter { seen.insert($0).inserted }.joined(separator: ":")
+    }
+
     func launch(
         _ request: ProcessRequest,
         onLine: @escaping @Sendable (String) -> Void,
@@ -95,8 +104,13 @@ final class POSIXProcessLauncher: ProcessLauncher {
         let argv: [UnsafeMutablePointer<CChar>?] = argvStrings.map { strdup($0) } + [nil]
         defer { for pointer in argv { free(pointer) } }
 
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = Self.path(for: request.executable, inherited: environment["PATH"])
+        let envp: [UnsafeMutablePointer<CChar>?] = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        defer { for pointer in envp { free(pointer) } }
+
         var pid: pid_t = 0
-        let spawnCode = posix_spawn(&pid, request.executable.path, &actions, &attributes, argv, environ)
+        let spawnCode = posix_spawn(&pid, request.executable.path, &actions, &attributes, argv, envp)
         guard spawnCode == 0 else {
             close(stdinPipe[0]); close(stdinPipe[1])
             close(stdoutPipe[0]); close(stdoutPipe[1])
