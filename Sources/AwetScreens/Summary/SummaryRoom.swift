@@ -7,6 +7,9 @@ enum SummaryRoom {
     static func register(in registry: RoomRegistry) {
         registry.add(.summary) { SummaryPage() }
         registry.snapshot("ringkas-baterai", room: .summary, request: "battery")
+        registry.snapshot("ringkas-keran", room: .summary, request: "battery") {
+            Demo.services(battery: DemoBattery(level: 46, watts: 0, phase: .adapterOnly, mode: .adapterOnly))
+        }
         registry.snapshot("ringkas-disk", room: .summary, request: "disk")
         registry.snapshot("ringkas-lebar", room: .summary, request: "battery", size: CGSize(width: 1280, height: 900))
         registry.snapshot("ringkas-tanpa-baterai", room: .summary, request: "disk") {

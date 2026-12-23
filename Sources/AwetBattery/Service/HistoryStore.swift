@@ -68,11 +68,13 @@ package final class HistoryStore: @unchecked Sendable {
         lock.withLock { allEvents().filter { $0.date >= date } }
     }
 
-    /// Where to go on copying from. What a wrong clock dated in the future does not count.
+    /// Where to go on copying from. What a wrong clock dated in the future does not count, nor what the app wrote
+    /// itself: the helper may hold older events that were not copied yet.
     func newestDates(before now: Date) -> (sample: Date?, event: Date?) {
         lock.withLock {
             let sample = months().reversed().lazy.compactMap { self.read($0).map(\.date).filter { $0 <= now }.max() }.first
-            return (sample, allEvents().map(\.date).filter { $0 <= now }.max())
+            let copied = allEvents().filter { !BatteryEvent.Kind.choices.contains($0.kind) }
+            return (sample, copied.map(\.date).filter { $0 <= now }.max())
         }
     }
 

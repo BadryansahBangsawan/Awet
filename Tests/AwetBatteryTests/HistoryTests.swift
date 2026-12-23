@@ -54,6 +54,14 @@ import Testing
         #expect(store.events(since: start) == events)
     }
 
+    /// The app writes a choice at once and copies the helper's events once a minute.
+    @Test func aChoiceOfTheUserDoesNotHideOlderEventsOfTheHelper() {
+        let store = HistoryStore(folder: folder), now = Date()
+        store.add(BatteryEvent(date: now - 100, kind: .limitReached, level: 80))
+        store.add(BatteryEvent(date: now - 10, kind: .tapClosed, level: 80))
+        #expect(store.newestDates(before: now).event.map { abs($0.timeIntervalSince(now - 100)) < 1 } == true)
+    }
+
     @Test func forgetsAfterThirteenMonths() {
         let store = HistoryStore(folder: folder)
         store.add(BatteryEvent(date: start, kind: .plugged, level: 50))

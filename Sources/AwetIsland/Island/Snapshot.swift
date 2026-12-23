@@ -5,7 +5,7 @@ import SwiftUI
 extension CompanionController {
     /// Named states with fixed data, for comparing with the design. Nothing is shown on screen.
     public static let snapshotNames = [
-        "closed", "closed-codex", "closed-unread", "closed-empty", "working", "finished", "needs-you", "quota-low", "cutoff-failed", "quota", "monitor", "battery", "battery-none", "music", "cleaning", "cleaning-old", "cleaning-locked",
+        "closed", "closed-codex", "closed-unread", "closed-empty", "working", "finished", "needs-you", "quota-low", "cutoff-failed", "tap-closed", "quota", "monitor", "battery", "battery-none", "music", "cleaning", "cleaning-old", "cleaning-locked",
         "timer", "notifications", "notifications-empty", "calendar", "calendar-empty", "calendar-ask",
         "calendar-denied", "downloads", "downloads-idle", "downloads-empty", "downloads-denied",
         "sound", "sound-muted", "sound-screen", "sound-none",
@@ -57,6 +57,7 @@ private struct SnapshotScene: View {
             }
             agents.quotas.removeLast()
         case "cutoff-failed": battery.status?.phase = .stillCharging
+        case "tap-closed": battery.status?.phase = .adapterOnly
         case "battery-none": battery.status = nil
         default: break
         }
@@ -100,6 +101,7 @@ private struct SnapshotScene: View {
         case "needs-you", "mascot-bubble": model.announce(facts.waiting.map(News.needsYou))
         case "quota-low": model.announce([.quotaLow(.codex, remaining: 0.18, resetsAt: Demo.now.addingTimeInterval(2880))])
         case "cutoff-failed": model.announce([.cutoffFailed])
+        case "tap-closed": model.announce([.tapClosed(percent: 46)])
         case "quota": model.open(.page(.agent))
         case "watch-news": model.announce([.watched(WatchNews(id: UUID(), kind: .down, name: "toko.example.com"))])
         case "all", "all-pages": model.open(.all)

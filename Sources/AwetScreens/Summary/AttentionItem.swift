@@ -6,6 +6,8 @@ enum AttentionItem: Equatable, Identifiable {
     case helperMissing
     case diskAccess
     case cutoffFailed
+    /// Plugged in, and nothing goes into the battery because the user closed its tap.
+    case tapClosed
     case updates([AppInfo])
     case rule(ChargeRule, isActive: Bool)
     case protection(ProtectionCheck)
@@ -19,6 +21,7 @@ enum AttentionItem: Equatable, Identifiable {
         case .helperMissing: "helper"
         case .diskAccess: "disk"
         case .cutoffFailed: "cutoff"
+        case .tapClosed: "tap"
         case .updates: "updates"
         case .rule: "rule"
         case .protection(let check): "protection.\(check.kind.rawValue)"
@@ -33,6 +36,7 @@ enum AttentionItem: Equatable, Identifiable {
         var list: [AttentionItem] = []
         let status = services.battery.status
         if status?.phase == .stillCharging { list.append(.cutoffFailed) }
+        if status?.phase == .adapterOnly { list.append(.tapClosed) }
         if status?.phase == .helperMissing { list.append(.helperMissing) }
         if !services.cleanup.hasDiskAccess { list.append(.diskAccess) }
         let found = services.apps.updates.value

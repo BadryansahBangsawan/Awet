@@ -51,6 +51,42 @@ struct NotificationRulesTests {
         #expect(kinds(&rules, [at(20, false), at(30, true)]) == [.helperOutdated])
     }
 
+    private func closed(_ seconds: Double, _ phase: ChargePhase = .adapterOnly, percent: Int = 46) -> NotificationFacts {
+        var facts = facts(seconds, phase, mode: .adapterOnly, percent: percent)
+        facts.resume = 70
+        return facts
+    }
+
+    @Test func aClosedTapIsToldWhenTheChargerComesBack() {
+        var rules = NotificationRules()
+        // The user closed it a moment ago and knows.
+        #expect(kinds(&rules, [closed(0), closed(60)]) == [])
+        #expect(kinds(&rules, [closed(100, .unplugged), closed(200), closed(260)]) == [.tapClosed])
+        #expect(kinds(&rules, [closed(300, .unplugged), closed(400)]) == [.tapClosed])
+    }
+
+    @Test func aClosedTapWaitsUntilSomeoneLooks() {
+        var rules = NotificationRules()
+        var locked = closed(20)
+        locked.isAway = true
+        #expect(kinds(&rules, [closed(0, .unplugged), locked, locked]) == [])
+        #expect(kinds(&rules, [closed(80), closed(140)]) == [.tapClosed])
+    }
+
+    @Test func aForgottenTapIsToldOnceAlsoAfterARelaunch() {
+        var first = NotificationRules()
+        #expect(kinds(&first, [closed(0), closed(7100)]) == [])
+        var second = NotificationRules(memory: first.memory)
+        #expect(kinds(&second, [closed(7200), closed(7300), closed(20_000)]) == [.tapClosed])
+        // Opened and closed again: the two hours start again.
+        #expect(kinds(&second, [facts(20_100, .charging(to: 80)), closed(20_200), closed(27_000)]) == [])
+    }
+
+    @Test func aClosedTapSaysNothingWhereTheBatteryWouldRestAnyway() {
+        var rules = NotificationRules()
+        #expect(kinds(&rules, [closed(0, .unplugged, percent: 75), closed(10, percent: 75), closed(9000, percent: 75)]) == [])
+    }
+
     @Test func aShortStillChargingSaysNothing() {
         var rules = NotificationRules()
         let list = [facts(0, .stillCharging), facts(30, .holding(at: 80)), facts(70, .stillCharging), facts(100, .stillCharging)]

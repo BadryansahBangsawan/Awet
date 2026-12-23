@@ -160,6 +160,9 @@ enum SearchCatalog {
             setting("excluded", t("Dilewati"), .folderX, ["Excluded", "Exclusions", "Pengecualian", "Ignore"]),
             setting("history", t("Riwayat kuras"), .scrollText, ["Cleaning history", "Catatan"]),
             setting("version", t("Versi Awet"), .refreshCw, ["Version", "About", "Tentang", "Update Awet"]),
+            SearchTarget(
+                id: "settings.report", title: t("Laporan masalah"), word: t("Setelan"), look: .solid(.copy), room: .settings,
+                page: "update", aliases: ["Report", "Problem", "Bug", "Crash", "Error", "Laporan", "Support"]),
             setting("uninstall", t("Copot Awet"), .trash2, ["Uninstall Awet", "Hapus Awet", "Remove Awet"]),
             SearchTarget(
                 id: "settings.licenses", title: t("Lisensi"), word: t("Setelan"), look: .solid(.fileText), room: .settings,

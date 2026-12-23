@@ -73,6 +73,7 @@ struct BatteryFaceTests {
         #expect(normal.map(\.id) == ["updates", "rule", "protection.firewall"])
         let trouble = AttentionItem.top(Demo.services(battery: DemoBattery(phase: .stillCharging)))
         #expect(trouble.first == .cutoffFailed && trouble.count == 3)
+        #expect(AttentionItem.top(Demo.services(battery: DemoBattery(phase: .adapterOnly, mode: .adapterOnly))).first == .tapClosed)
     }
 
     @Test func flowStopsByItself() {

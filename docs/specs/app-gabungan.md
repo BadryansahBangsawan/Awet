@@ -131,7 +131,8 @@ because Pairdraw refuses links above 10,000 nodes in a file).
 | Restore after a mistake | Must-have | everything but caches goes to the Trash, "Balikin" for cleaning and uninstalling |
 | Removal of Awet itself | Must-have | "Copot Awet", `RemovalTests`, `Packaging/UNINSTALL.md` |
 | Data format changes | Must-have | new fields are optional; a file that cannot be read is kept aside |
-| Reports of faults | Must-have | a report to copy (`Salin laporan`), battery data only. Nothing is sent by itself |
+| Reports of faults | Must-have | a report of the whole app to copy: Setelan > Versi, the Help menu or search ("Salin laporan masalah"). States, counts and the last crashes, no names or paths (`ProblemReportTests`). A battery fault offers the battery part alone. Nothing is sent by itself |
+| A battery that stays empty by mistake is told | Must-have | "Keran baterai ketutup" on Ringkas; on the island, else as a notification, when the charger comes back or two hours after the tap was closed; `aClosedTapIsToldWhenTheChargerComesBack` |
 | Backup of work setups | Must-have | export and import of a setup as a file |
 | Release and rollback from the docs | Must-have | `docs/releasing.md` |
 | Licences | Must-have | `THIRD-PARTY-NOTICES.md`, Setelan > Lisensi |

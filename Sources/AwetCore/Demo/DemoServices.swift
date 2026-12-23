@@ -91,7 +91,7 @@ public final class DemoBattery: BatteryService {
     }
     public func events(since: Date) async -> [BatteryEvent] {
         [BatteryEvent(date: Demo.at(2, 40), kind: .chargedToFull, level: 100), BatteryEvent(date: Demo.at(7, 0), kind: .ruleStarted, level: 80),
-         BatteryEvent(date: Demo.at(9, 12), kind: .resumed, level: 70), BatteryEvent(date: Demo.at(13, 5), kind: .heatPaused, level: 62, temperatureC: 41),
+         BatteryEvent(date: Demo.at(8, 5), kind: .tapClosed, level: 70), BatteryEvent(date: Demo.at(9, 12), kind: .resumed, level: 70), BatteryEvent(date: Demo.at(13, 5), kind: .heatPaused, level: 62, temperatureC: 41),
          BatteryEvent(date: Demo.at(14, 20), kind: .limitReached, level: 80)]
     }
     public func installHelper() async { status?.phase = .charging(to: settings.limit) }

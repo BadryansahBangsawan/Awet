@@ -14,6 +14,12 @@ public protocol SettingsHooks: AnyObject {
     /// Deletes Awet.app, its preferences, history and caches, then quits. The helper and the login item are already gone.
     func removeAwet() async throws
     func revealAwet()
+    /// The state of the whole app as text, without private data. Nil when the app offers none.
+    func problemReport() async -> String?
+}
+
+extension SettingsHooks {
+    public func problemReport() async -> String? { nil }
 }
 
 public struct SettingsHookError: LocalizedError, Sendable {
@@ -26,8 +32,14 @@ public struct SettingsHookError: LocalizedError, Sendable {
 public final class SystemSettingsHooks: SettingsHooks {
     public static let shared = SystemSettingsHooks()
     private let remove: (@MainActor () async throws -> Void)?
+    private let report: (@MainActor () async -> String)?
 
-    public init(remove: (@MainActor () async throws -> Void)? = nil) { self.remove = remove }
+    public init(remove: (@MainActor () async throws -> Void)? = nil, report: (@MainActor () async -> String)? = nil) {
+        self.remove = remove
+        self.report = report
+    }
+
+    public func problemReport() async -> String? { await report?() }
 
     /// Only a real Awet.app can be a login item; a build run from a terminal never registers itself.
     private var isApp: Bool { Bundle.main.bundleURL.pathExtension == "app" }

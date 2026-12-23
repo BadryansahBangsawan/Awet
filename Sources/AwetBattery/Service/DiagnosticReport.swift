@@ -23,7 +23,7 @@ enum DiagnosticReport {
             lines.append("phase: \(status.phase.logName), mode: \(status.mode.rawValue), limit: \(status.effectiveLimit), resume: \(status.effectiveResume)")
         }
         lines.append(RunLog.header + RunLog.line(look.sample, observed: ControlState(), state: nil, at: Date()))
-        lines += events.suffix(30).map {
+        lines += events.sorted { $0.date < $1.date }.suffix(30).map {
             "\($0.date.formatted(.iso8601)) \($0.kind.rawValue) at \(String(format: "%.1f", $0.level))%"
         }
         if let error { lines.append("error: \(error)") }

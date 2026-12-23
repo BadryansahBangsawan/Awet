@@ -45,6 +45,7 @@ struct NewsView: View {
     private var mark: some View {
         switch news {
         case .cutoffFailed: IslandVessel(.batteryMedium, size: 54, level: (model.services.battery.status?.reading.level ?? 90) / 100, color: Ink.float)
+        case .tapClosed(let percent): IslandVessel(.batteryMedium, size: 54, level: Double(percent) / 100, color: Ink.float)
         case .timerDone: IslandVessel(.timer, size: 54, level: 1)
         case .watched(let news): IslandVessel(.eye, size: 54, level: 0.7, color: news.kind == .down ? Ink.float : Ink.water)
         case .ssd(let notice): IslandVessel(.hardDrive, size: 54, level: 0.7, color: notice.kind.isTrouble ? Ink.float : Ink.water)
@@ -75,6 +76,8 @@ struct NewsView: View {
                 }
             case .cutoffFailed:
                 Text(t("Harusnya berhenti di %d%%", model.services.battery.status?.effectiveLimit ?? 80))
+            case .tapClosed(let percent):
+                Text(t("%d%%, nggak diisi walau dicolok", percent))
             case .timerDone(let minutes):
                 Text(t("%d menit", minutes))
             case .watched(let news):
@@ -106,6 +109,11 @@ struct NewsView: View {
                 }
             }
             .opacity(retrying ? 0.5 : 1)
+        case .tapClosed:
+            IconButton(icon: .zap, tip: t("Buka keran baterai"), prominent: true) {
+                model.dismissNews()
+                Task { await model.services.battery.setMode(.normal) }
+            }
         case .quotaLow, .timerDone, .watched:
             IconButton(icon: .x, tip: t("Tutup"), prominent: true) { model.dismissNews() }
         case .ssd, .ejected:
@@ -134,6 +142,7 @@ extension News {
         switch self {
         case .needsYou(let s): t("%@ butuh kamu", s.project)
         case .cutoffFailed: t("Masih ngecas")
+        case .tapClosed: t("Keran baterai ketutup")
         case .finished: t("Selesai")
         case .quotaLow(let tool, let left, _): t("Kuota %@ tinggal %@", Words.short(tool), Words.percent(left))
         case .timerDone: t("Timer selesai")

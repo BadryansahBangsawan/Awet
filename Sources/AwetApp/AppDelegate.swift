@@ -107,7 +107,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard !isDemo, let sender = SystemNoticeSender(onOpen: { [weak self] in self?.openNotice($0, subject: $1) }) else { return }
         let watcher = NotificationWatcher(
             services: services, sender: sender, freeBytes: { Volume.space()?.freeBytes },
-            isInFront: { NSApp.isActive && NSApp.windows.contains { $0.isKeyWindow } })
+            isInFront: { NSApp.isActive && NSApp.windows.contains { $0.isKeyWindow } },
+            tellTapClosed: { [weak self] in self?.companion?.tellTapClosed(percent: $0) == true })
         notices = watcher
         watcher.start()
         Composition.followStorage(services, sender: sender) { [weak self] in self?.companion?.tell($0) == true }
@@ -187,13 +188,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func copyReport(_ item: NSMenuItem) {
         Task {
-            let text = await services.battery.diagnosticReport()
+            let text = await ProblemReport(services: services).text()
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
             open(nil)
             let alert = NSAlert()
             alert.messageText = t("Laporan disalin")
-            alert.informativeText = t("Tempel di pesan kamu. Nggak ada data pribadi di dalamnya.")
+            alert.informativeText = t("Isinya keadaan Awet, tanpa nama kamu, app, atau file. Tempel di pesan kamu.")
             window?.present(alert)
         }
     }

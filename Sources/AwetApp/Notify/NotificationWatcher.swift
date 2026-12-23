@@ -1,4 +1,5 @@
 import AwetCore
+import AwetUI
 import Foundation
 import Observation
 
@@ -10,6 +11,8 @@ final class NotificationWatcher {
     private let defaults: UserDefaults
     private let freeBytes: () -> Int64?
     private let isInFront: () -> Bool
+    /// The island says it. False when there is none in sight.
+    private let tellTapClosed: (Int) -> Bool
     private var rules: NotificationRules
     private var wasEnabled: Bool
     private var clock: Task<Void, Never>?
@@ -22,13 +25,14 @@ final class NotificationWatcher {
 
     init(
         services: AppServices, sender: any NoticeSender, defaults: UserDefaults = .standard,
-        freeBytes: @escaping () -> Int64?, isInFront: @escaping () -> Bool
+        freeBytes: @escaping () -> Int64?, isInFront: @escaping () -> Bool, tellTapClosed: @escaping (Int) -> Bool = { _ in false }
     ) {
         self.services = services
         self.sender = sender
         self.defaults = defaults
         self.freeBytes = freeBytes
         self.isInFront = isInFront
+        self.tellTapClosed = tellTapClosed
         let saved = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(NotificationMemory.self, from: $0) }
         rules = NotificationRules(memory: saved ?? NotificationMemory())
         wasEnabled = services.preferences.notifications
@@ -59,8 +63,10 @@ final class NotificationWatcher {
         if free.map({ now.timeIntervalSince($0.readAt) >= Self.diskAge }) ?? true { free = (freeBytes(), now) }
         let facts = NotificationFacts(
             now: now, phase: battery?.phase, mode: battery?.mode ?? .normal, percent: battery?.reading.percent ?? 0,
+            resume: battery?.effectiveResume ?? 0,
             isHelperOutdated: services.battery.helperUpdateAvailable,
             updateVersion: services.updater.availableVersion, freeBytes: free?.bytes, isInFront: isInFront(),
+            isAway: ScreenPresence.shared.isAway,
             offers: services.setups.offers.filter { $0.expires > now }, isCompanionOff: services.preferences.placement == .off,
             report: services.setups.lastReport, weekly: services.cleanup.lastScheduledClean)
         let before = rules.memory
@@ -69,7 +75,11 @@ final class NotificationWatcher {
             defaults.set(data, forKey: Self.key)
         }
         // With notifications off the memory still moves on, so turning them on does not replay old news.
-        if services.preferences.notifications { notices.forEach(sender.send) }
+        for notice in notices {
+            // The island says it with a button that opens the tap, and it works without a permission.
+            if notice.kind == .tapClosed, tellTapClosed(facts.percent) { continue }
+            if services.preferences.notifications { sender.send(notice) }
+        }
     }
 
     private func observe() {

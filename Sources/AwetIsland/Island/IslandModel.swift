@@ -259,7 +259,7 @@ final class IslandModel {
         switch news {
         case .ssd, .ejected: return leave(for: "mac:ssd")
         case .offer(let offer, _): return leave(for: offer.request)
-        case .needsYou, .finished, .quotaLow, .cutoffFailed, .timerDone, .watched: page = news.page ?? .agent
+        case .needsYou, .finished, .quotaLow, .cutoffFailed, .tapClosed, .timerDone, .watched: page = news.page ?? .agent
         }
         open(pages.contains(page) ? .page(page) : nil)
     }
@@ -275,7 +275,7 @@ final class IslandModel {
         switch news {
         case .needsYou(let session), .finished(let session, _):
             openAgent(session)
-        case .quotaLow, .cutoffFailed, .timerDone, .watched, .ssd, .ejected, .offer: follow(news)
+        case .quotaLow, .cutoffFailed, .tapClosed, .timerDone, .watched, .ssd, .ejected, .offer: follow(news)
         }
     }
 

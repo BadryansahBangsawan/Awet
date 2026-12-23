@@ -5,6 +5,8 @@ import Foundation
 enum News: Equatable, Identifiable {
     case needsYou(AgentSession)
     case cutoffFailed
+    /// Plugged in, but the battery gets nothing: its tap is still closed.
+    case tapClosed(percent: Int)
     case finished(AgentSession, worked: TimeInterval)
     case quotaLow(AgentTool, remaining: Double, resetsAt: Date?)
     case timerDone(minutes: Int)
@@ -18,6 +20,7 @@ enum News: Equatable, Identifiable {
         switch self {
         case .needsYou(let s): "needs-\(s.id)"
         case .cutoffFailed: "cutoff"
+        case .tapClosed: "tap"
         case .finished(let s, _): "done-\(s.id)"
         case .quotaLow(let tool, _, _): "quota-\(tool.rawValue)"
         case .timerDone: "timer"
@@ -31,7 +34,7 @@ enum News: Equatable, Identifiable {
     /// Seconds before the island closes again by itself.
     var stay: TimeInterval {
         switch self {
-        case .needsYou, .cutoffFailed: 14
+        case .needsYou, .cutoffFailed, .tapClosed: 14
         case .finished: 6
         case .quotaLow: 8
         case .watched, .ssd: 10
@@ -46,7 +49,7 @@ enum News: Equatable, Identifiable {
         switch self {
         case .needsYou: 0
         case .cutoffFailed: 1
-        case .timerDone, .ejected: 2
+        case .timerDone, .ejected, .tapClosed: 2
         case .ssd, .watched: 3
         case .finished: 4
         case .quotaLow: 5
@@ -66,7 +69,7 @@ enum News: Equatable, Identifiable {
     var page: IslandPage? {
         switch self {
         case .needsYou, .finished, .quotaLow: .agent
-        case .cutoffFailed: .battery
+        case .cutoffFailed, .tapClosed: .battery
         case .timerDone: .timer
         case .watched: .watch
         case .ssd, .ejected, .offer: nil
@@ -78,6 +81,7 @@ enum News: Equatable, Identifiable {
         switch self {
         case .needsYou(let s): facts.waiting.contains { $0.id == s.id }
         case .cutoffFailed: facts.phase == .stillCharging
+        case .tapClosed: facts.phase == .adapterOnly
         case .offer(let offer, _): facts.offers.contains { $0.offer.id == offer.id }
         default: true
         }

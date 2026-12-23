@@ -1,3 +1,4 @@
+import AppKit
 import AwetCore
 import AwetUI
 import SwiftUI
@@ -5,7 +6,9 @@ import SwiftUI
 /// Terbaru: the running version and a way to look for a newer one.
 struct UpdatePage: View {
     @Environment(\.services) private var services: AppServices
+    @Environment(\.settingsHooks) private var hooks: (any SettingsHooks)?
     @Environment(\.roomSize) private var roomSize: CGSize
+    @State private var copied = false
 
     var body: some View {
         let updater = services.updater
@@ -19,14 +22,31 @@ struct UpdatePage: View {
         ) {
             Vessel(.refreshCw, size: 130, level: next != nil ? 20 : canCheck ? 90 : 0, color: next == nil ? .water : .float)
         } actions: {
-            // The updater opens its own window with progress and errors.
-            if canCheck {
-                PillButton(next == nil ? t("Cek update") : t("Pasang update"), icon: next == nil ? .refreshCw : .download, width: 220) {
-                    updater.check()
+            HStack(spacing: 10) {
+                // The updater opens its own window with progress and errors.
+                if canCheck {
+                    PillButton(next == nil ? t("Cek update") : t("Pasang update"), icon: next == nil ? .refreshCw : .download, width: 220) {
+                        updater.check()
+                    }
                 }
+                PillButton(
+                    copied ? t("Udah disalin") : t("Salin laporan masalah"), icon: copied ? .check : .copy, look: .card, width: 220,
+                    action: copy)
+                    .tip(t("Salin laporan masalah"), t("Isinya keadaan Awet, tanpa nama kamu, app, atau file. Nggak dikirim ke mana-mana."))
             }
         }
         .frame(width: roomSize.width, height: roomSize.height)
         .roomHeader { BackHeader(title: t("Versi")) }
+    }
+
+    private func copy() {
+        guard !copied else { return }
+        Task {
+            guard let report = await hooks?.problemReport() else { return }
+            NSPasteboard.general.clearContents()
+            copied = NSPasteboard.general.setString(report, forType: .string)
+            try? await Task.sleep(for: .seconds(2))
+            copied = false
+        }
     }
 }

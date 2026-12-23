@@ -201,6 +201,9 @@ public struct BatterySample: Codable, Sendable, Equatable {
 public struct BatteryEvent: Codable, Sendable, Equatable, Identifiable {
     public enum Kind: String, Codable, Sendable {
         case limitReached, resumed, heatPaused, chargedToFull, ruleStarted, unplugged, plugged, cutoffFailed, calibration
+        /// What the user chose. Written by the app, because the helper keeps no events of it.
+        case tapClosed, adapterCut, fillStarted, backToNormal
+        public static let choices: Set<Kind> = [.tapClosed, .adapterCut, .fillStarted, .backToNormal]
     }
     public var id: UUID
     public var date: Date

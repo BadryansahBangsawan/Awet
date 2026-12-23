@@ -103,6 +103,10 @@ final class ChatModel {
             say(t("Baterainya masih ngecas padahal harusnya berhenti."), actions: open(t("Coba lagi")) {
                 Task { await services.battery.retryCutoff() }
             }, about: news)
+        case .tapClosed(let percent):
+            say(t("Baterainya %d%% dan nggak diisi walau dicolok. Kerannya ketutup.", percent), actions: open(t("Buka keran")) {
+                Task { await services.battery.setMode(.normal) }
+            }, about: news)
         case .finished(let session, let worked): say(t("%@ beres! %@.", session.project, Words.span(worked)), about: news)
         case .quotaLow(let tool, let left, let resets):
             let wait = resets?.timeIntervalSince(now()) ?? 0

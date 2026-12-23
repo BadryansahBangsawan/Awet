@@ -18,6 +18,10 @@ struct HistoryMark: Identifiable, Equatable {
         case .plugged: .plug
         case .cutoffFailed: .triangleAlert
         case .calibration: .rotateCcw
+        case .tapClosed: .batteryMedium
+        case .adapterCut: .plug
+        case .fillStarted: .arrowUpToLine
+        case .backToNormal: .check
         }
     }
 
@@ -32,6 +36,10 @@ struct HistoryMark: Identifiable, Equatable {
         case .plugged: t("Dicolok")
         case .cutoffFailed: t("Gagal nyetop cas")
         case .calibration: t("macOS kalibrasi")
+        case .tapClosed: t("Keran baterai ditutup")
+        case .adapterCut: t("Pakai baterai")
+        case .fillStarted: t("Penuhi sampai 100%")
+        case .backToNormal: t("Balik ke batas biasa")
         }
     }
 

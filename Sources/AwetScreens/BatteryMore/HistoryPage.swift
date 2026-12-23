@@ -170,13 +170,17 @@ private struct EventTile: View {
         case .plugged: .plug
         case .cutoffFailed: .shieldAlert
         case .calibration: .rotateCcw
+        case .tapClosed: .batteryMedium
+        case .adapterCut: .plug
+        case .fillStarted: .zap
+        case .backToNormal: .checkCheck
         }
     }
 
     private var level: Double {
         switch event.kind {
         case .heatPaused: 60
-        case .unplugged: 0
+        case .unplugged, .tapClosed, .adapterCut: 0
         case .chargedToFull, .plugged: 100
         default: event.level
         }

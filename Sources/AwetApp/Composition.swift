@@ -76,12 +76,13 @@ enum Composition {
     /// remove itself. The island's monitor and agent readers are started by the pages that show them.
     static func settingsHooks(_ services: AppServices, demo: Bool, stopWork: @escaping () -> Void) -> any SettingsHooks {
         guard !demo else { return DemoSettingsHooks() }
-        guard Bundle.main.bundleURL.pathExtension == "app" else { return SystemSettingsHooks.shared }
+        let report: @MainActor () async -> String = { await ProblemReport(services: services).text() }
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return SystemSettingsHooks(report: report) }
         let removal = AwetRemoval.live(services) {
             stopWork()
             stop(services)
         }
-        return SystemSettingsHooks { try await removal.run() }
+        return SystemSettingsHooks(remove: { try await removal.run() }, report: report)
     }
 
     /// The menu bar popover.
@@ -101,4 +102,5 @@ private final class DemoSettingsHooks: SettingsHooks {
     func setOpensAtLogin(_ on: Bool) { opensAtLogin = on }
     func removeAwet() {}
     func revealAwet() {}
+    func problemReport() async -> String? { "Awet demo" }
 }

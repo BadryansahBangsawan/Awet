@@ -3,7 +3,7 @@ import AwetScreens
 import Foundation
 
 enum NoticeKind: String, CaseIterable, Sendable {
-    case cutoffFailed, helperLost, helperOutdated, limitReached, chargedToFull, heatPaused, conflict, update, diskFull
+    case cutoffFailed, tapClosed, helperLost, helperOutdated, limitReached, chargedToFull, heatPaused, conflict, update, diskFull
     case ssdBudget, ssdWriting, ssdSpace, ssdKeptMounted, ssdRemount, setupOffer, setupClose, setupTrouble, weeklyClean
 
     init(_ storage: StorageNotice.Kind) {
@@ -19,7 +19,7 @@ enum NoticeKind: String, CaseIterable, Sendable {
     /// Where a click on the notification goes.
     var place: (room: Room, page: String?) {
         switch self {
-        case .cutoffFailed, .helperLost, .limitReached, .chargedToFull, .heatPaused, .conflict: (.battery, "now")
+        case .cutoffFailed, .tapClosed, .helperLost, .limitReached, .chargedToFull, .heatPaused, .conflict: (.battery, "now")
         case .helperOutdated: (.settings, "battery")
         case .update: (.settings, "update")
         case .diskFull, .weeklyClean: (.cleanup, "clean")
@@ -52,12 +52,16 @@ struct NotificationFacts: Equatable {
     var phase: ChargePhase?
     var mode: PowerMode = .normal
     var percent: Int = 0
+    /// Below this level the battery would be charging now.
+    var resume: Int = 0
     /// The app was updated, its helper was not.
     var isHelperOutdated = false
     var updateVersion: String?
     var freeBytes: Int64?
     /// The user is looking at Awet.
     var isInFront = false
+    /// The screen is locked or asleep: what is said now is not seen.
+    var isAway = false
     var offers: [SetupOffer] = []
     /// No island and no mascot: offers have only macOS to speak for them.
     var isCompanionOff = false
@@ -80,6 +84,11 @@ struct NotificationMemory: Codable, Equatable {
     var saidHelperOutdated: Bool?
     var seenOffers: [UUID]?
     var reportDate: Date?
+    /// Since when the battery tap is closed.
+    var tapClosedSince: Date?
+    var saidTapClosed: Bool?
+    /// The charger was away since the tap was closed, so a charger now means that the battery should fill.
+    var tapIsDue: Bool?
 }
 
 /// Turns changes of state into the few things worth interrupting for.
@@ -96,6 +105,8 @@ struct NotificationRules {
     private static let conflictFor: TimeInterval = 60
     /// A heat pause this long after the last one is a new episode.
     private static let heatGap: TimeInterval = 600
+    /// Whoever closed the tap knows it at first, and has forgotten it some hours later.
+    private static let tapForgottenAfter: TimeInterval = 2 * 3600
     /// Decimal, as Finder counts.
     private static let lowDisk: Int64 = 10_000_000_000
 
@@ -131,6 +142,8 @@ struct NotificationRules {
                 kind: .cutoffFailed, title: t("Masih ngecas"),
                 body: t("Baterai tetap keisi padahal harusnya berhenti. Cek di Awet atau cabut chargernya.")))
         }
+
+        closedTap(facts, phase, into: &notices)
 
         lostSince = phase == .helperMissing ? lostSince ?? facts.now : nil
         if lostSince != nil, memory.helperSeen, !memory.saidHelperLost {
@@ -189,6 +202,25 @@ struct NotificationRules {
         } else {
             conflictSince = nil
         }
+    }
+
+    /// The battery stays where it is while its tap is closed. That is what the user asked for, until they plug in again
+    /// to charge, or forget it.
+    private mutating func closedTap(_ facts: NotificationFacts, _ phase: ChargePhase, into notices: inout [Notice]) {
+        guard facts.mode == .adapterOnly else {
+            (memory.tapClosedSince, memory.saidTapClosed, memory.tapIsDue) = (nil, nil, nil)
+            return
+        }
+        let since = memory.tapClosedSince ?? facts.now
+        memory.tapClosedSince = since
+        if phase == .unplugged { (memory.saidTapClosed, memory.tapIsDue) = (nil, true) }
+        guard phase == .adapterOnly, facts.percent < facts.resume, memory.saidTapClosed != true, !facts.isAway,
+              memory.tapIsDue == true || facts.now.timeIntervalSince(since) >= Self.tapForgottenAfter
+        else { return }
+        (memory.saidTapClosed, memory.tapIsDue) = (true, nil)
+        notices.append(Notice(
+            kind: .tapClosed, title: t("Keran baterai ketutup"),
+            body: t("Baterai %@%% dan nggak diisi walau dicolok. Klik buat buka kerannya.", "\(facts.percent)")))
     }
 
     private mutating func setups(_ facts: NotificationFacts, into notices: inout [Notice]) {

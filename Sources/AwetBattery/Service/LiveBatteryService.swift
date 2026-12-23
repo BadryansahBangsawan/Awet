@@ -24,6 +24,7 @@ public final class LiveBatteryService: BatteryService {
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var notifications: BatteryNotifications?
     @ObservationIgnored private var wasPluggedIn: Bool?
+    @ObservationIgnored private var lastMode: PowerMode?
     @ObservationIgnored private var fetchedHistoryAt: Date?
     @ObservationIgnored private var lastSnapshot: HelperSnapshot?
     @ObservationIgnored private var toldPassedLimit: Date?
@@ -212,6 +213,7 @@ public final class LiveBatteryService: BatteryService {
 
     private func show(_ snapshot: HelperSnapshot) async {
         status = snapshot.status
+        if let status { record(mode: status) }
         helperUpdateAvailable = snapshot.build < HelperInfo.build
         guard !isInstalling else { return }
         // Another error goes first; this one waits for the next look.
@@ -257,6 +259,25 @@ public final class LiveBatteryService: BatteryService {
                 temperatureC: reading.temperatureC))
         }
         wasPluggedIn = reading.adapterConnected
+    }
+
+    /// Only a change seen while Awet runs: the modes are chosen in Awet. "Back to normal" is left out where another
+    /// event already says it, at a full battery and at an unplugged charger.
+    private func record(mode status: BatteryStatus) {
+        let before = lastMode
+        lastMode = status.mode
+        guard let before, before != status.mode else { return }
+        let reading = status.reading
+        let kind: BatteryEvent.Kind
+        switch status.mode {
+        case .adapterOnly: kind = .tapClosed
+        case .batteryOnly: kind = .adapterCut
+        case .chargeToFull: kind = .fillStarted
+        case .normal:
+            if before == .chargeToFull, reading.percent >= 100 || !reading.adapterConnected { return }
+            kind = .backToNormal
+        }
+        history.add(BatteryEvent(date: reading.date, kind: kind, level: reading.level, temperatureC: reading.temperatureC))
     }
 
     /// The helper also records while the app is closed, so its history is copied, once a minute at most.

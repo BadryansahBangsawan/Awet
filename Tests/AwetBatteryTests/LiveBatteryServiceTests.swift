@@ -191,6 +191,25 @@ private final class FakeLink: HelperLink, @unchecked Sendable {
         #expect(bench.core.snapshot().status?.mode == .adapterOnly)
     }
 
+    @Test func theHistoryTellsWhatTheUserChose() async {
+        let service = service()
+        await service.installHelper()
+        for mode in [PowerMode.adapterOnly, .adapterOnly, .normal, .batteryOnly, .chargeToFull, .normal] { await service.setMode(mode) }
+        let chosen = await service.events(since: .distantPast).map(\.kind).filter(BatteryEvent.Kind.choices.contains)
+        #expect(chosen == [.tapClosed, .backToNormal, .adapterCut, .fillStarted, .backToNormal])
+    }
+
+    @Test func anUnpluggedChargerEndsTheFillWithoutASecondEvent() async {
+        let service = service()
+        await service.installHelper()
+        await service.setMode(.chargeToFull)
+        bench.mac.pluggedIn = false
+        await service.refresh()
+        #expect(service.status?.mode == .normal)
+        let chosen = await service.events(since: .distantPast).map(\.kind).filter(BatteryEvent.Kind.choices.contains)
+        #expect(chosen == [.fillStarted])
+    }
+
     @Test func aRefreshDuringTheInstallKeepsTheChoices() async {
         let service = service()
         var settings = ChargeSettings()

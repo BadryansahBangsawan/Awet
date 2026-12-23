@@ -143,6 +143,22 @@ struct NotificationWatcherTests {
         watcher.stop()
     }
 
+    @Test func aClosedTapGoesToTheIslandAndOnlyWithoutOneToMacOS() {
+        for isThere in [true, false] {
+            let sender = FakeSender(), battery = DemoBattery(level: 46, watts: 0, phase: .unplugged, mode: .adapterOnly)
+            var services = services(DemoUpdater()), told: [Int] = []
+            services.battery = battery
+            let watcher = NotificationWatcher(
+                services: services, sender: sender, defaults: MemoryDefaults(), freeBytes: { nil }, isInFront: { false },
+                tellTapClosed: { told.append($0); return isThere })
+            watcher.check()
+            battery.status?.phase = .adapterOnly
+            watcher.check()
+            #expect(told == [46])
+            #expect(sender.sent == (isThere ? [] : [.tapClosed]))
+        }
+    }
+
     @Test func readsTheDiskNowAndThenOnly() {
         var reads = 0
         let watcher = NotificationWatcher(

@@ -70,6 +70,13 @@ public final class CompanionController {
         return true
     }
 
+    /// Says that the battery gets nothing although the Mac is plugged in. False when nothing is there to say it.
+    public func tellTapClosed(percent: Int) -> Bool {
+        guard isAttended else { return false }
+        deliver([.tapClosed(percent: percent)])
+        return true
+    }
+
     public func start() {
         guard !isStarted else { return }
         isStarted = true

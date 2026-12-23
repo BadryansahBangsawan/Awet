@@ -1,6 +1,5 @@
 {
   "Laporan disalin": "Report copied",
-  "Tempel di pesan kamu. Nggak ada data pribadi di dalamnya.": "Paste it into your message. It has no personal data.",
   "Edit": "Edit",
   "Lihat": "View",
   "Jendela": "Window",
@@ -25,7 +24,6 @@
   "Kecilkan": "Minimize",
   "Perbesar": "Zoom",
   "Bawa semua ke depan": "Bring All to Front",
-  "Salin laporan baterai": "Copy battery report",
   "Lisensi": "Licenses",
   "Awet, baterai %@%%": "Awet, battery %@%%",
   "Buka Awet": "Open Awet",
@@ -1512,5 +1510,16 @@
   "Kosongin Tong Sampah": "Empty the Trash",
   "Kosongin Tong Sampah, %@": "Empty the Trash, %@",
   "Isinya masih makan tempat di disk": "It still takes up space on the disk",
-  "Isinya (%lld) hilang permanen, termasuk yang kamu buang sendiri.": "Everything in it (%lld) is gone for good, including what you threw away yourself."
+  "Isinya (%lld) hilang permanen, termasuk yang kamu buang sendiri.": "Everything in it (%lld) is gone for good, including what you threw away yourself.",
+  "Isinya keadaan Awet, tanpa nama kamu, app, atau file. Tempel di pesan kamu.": "It holds the state of Awet, without your name, apps or files. Paste it in your message.",
+  "Salin laporan masalah": "Copy problem report",
+  "Keran baterai ketutup": "Battery tap is closed",
+  "Baterai %@%% dan nggak diisi walau dicolok. Klik buat buka kerannya.": "Battery at %@%% and not filling although it's plugged in. Click to open the tap.",
+  "Baterainya %d%% dan nggak diisi walau dicolok. Kerannya ketutup.": "The battery is at %d%% and not filling although it's plugged in. Its tap is closed.",
+  "Buka keran": "Open the tap",
+  "%d%%, nggak diisi walau dicolok": "%d%%, not filling although plugged in",
+  "Keran baterai ditutup": "Battery tap closed",
+  "Laporan masalah": "Problem report",
+  "Isinya keadaan Awet, tanpa nama kamu, app, atau file. Nggak dikirim ke mana-mana.": "It holds the state of Awet, without your name, apps or files. Nothing is sent anywhere.",
+  "Klik buat buka, biar baterainya diisi lagi": "Click to open it, so the battery fills again"
 }

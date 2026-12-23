@@ -35,6 +35,7 @@ struct NotificationsPage: View {
             case .needsYou(let s), .finished(let s, _): BrandMark(s.tool).view(20)
             case .quotaLow(let tool, _, _): BrandMark(tool).view(20)
             case .cutoffFailed: Icon(.batteryWarning, size: 20).foregroundStyle(Ink.float)
+            case .tapClosed: Icon(.batteryWarning, size: 20).foregroundStyle(Ink.float)
             case .timerDone: Icon(.timer, size: 20).foregroundStyle(Ink.text)
             case .watched(let news): Icon(.eye, size: 20).foregroundStyle(news.kind == .down ? Ink.float : Ink.text)
             case .ssd(let notice): Icon(.hardDrive, size: 20).foregroundStyle(notice.kind.isTrouble ? Ink.float : Ink.text)
@@ -50,6 +51,7 @@ struct NotificationsPage: View {
         case .timerDone(let minutes): t("%d menit", minutes)
         case .watched(let news): news.name
         case .ssd(let notice): notice.body
+        case .tapClosed(let percent): t("%d%%, nggak diisi walau dicolok", percent)
         case .cutoffFailed, .needsYou, .quotaLow, .ejected, .offer: nil
         }
     }
@@ -57,7 +59,7 @@ struct NotificationsPage: View {
     private func tip(_ news: News) -> String {
         switch news {
         case .needsYou, .finished: t("Buka agent")
-        case .cutoffFailed: t("Buka Baterai")
+        case .cutoffFailed, .tapClosed: t("Buka Baterai")
         case .quotaLow: t("Lihat kuota")
         case .timerDone: t("Buka Timer")
         case .watched: t("Buka Pantau")

@@ -21,6 +21,10 @@ struct AttentionTile: View {
             tile(t("Izin baterai"), .plugZap, 20, .float, hint: t("Biar Awet bisa nyetop ngecas")) { navigator.open(.battery, page: "now") }
         case .cutoffFailed:
             tile(t("Masih ngecas"), .shieldAlert, 20, .float, hint: t("Batasnya belum nahan")) { navigator.open(.battery, page: "now") }
+        case .tapClosed:
+            tile(t("Keran baterai ketutup"), .batteryMedium, 20, .float, hint: t("Klik buat buka, biar baterainya diisi lagi")) {
+                Task { await services.battery.setMode(.normal) }
+            }
         case .diskAccess:
             tile(t("Akses disk"), .lock, 20, .float, hint: t("Biar Awet bisa nemuin sampah")) { navigator.open(.settings, page: "permissions") }
         case .health(let percent):

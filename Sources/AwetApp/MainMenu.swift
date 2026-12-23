@@ -84,7 +84,7 @@ enum MainMenu {
 
     private static func helpMenu(_ target: AppDelegate) -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(withTitle: t("Salin laporan baterai"), action: #selector(AppDelegate.copyReport(_:)), keyEquivalent: "").target = target
+        menu.addItem(withTitle: t("Salin laporan masalah"), action: #selector(AppDelegate.copyReport(_:)), keyEquivalent: "").target = target
         if FileManager.default.fileExists(atPath: AwetResources.url("Licenses").path) {
             menu.addItem(withTitle: t("Lisensi"), action: #selector(AppDelegate.showLicenses(_:)), keyEquivalent: "").target = target
         }
