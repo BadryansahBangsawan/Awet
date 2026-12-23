@@ -1,0 +1,74 @@
+import AppKit
+import AwetCore
+import SwiftUI
+import Testing
+
+@testable import AwetIsland
+
+/// The cleaning service of the demo, with a count of what the island asks it to do.
+@MainActor
+@Observable
+final class CountingCleanup: CleanupService {
+    let demo = DemoCleanup()
+    private(set) var diskReads = 0
+    private(set) var opened = 0
+
+    var disk: DiskSpace { demo.disk }
+    var groups: [JunkGroup] { demo.groups }
+    var isScanning: Bool { demo.isScanning }
+    var isCleaning: Bool { demo.isCleaning }
+    var lastScan: Date? { demo.lastScan }
+    var hasDiskAccess: Bool { demo.hasDiskAccess }
+    var history: [CleanRecord] { demo.history }
+    var excludedPaths: [String] { demo.excludedPaths }
+    var projectFolders: [ProjectFolder] { demo.projectFolders }
+    var schedule: CleanSchedule { demo.schedule }
+    var lastScheduledClean: ScheduledClean? { demo.lastScheduledClean }
+
+    func scan() async { await demo.scan() }
+    func cancelScan() { demo.cancelScan() }
+    func clean(_ items: [JunkItem]) async -> CleanResult { await demo.clean(items) }
+    func putBack(_ result: CleanResult) async -> CleanResult { await demo.putBack(result) }
+    func exclude(_ path: String) { demo.exclude(path) }
+    func include(_ path: String) { demo.include(path) }
+    func addProjectFolder(_ url: URL) -> ProjectFolderAnswer { demo.addProjectFolder(url) }
+    func removeProjectFolder(_ path: String) { demo.removeProjectFolder(path) }
+    func setSchedule(_ schedule: CleanSchedule) { demo.setSchedule(schedule) }
+    func openDiskAccessSettings() { opened += 1 }
+    func refreshDiskAccess() { demo.refreshDiskAccess() }
+    func refreshDisk() { diskReads += 1 }
+}
+
+/// What goes wrong in an app that runs for weeks, or on a Mac that lacks something.
+@MainActor
+struct LongRunTests {
+    private let cleanup = CountingCleanup()
+
+    private func services(_ change: (inout AppServices) -> Void = { _ in }) -> AppServices {
+        var services = Demo.services()
+        services.preferences = Preferences(defaults: MemoryDefaults())
+        services.preferences.islandPages = Set(IslandPage.allCases)
+        services.cleanup = cleanup
+        change(&services)
+        return services
+    }
+
+    private func controller(_ services: AppServices) -> CompanionController {
+        _ = NSApplication.shared
+        let controller = CompanionController(services: services, mascotFolder: AwetResources.url("mascots"), models: .fakes())
+        controller.chat.announce = { _ in }
+        return controller
+    }
+
+    @Test func theMascotHasANameForVoiceOverFromTheStart() throws {
+        _ = NSApplication.shared
+        let screen = try #require(NSScreen.screens.first)
+        let mascot = MascotDriver(preferences: Preferences(defaults: MemoryDefaults()), screen: screen)
+        mascot.show(sheet: SpriteSheet(id: "oyen", folder: AwetResources.url("mascots")))
+        #expect(mascot.panel.contentView?.accessibilityLabel()?.isEmpty == false)
+    }
+}
+
+private let testNotch = NotchGeometry(
+    screen: CGRect(x: 0, y: 0, width: 1470, height: 956), safeTop: 32, left: CGRect(x: 0, y: 924, width: 645, height: 32),
+    right: CGRect(x: 825, y: 924, width: 645, height: 32), menuBar: 33)

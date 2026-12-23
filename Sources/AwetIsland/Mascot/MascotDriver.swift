@@ -108,9 +108,13 @@ final class MascotDriver: NSObject {
     func show(sheet: SpriteSheet?) {
         self.sheet = sheet
         player = nil
+        name()
         resize()
         refresh()
     }
+
+    /// What VoiceOver calls it, in the language of now.
+    func name() { view.spokenName = "\(sheet?.info.name ?? "Awet"), \(pose.mood.words)" }
 
     func update(mood: CompanionMood, quota: Double?) {
         guard mood != pose.mood || quota != self.quota else { return }
@@ -121,7 +125,7 @@ final class MascotDriver: NSObject {
         pose.mood = mood
         self.quota = quota
         player = nil
-        view.spokenName = "\(sheet?.info.name ?? "Awet"), \(mood.words)"
+        name()
         refresh()
     }
 
