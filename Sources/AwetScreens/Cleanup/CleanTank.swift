@@ -17,10 +17,27 @@ struct CleanTank: View {
 
     var body: some View {
         switch stage {
-        case .noAccess, .clean: freeTank(layers: [], status: [])
+        case .noAccess: freeTank(layers: [], status: [])
+        // The free space stands at the water line here, so the Trash lies at the bottom.
+        case .clean: freeTank(layers: [], status: []).overlay(alignment: .bottom) { trashPill.padding(.bottom, 16) }
         case .done: doneTank
         case .scanning, .ready:
-            if let kind = model.opened { detailTank(kind) } else { mainTank }
+            if let kind = model.opened {
+                detailTank(kind)
+            } else {
+                mainTank.overlay(alignment: .top) { trashPill.padding(.top, 42) }
+            }
+        }
+    }
+
+    /// What lies in the Trash still fills this tank.
+    @ViewBuilder private var trashPill: some View {
+        if model.showsTrash(service) {
+            let bytes = Fmt.bytes(service.trash?.bytes ?? 0)
+            PillButton(bytes, icon: .trash2, look: .card, height: 32, isBusy: model.isEmptying) { model.asksTrash = true }
+                .accessibilityLabel(t("Kosongin Tong Sampah, %@", bytes))
+                .tip(t("Kosongin Tong Sampah"), t("Isinya masih makan tempat di disk"))
+                .transition(.scale.combined(with: .opacity))
         }
     }
 

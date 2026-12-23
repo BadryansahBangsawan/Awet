@@ -279,3 +279,42 @@ struct CleanFreshnessTests {
         #expect(!model.needsScan(service, now: later))
     }
 }
+
+/// The Trash in the tank of the disk.
+@MainActor
+struct CleanTrashTests {
+    @Test func itShowsOnlyWhenItHoldsSomethingAndNothingCanGoBack() async {
+        let model = CleanModel(), service = FakeCleanup()
+        #expect(!model.showsTrash(service), "not read yet")
+        service.trash = TrashContent(bytes: 0, count: 0)
+        #expect(!model.showsTrash(service))
+        service.trash = TrashContent(bytes: 9_700_000_000, count: 23)
+        #expect(model.showsTrash(service))
+        model.stagger = .zero
+        model.ask(service.groups)
+        await model.confirm(service)
+        #expect(!model.showsTrash(service), "what was just cleaned can still be put back")
+        model.finish()
+        #expect(model.showsTrash(service))
+    }
+
+    @Test func emptyingClosesTheQuestionAndTellsWhatStayed() async {
+        let model = CleanModel(), service = FakeCleanup()
+        service.trash = TrashContent(bytes: 9_700_000_000, count: 23)
+        service.trashFailures = [.init(path: "/t/film.mov", reason: "dipakai")]
+        model.asksTrash = true
+        #expect(service.emptied == 0, "the question alone deletes nothing")
+        await model.emptyTrash(service)
+        #expect(service.emptied == 1 && !model.asksTrash && !model.isEmptying)
+        #expect(model.failures.map(\.path) == ["/t/film.mov"] && !model.showsTrash(service))
+    }
+
+    @Test func comingBackCountsItAgainWithoutASecondCountAfterAScan() async {
+        let model = CleanModel(), service = FakeCleanup()
+        await model.appear(service, now: Demo.now)
+        #expect(service.trashReads == 1 && service.scans == 0)
+        service.lastScan = nil
+        await model.appear(service, now: Demo.now)
+        #expect(service.trashReads == 1 && service.scans == 1)
+    }
+}

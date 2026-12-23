@@ -59,6 +59,14 @@ final class FakeCleanup: CleanupService {
     @ObservationIgnored var accessReads = 0
     func refreshDiskAccess() { accessReads += 1 }
     func refreshDisk() { diskReads += 1 }
-    func refreshTrash() async {}
-    func emptyTrash() async -> CleanResult { CleanResult() }
+    @ObservationIgnored var trashReads = 0
+    @ObservationIgnored var emptied = 0
+    @ObservationIgnored var trashFailures: [CleanResult.Failure] = []
+    func refreshTrash() async { trashReads += 1 }
+    func emptyTrash() async -> CleanResult {
+        emptied += 1
+        let freed = trash?.bytes ?? 0
+        trash = TrashContent(bytes: 0, count: 0)
+        return CleanResult(freedBytes: freed, failures: trashFailures)
+    }
 }

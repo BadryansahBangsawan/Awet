@@ -162,7 +162,28 @@ final class CleanModel {
     func appear(_ service: any CleanupService, now: Date = Date()) async {
         service.refreshDiskAccess()
         service.refreshDisk()
-        if needsScan(service, now: now) { await service.scan() }
+        // A scan counts the Trash too.
+        if needsScan(service, now: now) { await service.scan() } else if service.hasDiskAccess { await service.refreshTrash() }
+    }
+
+    // MARK: Trash
+
+    /// Asks before the Trash is emptied: nothing in it comes back after that.
+    var asksTrash = false
+    private(set) var isEmptying = false
+
+    /// Only on the lists themselves. While something is cleaned or just was, its things in the Trash can still go back.
+    func showsTrash(_ service: any CleanupService) -> Bool {
+        isEmptying || (service.trash?.bytes ?? 0) > 0 && !isCleaning && report == nil
+    }
+
+    func emptyTrash(_ service: any CleanupService) async {
+        asksTrash = false
+        guard !isEmptying, !isCleaning else { return }
+        isEmptying = true
+        let result = await service.emptyTrash()
+        isEmptying = false
+        failures = result.failures
     }
 
     // MARK: Requests

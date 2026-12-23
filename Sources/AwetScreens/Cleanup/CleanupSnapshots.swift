@@ -12,6 +12,11 @@ enum CleanupSnapshots {
             model.ask(cleanup.groups)
             return (model, cleanup)
         }
+        window(registry, "bersihkan-tong-sampah") {
+            let model = CleanModel()
+            model.asksTrash = true
+            return (model, DemoCleanup())
+        }
         window(registry, "bersihkan-sudah") { done(failures: []) }
         window(registry, "bersihkan-gagal") {
             let (model, cleanup) = done(failures: [

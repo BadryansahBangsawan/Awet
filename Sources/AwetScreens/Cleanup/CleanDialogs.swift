@@ -16,6 +16,13 @@ struct CleanDialogs: ViewModifier {
                     Task { await model.confirm(services.cleanup) }
                 }
             }
+            .modalCard(isPresented: Binding(get: { model.asksTrash }, set: { model.asksTrash = $0 }), width: 312) {
+                TrashQuestion(trash: services.cleanup.trash ?? TrashContent(bytes: 0, count: 0)) {
+                    model.asksTrash = false
+                } confirm: {
+                    Task { await model.emptyTrash(services.cleanup) }
+                }
+            }
             .modalCard(
                 isPresented: Binding(get: { !model.failures.isEmpty }, set: { if !$0 { model.failures = [] } }), width: 360
             ) {
@@ -72,6 +79,32 @@ struct CleanQuestion: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .tip("\(Fmt.bytes(bytes)), \(word)", detail)
+    }
+}
+
+struct TrashQuestion: View {
+    let trash: TrashContent
+    let cancel: () -> Void
+    let confirm: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text(t("Kosongin Tong Sampah?")).font(.cardTitle).accessibilityAddTraits(.isHeader)
+            Vessel(.trash2, size: 87, level: 62, color: .float).accessibilityHidden(true)
+            VStack(spacing: 3) {
+                Text(Fmt.bytes(trash.bytes)).font(.value)
+                Text(t("Isinya (%lld) hilang permanen, termasuk yang kamu buang sendiri.", trash.count))
+                    .font(.awet(12, .medium)).foregroundStyle(Color.ink2)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            HStack(spacing: 8) {
+                PillButton(t("Batal"), look: .inset, width: .infinity, height: 38, action: cancel)
+                PillButton(t("Kosongin"), icon: .trash2, width: .infinity, height: 38, action: confirm)
+            }
+        }
+        .foregroundStyle(Color.ink)
     }
 }
 

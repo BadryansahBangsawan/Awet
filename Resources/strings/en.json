@@ -1508,5 +1508,11 @@
   "Nggak bisa dihapus.": "Can't be deleted.",
   "Buka pas login": "Open at login",
   "Awet belum boleh ngatur System Events. Nyalain di Setelan Awet, bagian Izin.": "Awet may not control System Events yet. Turn it on in Awet Settings, under Permissions.",
-  "%@ punya pembuka sendiri. Matiin di Setelan Mac yang barusan kebuka.": "%@ has its own starter. Turn it off in the System Settings page that just opened."
+  "%@ punya pembuka sendiri. Matiin di Setelan Mac yang barusan kebuka.": "%@ has its own starter. Turn it off in the System Settings page that just opened.",
+  "Kosongin Tong Sampah?": "Empty the Trash?",
+  "Kosongin": "Empty",
+  "Kosongin Tong Sampah": "Empty the Trash",
+  "Kosongin Tong Sampah, %@": "Empty the Trash, %@",
+  "Isinya masih makan tempat di disk": "It still takes up space on the disk",
+  "Isinya (%lld) hilang permanen, termasuk yang kamu buang sendiri.": "Everything in it (%lld) is gone for good, including what you threw away yourself."
 }
