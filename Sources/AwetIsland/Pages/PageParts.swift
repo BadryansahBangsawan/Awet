@@ -69,7 +69,6 @@ struct PageList<Item: Identifiable, Row: View>: View {
             startPoint: .top, endPoint: .bottom))
         .onAppear(perform: listen)
         .onChange(of: items.map(\.id)) { listen() }
-        .onDisappear { model.keepsVerticalSwipe = false }
     }
 
     private func rows(_ items: ArraySlice<Item>) -> some View {
@@ -81,7 +80,6 @@ struct PageList<Item: Identifiable, Row: View>: View {
     }
 
     private func listen() {
-        model.keepsVerticalSwipe = items.count > visible
         guard takesKeys else { return }
         let items = items, open = open
         model.keys.select(count: items.count) { if items.indices.contains($0) { open(items[$0]) } }

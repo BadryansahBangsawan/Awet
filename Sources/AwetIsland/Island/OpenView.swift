@@ -89,7 +89,8 @@ private struct IslandTabButton: View {
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
+        // Up to the edge of the screen and to the next tab.
+        ReachingButton(x: IslandTabs.gap / 2, y: 7, action: action) {
             Icon(icon, size: 16)
                 .foregroundStyle(selected ? Ink.onLight : Ink.text)
                 .frame(width: IslandTabs.button, height: 26)
@@ -101,7 +102,6 @@ private struct IslandTabButton: View {
                     }
                 }
         }
-        .buttonStyle(PressStyle())
         .onHover { hovering = $0 }
         .help(tip)
         .accessibilityLabel(tip)

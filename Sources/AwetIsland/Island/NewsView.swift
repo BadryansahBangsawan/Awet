@@ -38,7 +38,7 @@ struct NewsView: View {
         }
         .foregroundStyle(Ink.text)
         .contentShape(Rectangle())
-        .onTapGesture { model.follow(news) }
+        .onClick { model.follow(news) }
         .accessibilityElement(children: .contain)
         .onAppear { Announcer.say(news.title) }
     }

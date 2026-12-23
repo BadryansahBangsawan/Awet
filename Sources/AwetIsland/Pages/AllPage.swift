@@ -33,7 +33,7 @@ struct AllPage: View {
 
     private func item(_ page: IslandPage, width: CGFloat) -> some View {
         let chosen = model.keys.index.map { pages.indices.contains($0) && pages[$0] == page } ?? false
-        return Button { model.show(.page(page)) } label: {
+        return ReachingButton(x: 3, y: 7) { model.show(.page(page)) } label: {
             ShelfItem(width: width, label: page.title) {
                 if page == .cleaning { DropVessel(size: 56, level: level(page) ?? 0) } else {
                     IslandVessel(kind(page), size: 56, level: level(page), color: color(page))
@@ -43,7 +43,6 @@ struct AllPage: View {
             .padding(.horizontal, 3)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(chosen ? Ink.tank : .clear))
         }
-        .buttonStyle(PressStyle())
         .accessibilityLabel(page.title)
     }
 

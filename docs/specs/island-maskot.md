@@ -22,6 +22,11 @@ ngecas (cable), bersih-bersih (broom). No mascot may look like Vorssaint's (a co
 
 **Bubble:** above the mascot; beside it when the open island would cover it.
 
+**Clicks and swipes:** the whole island answers a click, up to the edge of the screen and between two rows or tabs. Its window never
+changes size while the button is down, and not at all when only a number changes. A list scrolls from anywhere on its page; a row
+that goes on sideways moves before the page turns; only a page that fits closes with a swipe up. A page that ends above a pointer
+that did not move stays open. `IslandLiveTests` holds all of this with real events.
+
 **Talking and prompting:** click the mascot, type, send. It answers in a speech bubble, typed out letter by letter.
 - Questions about quota, battery and junk are answered by Awet itself, with live data and without using any AI quota.
 - Other prompts go to the tool the user picked, Claude Code or Codex, in the project folder the user picked. Awet starts the

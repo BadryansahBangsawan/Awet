@@ -34,17 +34,18 @@ struct AgentPage: View {
                 Text(t("Belum ada yang jalan")).font(.awet(13, .medium)).foregroundStyle(Ink.text2)
             }
         } else if sorted.count <= 3 {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: SessionRow.gap) {
                 ForEach(sorted) { SessionRow(model: model, session: $0) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         } else {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: SessionRow.gap) {
                     ForEach(sorted) { SessionRow(model: model, session: $0) }
                 }
             }
             .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
         }
     }
 }
@@ -63,10 +64,11 @@ extension AgentSession {
 private struct SessionRow: View {
     let model: IslandModel
     let session: AgentSession
+    static let gap: CGFloat = 14
     @State private var hovering = false
 
     var body: some View {
-        Button {
+        ReachingButton(y: Self.gap / 2) {
             model.services.agents.open(session)
             model.close()
         } label: {
@@ -84,7 +86,6 @@ private struct SessionRow: View {
             }
             .background(RoundedRectangle(cornerRadius: 16).fill(hovering ? Ink.card : .clear).padding(.vertical, -3))
         }
-        .buttonStyle(PressStyle())
         .onHover { hovering = $0 }
         .help(t("Buka %@", session.project))
     }

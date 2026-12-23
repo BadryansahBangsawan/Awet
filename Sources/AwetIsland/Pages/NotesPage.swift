@@ -64,11 +64,7 @@ struct NotesPage: View {
             .padding(8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         }
-        .onAppear {
-            isWriting = true
-            model.keepsVerticalSwipe = true
-        }
-        .onDisappear { model.keepsVerticalSwipe = false }
+        .onAppear { isWriting = true }
         .task(id: isCopied) {
             guard isCopied else { return }
             try? await Task.sleep(for: .seconds(1.4))

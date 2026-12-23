@@ -2,12 +2,23 @@ import AppKit
 import AwetCore
 import SwiftUI
 
+/// What the user's hand does beside the events the window gets. Tests bring their own.
+struct Hand {
+    var place: () -> CGPoint = { NSEvent.mouseLocation }
+    var isPressing: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
+    /// Every click in another app, until the monitor it returns is removed.
+    var clicksElsewhere: (@escaping @MainActor () -> Void) -> Any? = { heard in
+        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in MainActor.assumeIsolated { heard() } }
+    }
+}
+
 /// The panel at the camera. At rest it is exactly as large as the drawn island, so every click beside it reaches the app
 /// below. It is larger only for the moment the shape is moving.
 @MainActor
 final class IslandWindow {
     private let model: IslandModel
-    private let panel = CompanionPanel(
+    private let hand: Hand
+    let panel = CompanionPanel(
         level: NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3),
         behaviour: [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle])
     private let host: IslandHost
@@ -15,14 +26,20 @@ final class IslandWindow {
     private var leaving: Task<Void, Never>?
     private var monitors: [Any] = []
     private var swipe = SwipeReader()
+    /// The row that moves sideways, and whether it had room for that when the fingers came down.
+    private var row = (toNext: false, toPrevious: false)
+    /// Where the island is going, and every place it was since it last came to rest.
+    private var goal = CGRect.zero
+    private var reach = CGRect.zero
     private var wasInside = false
     /// An island opened from elsewhere stays until the pointer has been in it once.
     private var hasEntered = false
     private(set) var isShown = false
     var onFrame: () -> Void = {}
 
-    init(model: IslandModel) {
+    init(model: IslandModel, hand: Hand = Hand()) {
         self.model = model
+        self.hand = hand
         host = IslandHost(rootView: IslandView(model: model))
         host.sizingOptions = []
         panel.contentView = host
@@ -41,7 +58,7 @@ final class IslandWindow {
     func show() {
         guard !isShown else { return }
         isShown = true
-        panel.setFrame(target, display: true)
+        rest()
         panel.orderFrontRegardless()
         host.takesFiles = model.pages.contains(.files)
         track()
@@ -58,7 +75,14 @@ final class IslandWindow {
 
     func screenChanged(_ notch: NotchGeometry) {
         model.notch = notch
-        if isShown { panel.setFrame(target, display: true) }
+        if isShown { rest() }
+    }
+
+    /// Exactly as large as the island.
+    private func rest() {
+        goal = target
+        reach = goal
+        panel.setFrame(goal, display: true)
     }
 
     /// Never empty: a window without area cannot be shown.
@@ -79,25 +103,57 @@ final class IslandWindow {
 
     private func follow() {
         host.takesFiles = model.pages.contains(.files)
-        let next = target
-        // Room for the spring to go a little past its goal.
-        let room = panel.frame.union(next)
-        panel.setFrame(CGRect(x: room.minX - 20, y: room.minY - 24, width: room.width + 40, height: room.height + 24), display: true)
         if model.stage.isOpen { startListening() } else { stopListening() }
+        // Most changes are only a number.
+        guard target != goal else { return }
+        goal = target
+        reach = reach.union(goal)
+        if model.stage.isOpen { stayUnderPointer() }
+        // An open island never waits: files that are dragged near open it with the button down.
+        let waits = hand.isPressing() && !model.stage.isOpen
+        if !waits { makeRoom() }
         settling?.cancel()
         settling = Task { [weak self] in
+            if waits {
+                await self?.release()
+                guard !Task.isCancelled else { return }
+                self?.makeRoom()
+            }
             try? await Task.sleep(for: .seconds(0.75))
+            await self?.release()
             guard !Task.isCancelled, let self else { return }
-            self.panel.setFrame(self.target, display: true)
             self.pointerMoved()
+            // The pointer is on it, so the shape moves on. A window that shrinks and grows at once hears no click for a moment.
+            guard self.target == self.goal else { return }
+            self.rest()
         }
         onFrame()
     }
 
+    /// Room for the spring to go a little past its goal.
+    private func makeRoom() {
+        panel.setFrame(CGRect(x: reach.minX - 20, y: reach.minY - 24, width: reach.width + 40, height: reach.height + 24), display: true)
+    }
+
+    /// A window that changes under a finger takes the click away, so its size waits until the button is up.
+    private func release() async {
+        while !Task.isCancelled, hand.isPressing() { try? await Task.sleep(for: .milliseconds(40)) }
+    }
+
+    /// A lower page ends above a pointer that did not move. That is not leaving: the island waits until it comes back.
+    private func stayUnderPointer() {
+        guard wasInside, !isPointerInside else { return }
+        leaving?.cancel()
+        (wasInside, hasEntered) = (false, false)
+        model.hover(false)
+    }
+
     // MARK: hand
 
+    private var isPointerInside: Bool { model.notch.frame(model.look.size).insetBy(dx: -2, dy: -2).contains(hand.place()) }
+
     private func pointerMoved() {
-        let inside = model.notch.frame(model.look.size).insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation)
+        let inside = isPointerInside
         if inside != wasInside {
             wasInside = inside
             if inside, model.stage == .closed { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
@@ -110,7 +166,7 @@ final class IslandWindow {
         }
         leaving = Task { [weak self] in
             // Long enough to forgive a pointer that slips over the edge, and never in the middle of a drag.
-            repeat { try? await Task.sleep(for: .seconds(0.45)) } while !Task.isCancelled && NSEvent.pressedMouseButtons != 0
+            repeat { try? await Task.sleep(for: .seconds(0.45)) } while !Task.isCancelled && self?.hand.isPressing() == true
             // Hands on the keyboard: the pointer may be anywhere. A click elsewhere or Escape still closes.
             if !Task.isCancelled, self?.isWriting != true { self?.model.close() }
         }
@@ -121,9 +177,25 @@ final class IslandWindow {
         let sign: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1
         let phase: SwipeReader.Phase =
             event.phase == .began ? .began : event.phase.isEmpty || event.phase.contains(.ended) || event.phase.contains(.cancelled) ? .ended : .moved
+        if phase == .began { row = host.row }
         guard let step = swipe.read(dx: event.scrollingDeltaX * sign, dy: event.scrollingDeltaY * sign, phase: phase) else { return }
-        if model.keepsVerticalSwipe, step == .up || step == .down { return }
+        switch step {
+        case .up where model.stage.isOpen, .down where model.stage.isOpen:
+            if model.keepsVerticalSwipe || host.list != nil { return }
+        case .next where row.toNext, .previous where row.toPrevious: return
+        default: break
+        }
         model.step(step)
+    }
+
+    /// The fingers may be anywhere on the page: what they do up and down belongs to its list.
+    private func scrolled(_ event: NSEvent) -> Bool {
+        guard event.window === panel else { return false }
+        let list = host.list, isOnPicture = !host.isOverScroller(event)
+        swiped(event)
+        guard let list, isOnPicture else { return false }
+        list.scrollWheel(with: event)
+        return true
     }
 
     // MARK: while open
@@ -139,14 +211,10 @@ final class IslandWindow {
         }
         // A list inside a page would keep the swipe for itself, so the panel reads it first and passes it on.
         let swipes = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            MainActor.assumeIsolated {
-                if let self, event.window === self.panel { self.swiped(event) }
-            }
-            return event
+            let used = MainActor.assumeIsolated { self?.scrolled(event) ?? false }
+            return used ? nil : event
         }
-        let clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.model.close() }
-        }
+        let clicks = hand.clicksElsewhere { [weak self] in self?.model.close() }
         monitors = [keys, swipes, clicks].compactMap { $0 }
     }
 
@@ -214,6 +282,27 @@ final class IslandHost: NSHostingView<IslandView> {
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    // MARK: what scrolls inside the page
+
+    /// The page on screen is the last one: one that is on its way out lies below it.
+    private var scrollers: [NSScrollView] { Self.scrollers(in: self) }
+    private static func scrollers(in view: NSView) -> [NSScrollView] {
+        view.subviews.flatMap { ($0 as? NSScrollView).map { [$0] } ?? scrollers(in: $0) }
+    }
+
+    /// The list that is longer than its place.
+    var list: NSScrollView? { scrollers.last { $0.overflow.height > 1 } }
+    /// Where the row of the page can still go sideways.
+    var row: (toNext: Bool, toPrevious: Bool) {
+        guard let row = scrollers.last(where: { $0.overflow.width > 1 }) else { return (false, false) }
+        let x = row.contentView.bounds.minX
+        return (x < row.overflow.width - 1, x > 1)
+    }
+    func isOverScroller(_ event: NSEvent) -> Bool {
+        let place = event.locationInWindow
+        return scrollers.contains { $0.convert($0.bounds, to: nil).contains(place) }
+    }
+
     // MARK: files from outside
 
     /// Only while the shelf is switched on; otherwise the island does not take part in any drag.
@@ -250,6 +339,14 @@ final class IslandHost: NSHostingView<IslandView> {
 }
 
 enum FileDrop: Equatable { case near, gone, dropped([URL]) }
+
+extension NSScrollView {
+    /// What does not fit.
+    fileprivate var overflow: CGSize {
+        let whole = documentView?.frame.size ?? .zero, shown = contentView.bounds.size
+        return CGSize(width: whole.width - shown.width, height: whole.height - shown.height)
+    }
+}
 
 extension IslandView {
     @MainActor var isOpen: Bool { model.stage.isOpen }

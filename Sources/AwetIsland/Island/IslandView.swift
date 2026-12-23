@@ -32,8 +32,11 @@ struct IslandView: View {
         case .closed, .hint:
             ClosedBar(model: model)
                 .padding(.top, model.stage == .hint ? 3 : 0)
+                // The whole island, up to the edge of the screen, where a pointer lands by itself.
+                .frame(maxHeight: .infinity, alignment: .top)
+                .contentShape(Rectangle())
+                .onClick { model.open() }
                 .transition(change(0.9))
-                .onTapGesture { model.open() }
         case .news(let news):
             NewsView(model: model, news: news).id(news.id).transition(change(0.86))
         case .open(let tab):

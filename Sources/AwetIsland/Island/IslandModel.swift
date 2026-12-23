@@ -18,8 +18,8 @@ final class IslandModel {
     /// A fixed choice of pages for pictures, instead of the user's own.
     private let only: Set<IslandPage>?
     private(set) var stage: IslandStage = .closed { didSet { followPage() } }
-    /// A list longer than its page scrolls instead of closing the island.
-    @ObservationIgnored var keepsVerticalSwipe = false
+    /// Nobody loses the page they write on to a swipe. Elsewhere only a list that scrolls keeps it.
+    var keepsVerticalSwipe: Bool { stage == .open(.page(.notes)) }
     @ObservationIgnored private var livePage: IslandPage?
     private(set) var facts: CompanionFacts
     private(set) var mood: CompanionMood = .relaxed
@@ -91,7 +91,6 @@ final class IslandModel {
         livePage.flatMap(feed)?.stop()
         livePage = page
         keys.reset()
-        keepsVerticalSwipe = false
         if isLive { page.flatMap(feed)?.start() }
     }
 

@@ -23,7 +23,7 @@ group() { # name, then the runner's own arguments
 if [ $# -gt 0 ]; then
   group filter --filter "$1"
 else
-  LIVE='AwetScreensTests\..*Live'
+  LIVE='Awet(Screens|Island)Tests\..*Live'
   # The live tests play animations in real windows; hundreds of drawing tests on the same main thread starve them.
   # The engine tests share the user's settings, so they run one after another.
   group engine --filter AwetEngineTests --no-parallel &
@@ -35,7 +35,7 @@ else
   # thread: the drawing tests of "rest" keep it busy for seconds.
   group setups --filter 'AwetSetupsTests|AwetAgentsTests' &
   group rest --skip AwetEngineTests --skip AwetScreensTests --skip AwetBatteryTests --skip AwetSetupsTests \
-    --skip AwetAgentsTests &
+    --skip AwetAgentsTests --skip "$LIVE" &
   wait
 fi
 

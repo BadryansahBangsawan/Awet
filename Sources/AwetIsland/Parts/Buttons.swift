@@ -12,6 +12,29 @@ struct PressStyle: ButtonStyle {
     }
 }
 
+/// A button that is larger for the hand than it is drawn, so that no gap beside it is dead. Everything around it stays
+/// where it is.
+struct ReachingButton<Label: View>: View {
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+    let action: () -> Void
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        Button(action: action) { label.padding(.horizontal, x).padding(.vertical, y) }
+            .buttonStyle(PressStyle())
+            .padding(.horizontal, -x)
+            .padding(.vertical, -y)
+    }
+}
+
+extension View {
+    /// A click on something that is no button. `onTapGesture` gives up as soon as the finger slips a few points.
+    func onClick(_ action: @escaping () -> Void) -> some View {
+        gesture(DragGesture(minimumDistance: 0).onEnded { if hypot($0.translation.width, $0.translation.height) < 24 { action() } })
+    }
+}
+
 /// Icon button with a tip, the same words for VoiceOver, and a hover state.
 struct IconButton: View {
     let icon: IconName
