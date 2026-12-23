@@ -14,16 +14,11 @@ enum TmpJunkPolicy {
     /// Same idea as macOS's own periodic /tmp cleanup.
     static let staleAfter: TimeInterval = 3 * 24 * 60 * 60
 
-    /// Bounded walk. Hitting it means the entry could not be verified, and an
-    /// unverifiable entry is never offered.
-    static let maxWalkEntries = 20_000
-
     struct Inspection {
         let size: Int64
         let newestModification: Date?
         let containsGit: Bool
         let containsSocket: Bool
-        let hitWalkCap: Bool
         let rejectionReason: String?
 
         var isOfferable: Bool { rejectionReason == nil }
@@ -46,23 +41,18 @@ enum TmpJunkPolicy {
         [root + "/", (root as NSString).resolvingSymlinksInPath + "/"]
     }
 
+    /// `quietFor` is how long nothing inside may have changed.
     static func inspect(
         path: String,
         now: Date,
+        quietFor: TimeInterval = staleAfter,
         fileManager: FileManager = .default
     ) -> Inspection {
         func rejected(_ reason: String, size: Int64 = 0, newest: Date? = nil) -> Inspection {
-            Inspection(
-                size: size,
-                newestModification: newest,
-                containsGit: false,
-                containsSocket: false,
-                hitWalkCap: false,
-                rejectionReason: reason
-            )
+            Inspection(size: size, newestModification: newest, containsGit: false, containsSocket: false, rejectionReason: reason)
         }
+        let isTooFresh = quietFor == staleAfter ? "was modified less than three days ago" : "was modified a short while ago"
 
-        let entryURL = URL(fileURLWithPath: path)
         guard let attributes = try? fileManager.attributesOfItem(atPath: path),
               let fileType = attributes[.type] as? FileAttributeType else {
             return rejected("cannot read its attributes")
@@ -78,93 +68,60 @@ enum TmpJunkPolicy {
             return rejected("is not owned by the current user")
         }
 
+        let modified = attributes[.modificationDate] as? Date
         if fileType == .typeRegular {
-            let modified = attributes[.modificationDate] as? Date
             let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
-            guard let modified, now.timeIntervalSince(modified) >= staleAfter else {
-                return rejected("was modified less than three days ago", size: size, newest: modified)
+            guard let modified, now.timeIntervalSince(modified) >= quietFor else {
+                return rejected(isTooFresh, size: size, newest: modified)
             }
             return Inspection(
-                size: size,
-                newestModification: modified,
-                containsGit: false,
-                containsSocket: false,
-                hitWalkCap: false,
-                rejectionReason: nil
-            )
+                size: size, newestModification: modified, containsGit: false, containsSocket: false, rejectionReason: nil)
         }
 
-        // Directory: one bounded walk collects size, the newest modification
-        // anywhere inside, repositories, and sockets, so the scan pays for the
-        // subtree once.
-        var size: Int64 = 0
-        var newest = attributes[.modificationDate] as? Date
-        var containsGit = false
-        var containsSocket = false
-        var visited = 0
-        var hitWalkCap = false
-
-        let keys: [URLResourceKey] = [
-            .totalFileAllocatedSizeKey,
-            .fileSizeKey,
-            .fileResourceTypeKey,
-            .contentModificationDateKey,
-        ]
-        if let enumerator = fileManager.enumerator(
-            at: entryURL,
-            includingPropertiesForKeys: keys,
-            options: [],
-            errorHandler: { _, _ in true }
-        ) {
-            for case let childURL as URL in enumerator {
-                if Task.isCancelled { break }
-                visited += 1
-                if visited > maxWalkEntries {
-                    hitWalkCap = true
-                    break
-                }
-                // Any `.git` entry at any depth is live work: a directory for a
-                // repository, a file for a linked worktree. The bounded walk
-                // already limits what this costs.
-                if childURL.lastPathComponent == ".git" {
-                    containsGit = true
-                }
-                guard let values = try? childURL.resourceValues(forKeys: Set(keys)) else { continue }
-                if values.fileResourceType == .socket {
-                    containsSocket = true
-                }
-                if let modified = values.contentModificationDate, modified > (newest ?? .distantPast) {
-                    newest = modified
-                }
-                if values.fileResourceType == .regular {
-                    size += Int64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
-                }
+        // Directory: one walk collects the size, the newest modification anywhere
+        // inside, repositories, sockets and mounted disks. The first thing that
+        // speaks against it ends the walk.
+        struct Part {
+            var size: Int64 = 0
+            var newest = Date.distantPast
+            var containsGit = false
+            var containsSocket = false
+            var containsDisk = false
+        }
+        let isDecided = LockedBox(false)
+        let parts = FolderReader.read([path], collecting: Part()) { part, _, entry in
+            part.size += entry.allocated
+            // Any `.git` entry at any depth is live work: a directory for a
+            // repository, a file for a linked worktree.
+            part.containsGit = part.containsGit || entry.name == ".git"
+            part.containsSocket = part.containsSocket || entry.kind == .socket
+            part.containsDisk = part.containsDisk || entry.isMountPoint
+            part.newest = max(part.newest, entry.modified ?? now)
+            if part.containsGit || part.containsSocket || part.containsDisk || now.timeIntervalSince(part.newest) < quietFor {
+                isDecided.withLock { $0 = true }
             }
+            return entry.kind == .folder && !isDecided.withLock { $0 }
         }
 
-        func inspected(_ reason: String?) -> Inspection {
-            Inspection(
-                size: size,
-                newestModification: newest,
-                containsGit: containsGit,
-                containsSocket: containsSocket,
-                hitWalkCap: hitWalkCap,
-                rejectionReason: reason
-            )
-        }
-
-        if hitWalkCap {
-            return inspected("holds more than \(maxWalkEntries) entries, so it could not be verified")
-        }
-        if containsGit {
-            return inspected("contains a git repository or worktree")
-        }
-        if containsSocket {
-            return inspected("contains a socket for a running service")
-        }
-        guard let newest, now.timeIntervalSince(newest) >= staleAfter else {
-            return inspected("was modified less than three days ago")
-        }
-        return inspected(nil)
+        let newest = parts.map(\.newest).reduce(modified ?? now, max)
+        let containsGit = parts.contains(where: \.containsGit)
+        let containsSocket = parts.contains(where: \.containsSocket)
+        let reason: String? =
+            if containsGit {
+                "contains a git repository or worktree"
+            } else if containsSocket {
+                "contains a socket for a running service"
+            } else if parts.contains(where: \.containsDisk) {
+                "contains a mounted disk"
+            } else if now.timeIntervalSince(newest) < quietFor {
+                isTooFresh
+            } else if Task.isCancelled {
+                "could not be verified"
+            } else {
+                nil
+            }
+        return Inspection(
+            size: parts.reduce(0) { $0 + $1.size }, newestModification: newest, containsGit: containsGit,
+            containsSocket: containsSocket, rejectionReason: reason)
     }
 }

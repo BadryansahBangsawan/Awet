@@ -126,7 +126,8 @@ actor ScanEngine {
         let clock = now()
         var items: [CleanableItem] = []
 
-        for name in entries {
+        // The folders of coding agents are judged one session at a time, in the tile of the AI tools.
+        for name in entries where !AgentSessionFolder.isParent(name) {
             if Task.isCancelled { break }
             let path = (root as NSString).appendingPathComponent(name)
             let inspection = TmpJunkPolicy.inspect(path: path, now: clock, fileManager: fileManager)

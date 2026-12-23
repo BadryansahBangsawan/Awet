@@ -8,6 +8,7 @@ struct JunkScanner {
     let engine: ScanEngine
     let engineCategories: Set<CleaningCategory>
     let varFolderRoots: [URL]
+    let tmpRoots: [String]
     let projectRoots: [URL]
     let excludedPaths: [String]
     let cleanupLog: CleanupLog
@@ -27,7 +28,7 @@ struct JunkScanner {
         case .installer:
             return await engineItems([.installers], kind: kind)
         case .aiTools:
-            return await engineItems([.aiApps], kind: kind)
+            return await engineItems([.aiApps], kind: kind) + detached { places.scanAgentSessions(in: tmpRoots) }
         case .largeFiles:
             return await engineItems([.largeFiles], kind: kind) + detached { places.scanAndroidAVD() }
         case .phoneBackup:

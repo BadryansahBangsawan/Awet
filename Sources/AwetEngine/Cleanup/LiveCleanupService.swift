@@ -32,6 +32,7 @@ public final class LiveCleanupService: CleanupService {
     private let scanEngine: ScanEngine
     private let cleaningEngine: CleaningEngine
     private let varFolderRoots: [URL]
+    private let tmpRoots: [String]
     private let runningIdentifiersProvider: () -> Set<String>
     private let cleanupLog: CleanupLog
     private let engineCategories: Set<CleaningCategory>
@@ -88,13 +89,14 @@ public final class LiveCleanupService: CleanupService {
     ) {
         let canonicalHome = XcodeBuildMCPDerivedDataSupport.canonicalHomeDirectory(homeDirectory)
         let roots = varFolderRoots ?? VarFolderPolicy.defaultRoots
+        let temporaryRoots = tmpRoots ?? TmpJunkPolicy.roots
         let cleanupLog = CleanupLog(
             fileURL: canonicalHome.appendingPathComponent("Library/Logs/Awet/cleanup.log"),
             clock: now
         )
         let scanEngine = ScanEngine(
             homeDirectory: canonicalHome,
-            tmpRoots: tmpRoots ?? TmpJunkPolicy.roots,
+            tmpRoots: temporaryRoots,
             systemRoots: systemScanPaths,
             now: now,
             isAppRunning: isAppRunning
@@ -118,6 +120,7 @@ public final class LiveCleanupService: CleanupService {
         self.scanEngine = scanEngine
         self.cleaningEngine = cleaningEngine
         self.varFolderRoots = roots
+        self.tmpRoots = temporaryRoots
         self.engineCategories = engineCategories ?? Self.defaultCategories
         self.runningIdentifiersProvider = runningIdentifiers
         self.beforeGroup = beforeGroup
@@ -187,7 +190,7 @@ public final class LiveCleanupService: CleanupService {
         }
         let scanner = JunkScanner(
             home: home, engine: scanEngine, engineCategories: engineCategories, varFolderRoots: varFolderRoots,
-            projectRoots: projectRoots, excludedPaths: excludedPaths, cleanupLog: cleanupLog, now: now()
+            tmpRoots: tmpRoots, projectRoots: projectRoots, excludedPaths: excludedPaths, cleanupLog: cleanupLog, now: now()
         )
         // Project folders hold millions of files and are often on another disk, so the rest does not wait for them.
         async let projects: Void = scan(kinds.filter { $0 == .project }, with: scanner, generation: generation)

@@ -97,6 +97,7 @@ actor CleaningEngine {
     ) async -> CleaningResult {
         var result = CleaningResult()
         let exclusions = self.exclusions()
+        lazy var openAgents = OpenAgentSessions.read(home: homeDirectory.path)
 
         for item in items {
             if unattended && item.isActionItem {
@@ -198,9 +199,18 @@ actor CleaningEngine {
             // before deleting: a repo, a socket, or a fresh write means live
             // work, so the entry is left alone.
             if item.category == .systemJunk, TmpJunkPolicy.contains(item.path) {
+                let agent = AgentSessionFolder(path: item.path)
+                if let agent, openAgents.contains(agent) {
+                    let reason = "Skipped: this session is open. Quit the session and scan again."
+                    result.refusals[item.path] = .sessionIsOpen
+                    result.skippedPaths[item.path] = reason
+                    recordCleanupLog(item, action: .skipped, source: logSource, reason: reason)
+                    continue
+                }
                 let inspection = TmpJunkPolicy.inspect(
                     path: item.path,
                     now: Date(),
+                    quietFor: agent.map { openAgents.quietTime(for: $0) } ?? TmpJunkPolicy.staleAfter,
                     fileManager: fileManager
                 )
                 guard inspection.isOfferable else {

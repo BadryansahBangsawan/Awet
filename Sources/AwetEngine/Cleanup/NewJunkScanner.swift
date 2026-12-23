@@ -117,6 +117,35 @@ struct NewJunkScanner: Sendable {
         return items
     }
 
+    // MARK: - Temporary files of coding agents
+
+    /// One item per closed session. The history of the sessions is not in here.
+    func scanAgentSessions(in roots: [String]) -> [FoundItem] {
+        let folders = AgentSessionFolder.all(in: roots)
+        guard !folders.isEmpty else { return [] }
+        let open = OpenAgentSessions.read(home: home.path)
+        let closed = folders.compactMap { folder -> (AgentSessionFolder, lastUsed: Date)? in
+            guard !Task.isCancelled, !open.contains(folder) else { return nil }
+            let inspection = TmpJunkPolicy.inspect(path: folder.path, now: now, quietFor: open.quietTime(for: folder))
+            guard inspection.isOfferable, let lastUsed = inspection.newestModification else { return nil }
+            return (folder, lastUsed)
+        }
+        let urls = closed.map { URL(fileURLWithPath: $0.0.path) }
+        return zip(closed, zip(urls, FileSizeCalculator.directorySizes(of: urls))).compactMap { session, found in
+            guard found.1 >= Self.smallestSession else { return nil }
+            let date = AIToolCleanupCatalog.sessionDateText(session.lastUsed)
+            let project = session.0.project.map(AIToolCleanupCatalog.projectDisplayName(fromEncodedDirectory:))
+            let item = JunkItem(
+                id: "agent|\(session.0.path)", name: t("Sementara %@", project ?? date), paths: [found.0], bytes: found.1,
+                method: .trash, suggested: false,
+                note: t("File sementara sesi yang udah ditutup. Terakhir dipakai %@.", date))
+            return FoundItem(item, kind: .aiTools, sizes: [found.1], category: .systemJunk)
+        }
+    }
+
+    /// Most sessions leave next to nothing; those would only make the list long.
+    private static let smallestSession: Int64 = 1_000_000
+
     // MARK: - Developer package caches
 
     func scanDeveloperCaches() -> [FoundItem] {

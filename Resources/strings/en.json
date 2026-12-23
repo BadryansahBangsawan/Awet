@@ -1461,5 +1461,7 @@
   "Pilih folder yang isinya proyek aja": "Pick a folder that only holds projects",
   "Jangan cari di %@ lagi": "Stop looking in %@",
   "Nggak kebaca, disknya dicabut?": "Cannot be read. Disk unplugged?",
-  "Bisa semenit kalau isinya banyak. Yang lain udah bisa dikuras.": "Large folders take about a minute. The rest is ready to clean."
+  "Bisa semenit kalau isinya banyak. Yang lain udah bisa dikuras.": "Large folders take about a minute. The rest is ready to clean.",
+  "Sementara %@": "Temporary %@",
+  "File sementara sesi yang udah ditutup. Terakhir dipakai %@.": "Temporary files of a closed session. Last used %@."
 }

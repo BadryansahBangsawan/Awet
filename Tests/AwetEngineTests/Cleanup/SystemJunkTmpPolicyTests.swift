@@ -97,7 +97,7 @@ import Darwin
 
         try fileManager.setAttributes([.modificationDate: Date()], ofItemAtPath: inner.path)
         let recheck = TmpJunkPolicy.inspect(path: entry.path, now: Date())
-        #expect(!(recheck.isOfferable), "newest: \(String(describing: recheck.newestModification)), git: \(recheck.containsGit), socket: \(recheck.containsSocket), capped: \(recheck.hitWalkCap), reason: \(String(describing: recheck.rejectionReason))")
+        #expect(!(recheck.isOfferable), "newest: \(String(describing: recheck.newestModification)), git: \(recheck.containsGit), socket: \(recheck.containsSocket), reason: \(String(describing: recheck.rejectionReason))")
         #expect(TmpJunkPolicy.contains(entry.path), "path=\(entry.path) normalized=\((entry.path as NSString).standardizingPath) roots=\(TmpJunkPolicy.roots)")
         let item = CleanableItem(
             name: entry.lastPathComponent,
