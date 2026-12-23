@@ -116,9 +116,32 @@ enum SystemVersion {
 }
 
 struct UpdateChecker {
+    enum Answer {
+        case offer(AppUpdateOffer)
+        /// Up to date, or its maker says nothing about updates in a way Awet can read.
+        case nothing
+        /// Nobody could be asked, which says nothing about the app.
+        case offline
+        case notAsked
+    }
+
     let env: AppEnvironment
 
-    func check(app: AppInfo) async -> AppUpdateOffer? {
+    func check(app: AppInfo) async -> Answer {
+        do {
+            return try await find(app)
+        } catch let error as URLError where Self.offline.contains(error.code) {
+            return .offline
+        } catch {
+            return .nothing
+        }
+    }
+
+    private static let offline: Set<URLError.Code> = [
+        .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .timedOut,
+    ]
+
+    private func find(_ app: AppInfo) async throws -> Answer {
         let meta = BundleMetadataReader.read(at: app.url)
         let info = BundleMetadataReader.infoPlist(at: app.url) ?? [:]
         let installedVersion = meta?.version ?? app.version
@@ -126,42 +149,42 @@ struct UpdateChecker {
         let isAppStore = FileManager.default.fileExists(atPath: receiptPath)
 
         if isAppStore {
-            if let version = await appStoreVersion(bundleID: meta?.bundleID ?? app.bundleID),
+            if let version = try await appStoreVersion(bundleID: meta?.bundleID ?? app.bundleID),
                VersionOrder.isNewer(version, than: installedVersion) {
-                return AppUpdateOffer(
+                return .offer(AppUpdateOffer(
                     appID: app.id,
                     app: app,
                     newVersion: version,
                     fromAppStore: true,
                     enclosureURL: nil
-                )
+                ))
             }
-            return nil
+            return .nothing
         }
 
-        if let feedString = info["SUFeedURL"] as? String,
-           let feedURL = URL(string: feedString),
-           let item = await latestAppcastItem(feedURL: feedURL),
+        guard let feedString = info["SUFeedURL"] as? String, let feedURL = URL(string: feedString) else { return .notAsked }
+        if let item = try await latestAppcastItem(feedURL: feedURL),
            item.shortVersion.map({ VersionOrder.isNewer($0, than: installedVersion) })
                ?? VersionOrder.isNewer(item.version, than: info["CFBundleVersion"] as? String ?? installedVersion) {
-            return AppUpdateOffer(
+            return .offer(AppUpdateOffer(
                 appID: app.id,
                 app: app,
                 newVersion: item.version,
                 fromAppStore: false,
                 enclosureURL: item.enclosureURL
-            )
+            ))
         }
-        return nil
+        return .nothing
     }
 
-    private func appStoreVersion(bundleID: String) async -> String? {
+    private func appStoreVersion(bundleID: String) async throws -> String? {
         guard var components = URLComponents(string: "https://itunes.apple.com/lookup") else { return nil }
         components.queryItems = [
             URLQueryItem(name: "bundleId", value: bundleID),
             URLQueryItem(name: "country", value: "us"),
         ]
-        guard let url = components.url, let data = try? await env.http.data(from: url) else { return nil }
+        guard let url = components.url else { return nil }
+        let data = try await env.http.data(from: url)
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let results = json["results"] as? [[String: Any]],
               let first = results.first,
@@ -171,8 +194,8 @@ struct UpdateChecker {
         return version
     }
 
-    private func latestAppcastItem(feedURL: URL) async -> AppcastItem? {
-        guard let data = try? await env.http.data(from: feedURL) else { return nil }
+    private func latestAppcastItem(feedURL: URL) async throws -> AppcastItem? {
+        let data = try await env.http.data(from: feedURL)
         let items = AppcastParser.parse(data).filter {
             $0.channel == nil && $0.enclosureURL != nil && SystemVersion.meets($0.minimumSystem)
         }

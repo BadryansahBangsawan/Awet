@@ -62,6 +62,8 @@ final class FakeHTTP: UpdateHTTPClient, @unchecked Sendable {
     private var dataByURL: [String: Data] = [:]
     private var downloadByURL: [String: URL] = [:]
     private(set) var requests: [String] = []
+    /// Set between two checks, never during one.
+    var isOffline = false
 
     func setData(_ data: Data, for url: String) {
         lock.lock()
@@ -80,6 +82,7 @@ final class FakeHTTP: UpdateHTTPClient, @unchecked Sendable {
             requests.append(url.absoluteString)
             return dataByURL[url.absoluteString]
         }
+        if isOffline { throw URLError(.notConnectedToInternet) }
         guard let value else { throw URLError(.fileDoesNotExist) }
         return value
     }

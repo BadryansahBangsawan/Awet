@@ -176,3 +176,45 @@ import AwetCore
         .filter { $0.contains(".awet-backup-") }
     #expect(backups.isEmpty)
 }
+
+@MainActor
+@Test func withoutInternetNothingIsCalledUpToDate() async throws {
+    let fixture = try Fixture()
+    try fixture.makeApp(
+        at: "Applications/SparkleApp.app", bundleID: "com.example.sparkle", name: "SparkleApp", version: "1.0",
+        extraInfo: ["SUFeedURL": "https://example.test/appcast.xml"])
+    fixture.configureCodesign()
+    let service = LiveAppsService(environment: fixture.env)
+    await service.loadApps()
+
+    fixture.http.isOffline = true
+    await service.checkUpdates()
+    guard case .failed = service.updates else {
+        Issue.record("offline looks like up to date: \(service.updates)")
+        return
+    }
+
+    fixture.http.isOffline = false
+    let appcast = Fixture.appcastXML(version: "2.1", url: "https://example.test/SparkleApp-2.1.app")
+    fixture.http.setData(Data(appcast.utf8), for: "https://example.test/appcast.xml")
+    await service.checkUpdates()
+    #expect(service.updates.value?.map(\.newVersion) == ["2.1"])
+
+    // What was found before is still true without internet.
+    fixture.http.isOffline = true
+    await service.checkUpdates()
+    #expect(service.updates.value?.map(\.newVersion) == ["2.1"])
+}
+
+@MainActor
+@Test func aMakerWithoutAnAnswerIsNoFailure() async throws {
+    let fixture = try Fixture()
+    try fixture.makeApp(
+        at: "Applications/SparkleApp.app", bundleID: "com.example.sparkle", name: "SparkleApp", version: "1.0",
+        extraInfo: ["SUFeedURL": "https://example.test/gone.xml"])
+    fixture.configureCodesign()
+    let service = LiveAppsService(environment: fixture.env)
+    await service.loadApps()
+    await service.checkUpdates()
+    #expect(service.updates.value?.isEmpty == true)
+}

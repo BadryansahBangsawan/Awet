@@ -211,19 +211,32 @@ public final class LiveAppsService: AppsService {
         if updates.value == nil { updates = .loading(progress: nil) }
         let list = apps.value ?? []
         let environment = env
-        let offers = await Task.detached(priority: .utility) { () -> [AppUpdateOffer] in
+        let (offers, isOffline) = await Task.detached(priority: .utility) { () -> ([AppUpdateOffer], Bool) in
             let checker = UpdateChecker(env: environment)
-            return await withTaskGroup(of: AppUpdateOffer?.self) { group in
+            return await withTaskGroup(of: UpdateChecker.Answer.self) { group in
                 var found: [AppUpdateOffer] = [], waiting = list[...]
+                var wasReached = false, wasOffline = false
                 for app in waiting.prefix(6) { group.addTask { await checker.check(app: app) } }
                 waiting = waiting.dropFirst(6)
-                while let offer = await group.next() {
-                    if let offer { found.append(offer) }
+                while let answer = await group.next() {
+                    switch answer {
+                    case .offer(let offer):
+                        found.append(offer)
+                        wasReached = true
+                    case .nothing: wasReached = true
+                    case .offline: wasOffline = true
+                    case .notAsked: break
+                    }
                     if let app = waiting.popFirst() { group.addTask { await checker.check(app: app) } }
                 }
-                return found
+                return (found, wasOffline && !wasReached)
             }
         }.value
+        // Without internet nobody knows. What was found before still counts; an empty list would claim all is new.
+        if isOffline {
+            if updates.value?.isEmpty != false { updates = .failed(t("Nggak ada internet, jadi belum bisa cek.")) }
+            return
+        }
         var byID: [String: AppUpdateOffer] = [:]
         for offer in offers { byID[offer.appID] = offer }
         updateOffers = byID
