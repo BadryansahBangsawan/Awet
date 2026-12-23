@@ -28,7 +28,7 @@ For "Copot Awet". `ID` is `com.awet.app`. Keep this list current: whoever adds a
 | `~/Library/Application Support/Awet/` | `Setups/` (work setups), battery, SSD and cleaning history, writes ledger, `saver-slowed.json`. Goes to the Trash, so setups can be put back |
 | `~/Library/Logs/Awet/cleanup.log` | what was cleaned, one line each |
 
-Sift's own folders (`Application Support/Sift`, `Logs/Sift`) are not Awet's. Never touch them.
+Only the paths above are Awet's. Never touch the folders of other apps.
 
 Apps that Awet slowed down on battery run normally again as soon as it quits.
 

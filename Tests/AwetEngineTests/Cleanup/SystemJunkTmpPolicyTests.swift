@@ -86,7 +86,7 @@ import Darwin
         // The cleaner only re-checks paths under the real managed roots, so
         // this fixture lives in /private/tmp under a unique name.
         let entry = URL(fileURLWithPath: "/private/tmp", isDirectory: true)
-            .appendingPathComponent("sift-policy-test-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("awet-policy-test-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: entry, withIntermediateDirectories: true)
         defer { try? fileManager.removeItem(at: entry) }
         let inner = entry.appendingPathComponent("a.bin")

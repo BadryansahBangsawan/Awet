@@ -11,7 +11,7 @@ import Foundation
 
     init() throws {
         root = fileManager.temporaryDirectory
-            .appendingPathComponent("sift-project-junk-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("awet-project-junk-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
         // Scan roots are compared after symlink resolution (/var -> /private/var).
         root = root.resolvingSymlinksInPath()

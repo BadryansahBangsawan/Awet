@@ -4,14 +4,14 @@ Status: built 2026-12-22, proven on fixtures only. The real password step, `tccu
 
 ## What was measured
 
-Sift's own finder (`AppPathFinder`, `UninstallSelection`) was compiled outside the app and run read-only over the
+The old finder (`AppPathFinder`, `UninstallSelection`) was compiled outside the app and run read-only over the
 24 third-party apps on the owner's Mac. Its result was compared with files whose owner is proven by the app bundle:
 nested bundle identifiers, `com.apple.security.application-groups`, and launchd jobs that start a program inside the bundle.
 
 | | Count |
 |---|---|
 | Files with a proven owner | 100 |
-| Not found by Sift | 4 (shared group containers of Zoom and WhatsApp) |
+| Not found by the old finder | 4 (shared group containers of Zoom and WhatsApp) |
 | Found, but not ticked by default | 37 |
 
 Large folders found but not ticked: Claude 12.6 GB, Brave 6.8 GB, Recordly 4.3 GB, WhatsApp 2.0 GB, Discord 1.9 GB, Telegram 1.7 GB.
@@ -36,7 +36,7 @@ Fixture test (fake home, 7 files of one app): 4 of 7 stay behind with the defaul
 
 Read-only, names and sizes only, same 24 third-party apps. "Reach" was checked against `Locations.swift` and `AppPathFinder`.
 
-| Layer | Found on this Mac | Sift today |
+| Layer | Found on this Mac | Before the rework |
 |---|---|---|
 | Per-user system cache `/var/folders/../C` | 41 folders of 23 apps, 310 MB | Never searched. `Locations.darwinCT()` (`Locations.swift:148`) means this folder but asks for `.cachesDirectory`, which is `~/Library/Caches` |
 | System extensions | 3 still "activated enabled" for Proton VPN and Tailscale, neither app is installed | Not handled |
@@ -106,7 +106,7 @@ App Store apps are only listed.
 | Per-user system cache and temp (`/var/folders`) | 2.6 GB | only items older than 3 days, unticked at first |
 | Android emulators (`~/.android/avd`) | 9.2 GB | unticked: they hold the emulator's data |
 
-`sift-cli` already knows Gradle, Cargo, Go, Bun and Maven; the app does not. Both should use one catalogue.
+The old command-line tool already knows Gradle, Cargo, Go, Bun and Maven; the app does not. Both should use one catalogue.
 Not junk: `~/.rustup/toolchains` (6 GB) is the installed compiler. Sizes are upper bounds: some Claude caches are
 already covered by the AI catalogue, and an allow-list change in `CleaningEngine` is needed for each new root.
 

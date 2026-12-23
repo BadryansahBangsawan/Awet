@@ -9,7 +9,7 @@ private final class FakeMac {
     var installed = true
     var helperError: String?
     var login = true
-    var present: Set<String> = ["Library/Caches/com.awet.app", "Library/Application Support/Awet", "Library/Application Support/Sift"]
+    var present: Set<String> = ["Library/Caches/com.awet.app", "Library/Application Support/Awet", "Library/Application Support/OtherApp"]
     var failing: String?
     let home = URL(fileURLWithPath: "/fake/home")
 
@@ -42,7 +42,7 @@ private final class FakeMac {
 
 @MainActor
 struct RemovalTests {
-    @Test func removesInTheWrittenOrderAndLeavesSiftAlone() async throws {
+    @Test func removesInTheWrittenOrderAndLeavesOtherAppsAlone() async throws {
         let mac = FakeMac()
         try await mac.removal.run()
         #expect(mac.steps == [

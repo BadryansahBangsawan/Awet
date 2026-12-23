@@ -1,6 +1,6 @@
 # Changelog
 
-What changed for the people who use Awet. The cleaning engine's earlier history is in the changelog of Sift.
+What changed for the people who use Awet.
 
 ## 1.0.0
 

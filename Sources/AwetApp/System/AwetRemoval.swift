@@ -21,7 +21,7 @@ struct AwetRemoval {
     var resetPermissions: () async -> Void
     var quit: () -> Void
 
-    /// Caches and logs, which nobody wants back. Sift's own folders are not Awet's and stay.
+    /// Caches and logs, which nobody wants back. Folders of other apps stay.
     static let ownFiles = [
         "Library/Caches/com.awet.app", "Library/HTTPStorages/com.awet.app", "Library/HTTPStorages/com.awet.app.binarycookies",
         "Library/Saved Application State/com.awet.app.savedState", "Library/Logs/Awet",

@@ -1,10 +1,9 @@
 # Third-party notices
 
-## PureMac and Sift
+## PureMac
 
-Awet's cleaning and uninstalling engine comes from [Sift](https://github.com/Badryansahbangsawan/Sift), which began as PureMac.
-Both are under the MIT License: Copyright (c) 2026 PureMac Contributors, Copyright (c) 2026 Badryansah Bangsawan. The text is in
-`LICENSE`.
+Awet's cleaning and uninstalling engine began as PureMac, under the MIT License: Copyright (c) 2026 PureMac Contributors,
+Copyright (c) 2026 Badryansah Bangsawan. The text is in `LICENSE`.
 
 ## Schibsted Grotesk
 

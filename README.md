@@ -55,5 +55,5 @@ scripts/test.sh                       # every test; plain `swift test` runs noth
 
 ## Licence
 
-MIT. The cleaning engine comes from [Sift](https://github.com/Badryansahbangsawan/Sift), which began as PureMac. Other people's work and
+MIT. The cleaning engine began as PureMac. Other people's work and
 its terms: `THIRD-PARTY-NOTICES.md`, also in the app under Setelan > Lisensi.

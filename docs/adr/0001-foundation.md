@@ -6,9 +6,9 @@ Date: 2026-12-22. Status: accepted (the owner delegated these decisions).
 |---|---|
 | Swift package, no Xcode project | The Mac has only the Command Line Tools. Everything compiles there; a script assembles the .app |
 | Small modules, contracts in `AwetCore` | Screens depend on protocols, so screens and engines are built at the same time |
-| macOS 14 or later | `@Observable`; Sift supported 13 |
+| macOS 14 or later | `@Observable` needs it |
 | Swift Testing, not XCTest | XCTest ships only with Xcode. `swift test` alone runs nothing and exits 0, so use `scripts/test.sh` |
-| New app `com.awet.app`, no Sift migration | Sift keeps its own updates. Awet starts with new permissions |
+| New app `com.awet.app`, nothing migrated from the owner's earlier cleaning app | That app keeps its own updates. Awet starts with new permissions |
 | One self-signed certificate for all releases | No Developer ID. A stable signature lets macOS keep Full Disk Access across updates; ad-hoc signing loses it every time |
 | Helper as a LaunchDaemon installed with one admin prompt | `SMAppService` is not proven without a Developer ID. The helper accepts only callers signed with the same certificate |
 | Updates with Sparkle from a Cloudflare Worker and R2 | The repository is private, so GitHub release files cannot be downloaded by users |

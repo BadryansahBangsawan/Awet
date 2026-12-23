@@ -5,8 +5,8 @@ Uninstall and junk scan are reworked: see `hapus-tuntas.md`.
 Scope (owner, 2026-12-22): three things, all solid: cleaning, battery cutoff (`cutoff-keras.md`) and the island with its mascot (`island-maskot.md`).
 Replaces the standalone battery app: `app-baterai.md` stays the source for the battery features (its table still applies).
 
-**Decision (owner, 2026-12-22):** Sift and the battery limiter become one app. The code lives in the private
-repository `Awet` (folder `awet/`), started from the Sift 4.2.2 code with a fresh history. Sift's look and navigation are replaced; its scanning and removal engines are kept.
+**Decision (owner, 2026-12-22):** the owner's earlier cleaning app and the battery limiter become one app. The code lives in the private
+repository `Awet` (folder `awet/`), started from the cleaning app's code with a fresh history. The old look and navigation are replaced; the scanning and removal engines are kept.
 
 **User and job.** A MacBook owner who wants the battery held at a safe level and the disk kept roomy, without
 watching either. Done = the limit holds, free space is known, and every removal is explained before it happens.
@@ -16,7 +16,7 @@ Disk: water is used space, sand at the bottom is what can safely go, and cleanin
 
 ## Navigation: 19 menu items become 5, plus Settings
 
-| Room | Holds | From Sift |
+| Room | Holds | From the cleaning app |
 |---|---|---|
 | Ringkas | both tanks, live vitals, what needs attention | Overview, menu bar monitor |
 | Baterai | Sekarang, Jadwal, Riwayat, Hemat daya | battery card in Performance; the rest is new |
@@ -25,7 +25,7 @@ Disk: water is used space, sand at the bottom is what can safely go, and cleanin
 | Mac | performance, startup items, local snapshots, protection, Apple features | Performance, Protection, Apple features |
 | Setelan | scheduled cleaning, exclusions, history, language, permissions | Settings, schedule card in the sidebar |
 
-Outside the window, also kept: menu bar monitor (now the popover), Finder service "Hapus pakai Awet". `sift-cli` stays in Sift's own public repository; Awet does not ship a second copy.
+Outside the window, also kept: menu bar monitor (now the popover), Finder service "Hapus pakai Awet". The old command-line tool is not part of Awet.
 
 Peers read: CleanMyMac has six modules (MacStories review), Mole's menu has five entries (`mole` script, lines 237-241),
 Pearcleaner has ten pages (`AppState.swift`, `CurrentPage`). Uninstalling has its own entry in 3 of 3, cleanup in 2 of 3.
@@ -54,7 +54,7 @@ rooms, Cmd+, opens Settings. The rail does not collapse: it is already 84 wide.
 - These stay in words: what is deleted for good and what goes to the Trash, delete buttons, app names the user must check,
   errors and permission requests.
 
-## Rules kept from Sift
+## Rules kept from the cleaning app
 
 - Nothing risky is preselected: large and old files, device backups and mail attachments start unchecked.
 - The confirmation says what is deleted for good and what goes to the Trash, with sizes.
@@ -115,8 +115,8 @@ because Pairdraw refuses links above 10,000 nodes in a file).
 ## Settled while building (2026-12-22)
 
 - Login and chat data are ticked by default on uninstall; they go to the Trash.
-- Awet is a new app (`com.awet.app`) with new permissions; Sift keeps its own updates (`../adr/0001-foundation.md`).
-- Two languages: Indonesian and English. Sift's other eleven are not carried over.
+- Awet is a new app (`com.awet.app`) with new permissions; the earlier cleaning app keeps its own updates (`../adr/0001-foundation.md`).
+- Two languages: Indonesian and English. The cleaning app's other eleven are not carried over.
 - Added later: the room Setup (`setup-kerja.md`) and the SSD tab in Mac (`jaga-ssd.md`).
 - After an update of the app the installed helper stays. Awet then offers to replace it (one admin prompt).
 - The battery helper works without a Developer ID in the simulator; the real Mac is `../hardware-test.md`.
