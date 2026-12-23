@@ -74,6 +74,7 @@ struct SetupProgressView: View {
         guard let report else { return [] }
         var notes: [String] = []
         if report.windows == .noPermission { notes.append(t("Jendela belum diatur: izin Aksesibilitas belum ada")) }
+        if case .placed(let placed, let all) = report.windows, placed < all { notes.append(t("%d dari %d jendela keatur", placed, all)) }
         if !report.modeProblems.isEmpty { notes.append(t("Sebagian mode Mac nggak bisa dipasang")) }
         let stayed = report.closes.filter { $0.outcome != .closed }.map(\.app.name)
         if !stayed.isEmpty { notes.append(t("Masih kebuka: %@", stayed.joined(separator: ", "))) }

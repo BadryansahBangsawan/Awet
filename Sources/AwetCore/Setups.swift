@@ -490,7 +490,11 @@ public struct SetupRecording: Sendable, Equatable {
     }
 }
 
-public enum SetupFileError: Error, Sendable, Equatable { case notASetup, newerVersion, unreadable }
+public enum SetupFileError: Error, Sendable, Equatable {
+    case notASetup, newerVersion, unreadable
+    /// The file is fine, but the setup could not be stored. The reason, in words for the user.
+    case notStored(String)
+}
 
 // MARK: - Service
 
@@ -509,10 +513,12 @@ public protocol SetupService: AnyObject, Observable {
     var keptApps: [AppReference] { get }
     var permissions: [SetupPermission: PermissionState] { get }
     var surroundings: Surroundings { get }
-    /// The last deleted setup, until `undoDelete` or the next change.
+    /// The last deleted setup, until `undoDelete`, `forgetDeleted` or the next change.
     var deleted: WorkSetup? { get }
     /// Last action that failed, in words for the user.
     var lastError: String? { get }
+    /// The user has read it.
+    func clearError()
 
     /// Adds a new setup at the end or replaces the one with the same id. False when it could not be stored.
     @discardableResult func save(_ setup: WorkSetup) -> Bool
@@ -523,6 +529,8 @@ public protocol SetupService: AnyObject, Observable {
     /// Deleting the active setup first gives the Mac mode back.
     func delete(_ id: UUID) async
     func undoDelete()
+    /// The time to undo is over.
+    func forgetDeleted()
     func setKeptApps(_ apps: [AppReference])
 
     /// Ngoding, Kuliah, Bengkel, Meeting, each with installed apps only. Not stored until saved.

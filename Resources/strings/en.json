@@ -1295,6 +1295,7 @@
   "Naruh jendela": "Placing windows",
   "%@, %d dari %d kebuka": "%@, %d of %d open",
   "Jendela belum diatur: izin Aksesibilitas belum ada": "Windows not placed: no Accessibility permission",
+  "%d dari %d jendela keatur": "%d of %d windows placed",
   "Sebagian mode Mac nggak bisa dipasang": "Part of the Mac mode couldn't be set",
   "Masih kebuka: %@": "Still open: %@",
   "Nunggu": "Waiting",

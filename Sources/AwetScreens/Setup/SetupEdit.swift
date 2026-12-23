@@ -43,6 +43,9 @@ struct SetupGroup: Identifiable, Equatable {
 enum SetupEdit {
     static func short(_ path: String) -> String { (path as NSString).lastPathComponent }
 
+    /// It opens something or sets something on the Mac.
+    static func canOpen(_ setup: WorkSetup) -> Bool { !setup.items.isEmpty || !setup.mode.parts.isEmpty }
+
     static func groups(_ items: [SetupItem]) -> [SetupGroup] {
         var groups: [SetupGroup] = []
         for item in items {
@@ -111,10 +114,18 @@ enum SetupEdit {
         }
     }
 
-    /// The commands of one terminal tile after editing: empty lines go, the tile keeps its place in the list.
+    /// The commands of one terminal tile after editing: empty lines go, the tile keeps its place in the list. A command that
+    /// did not change keeps its id: a yes to one command must not move to its neighbour when a line above it goes.
     static func commands(_ lines: [String], folder: String?, terminal: AppReference?, replacing ids: [UUID], in items: [SetupItem]) -> [SetupItem] {
-        let made = lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.enumerated().map { index, text in
-            SetupItem(id: index < ids.count ? ids[index] : UUID(), .command(text: text, folder: folder, terminal: terminal))
+        func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var free = items.filter { ids.contains($0.id) }
+        let kept = lines.map(trimmed).filter { !$0.isEmpty }.map { text in
+            let i = free.firstIndex { if case .command(let old, _, _) = $0.content { trimmed(old) == text } else { false } }
+            return (text: text, id: i.map { free.remove(at: $0).id })
+        }
+        let made = kept.map { line in
+            SetupItem(
+                id: line.id ?? (free.isEmpty ? UUID() : free.removeFirst().id), .command(text: line.text, folder: folder, terminal: terminal))
         }
         let at = items.firstIndex { ids.contains($0.id) } ?? items.count
         var rest = items.filter { !ids.contains($0.id) }

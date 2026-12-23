@@ -23,11 +23,15 @@ enum SetupSnapshots {
         add(registry, "setup-dihapus", .ready, prepare: { demo in
             demo.deleted = demo.setups.removeLast()
         })
+        add(registry, "setup-gagal-simpan", .ready, prepare: { $0.lastError = t("Setup-nya gagal disimpan. Cek ruang disk, terus coba lagi.") })
         add(registry, "setup-lebar", .active, size: CGSize(width: 1280, height: 900))
 
         editor(registry, "setup-ubah", prepare: withLayout)
         editor(registry, "setup-ubah-tanpa-letak")
         editor(registry, "setup-ubah-kosong", prepare: { $0.setups[0] = WorkSetup(id: $0.setups[0].id, name: "Setup baru") })
+        editor(registry, "setup-ubah-mode-saja", prepare: {
+            $0.setups[0] = WorkSetup(id: $0.setups[0].id, name: "Baca", mode: MacMode(chargeLimit: 60, keepAwake: true))
+        })
         editor(registry, "setup-ubah-banyak", prepare: { demo in
             demo.setups[0].name = "Ngoding proyek toko online yang namanya panjang banget sampai kepotong"
             demo.setups[0].items = (1...12).map { SetupItem(.folder(path: "/Users/demo/proyek-nomor-\($0)")) }
@@ -81,6 +85,12 @@ enum SetupSnapshots {
         })
         add(registry, "setup-buka", .opening)
         add(registry, "setup-kurang", .missingItem, flow: { SetupFlow(setups: $0, route: .report) })
+        add(registry, "setup-masih-kebuka", .missingItem, prepare: { demo in
+            demo.lastReport?.closes = [("com.hnc.Discord", "Discord"), ("com.microsoft.Word", "Microsoft Word")].map {
+                SetupReport.Closed(app: AppReference(bundleID: $0.0, name: $0.1), outcome: .stayedOpen)
+            }
+            demo.lastReport?.windows = .placed(1, of: 3)
+        }, flow: { SetupFlow(setups: $0, route: .report) })
         add(registry, "setup-beresin", .missingItem, flow: { setups in
             SetupFlow(setups: setups, route: .report, card: .fix(setups.setups[0].items[2].id))
         })

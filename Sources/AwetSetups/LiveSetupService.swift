@@ -181,6 +181,10 @@ public final class LiveSetupService: SetupService {
         passSchedules(of: setup, changedFrom: nil)
     }
 
+    public func forgetDeleted() { deleted = nil }
+
+    public func clearError() { lastError = nil }
+
     public func setKeptApps(_ apps: [AppReference]) { change(setups, kept: apps) }
 
     // MARK: Making one
@@ -255,14 +259,14 @@ public final class LiveSetupService: SetupService {
             closes: await switcher.lookAgain(at: done.closes),
             windows: done.windows,
             modeProblems: modeProblems, automatic: automatic)
-        lastReport = report
-        return report
-    }
-
         if plan.isRetry, var last = lastReport, last.setupID == report.setupID {
             last.closes = await switcher.lookAgain(at: last.closes)
             report = last.merged(with: report, of: plan.setup)
         }
+        lastReport = report
+        return report
+    }
+
     /// The setup is open already: its apps, commands and Mac mode are left as they are now.
     private func closeRest(_ plan: SwitchPlan, offer: SetupOffer.ID, answers: SwitchAnswers) async -> SetupReport? {
         guard accepted?.id == offer, activeID == plan.setup.id else { return nil }
@@ -280,10 +284,6 @@ public final class LiveSetupService: SetupService {
         opening = nil
         let report = SetupReport(
             setupID: plan.setup.id, name: plan.setup.name, date: outside.clock.now, items: [], closes: await switcher.lookAgain(at: done.closes))
-    }
-
-    private func note(_ step: Switcher.Step) {
-        switch step {
         // What did not open is still to be repaired; what did not close joins it.
         if !report.isClean {
             var last = lastReport?.setupID == report.setupID ? lastReport ?? report : report
@@ -292,6 +292,10 @@ public final class LiveSetupService: SetupService {
             lastReport = last
         }
         return report
+    }
+
+    private func note(_ step: Switcher.Step) {
+        switch step {
         case .phase(let phase): run?.phase = phase
         case .item(let id, let state):
             if let i = run?.items.firstIndex(where: { $0.id == id }) { run?.items[i].state = state }
@@ -387,7 +391,7 @@ public final class LiveSetupService: SetupService {
 
     public func importFile(_ data: Data) throws -> WorkSetup {
         let setup = try SetupExchange.read(data)
-        guard save(setup) else { throw SetupFileError.unreadable }
+        guard save(setup) else { throw SetupFileError.notStored(lastError ?? t("Nggak bisa disimpan.")) }
         return setup
     }
 }

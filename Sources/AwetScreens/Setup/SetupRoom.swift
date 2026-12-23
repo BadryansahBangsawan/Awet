@@ -57,6 +57,7 @@ struct SetupRoomView: View {
 
 private struct SetupPage: View {
     @Bindable var flow: SetupFlow
+    @Environment(\.isWindowVisible) private var isWindowVisible: Bool
 
     var body: some View {
         content
@@ -103,11 +104,17 @@ private struct SetupPage: View {
         }
     }
 
+    private struct Undo: Equatable {
+        var setup: UUID
+        var isSeen: Bool
+    }
+
     @ViewBuilder private var toast: some View {
-        if let notice = flow.notice ?? flow.setups.lastError {
-            SetupToast(text: notice, button: flow.notice == nil ? "" : t("Oke")) { flow.notice = nil }
+        if let trouble = flow.trouble {
+            SetupToast(text: trouble, button: t("Oke")) { flow.dismissTrouble() }
         } else if let deleted = flow.setups.deleted {
             SetupToast(text: t("%@ dihapus", deleted.name), button: t("Batalin")) { flow.setups.undoDelete() }
+                .task(id: Undo(setup: deleted.id, isSeen: isWindowVisible)) { if isWindowVisible { await flow.endUndo(of: deleted.id) } }
         }
     }
 }

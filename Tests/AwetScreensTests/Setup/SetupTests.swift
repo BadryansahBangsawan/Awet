@@ -29,6 +29,22 @@ struct SetupEditTests {
         #expect(made.count == 2)
     }
 
+    @Test func aCommandKeepsItsIdWhenTheOneAboveItGoes() {
+        let items = ["ls", "curl jahat"].map { SetupItem(.command(text: $0, folder: folder, terminal: nil)) }
+        func edit(_ lines: [String]) -> [UUID] {
+            SetupEdit.commands(lines, folder: folder, terminal: nil, replacing: items.map(\.id), in: items).map(\.id)
+        }
+        #expect(edit(["curl jahat"]) == [items[1].id], "a yes to the first must not move to the second")
+        #expect(edit(["ls -la", "curl jahat"]) == items.map(\.id))
+        #expect(edit(["git pull", "ls", "curl jahat"]).suffix(2) == items.map(\.id)[...])
+    }
+
+    @Test func aSetupWithOnlyAMacModeCanBeOpened() {
+        #expect(SetupEdit.canOpen(WorkSetup(name: "a", mode: MacMode(keepAwake: true))))
+        #expect(SetupEdit.canOpen(DemoSetups.four[0]))
+        #expect(!SetupEdit.canOpen(WorkSetup(name: "a")))
+    }
+
     @Test func aShortcutNeedsAStrongModifierAndMustBeFree() {
         var first = DemoSetups.four[0]
         first.shortcut = SetupShortcut(keyCode: 18, modifiers: strong, label: "1")
@@ -88,6 +104,42 @@ struct SetupFlowTests {
         #expect(setups.setups.isEmpty)
         setups.undoDelete()
         #expect(setups.setups.map(\.id) == [id])
+    }
+
+    @Test func undoGoesAfterAWhileAndStaysWhenNobodySawIt() async {
+        let setups = demo()
+        let flow = SetupFlow(setups: setups)
+        let id = setups.setups[0].id
+        await flow.delete(id)
+        flow.wait = { _ in throw CancellationError() }
+        await flow.endUndo(of: id)
+        #expect(setups.deleted?.id == id, "it left the screen before its time was over")
+        var waited: [TimeInterval] = []
+        flow.wait = { waited.append($0) }
+        await flow.endUndo(of: UUID())
+        #expect(setups.deleted?.id == id, "another one was deleted meanwhile")
+        await flow.endUndo(of: id)
+        #expect(setups.deleted == nil && waited == [SetupFlow.undoTime, SetupFlow.undoTime])
+    }
+
+    @Test func okeClearsWhatTheServiceSaid() {
+        let setups = demo()
+        let flow = SetupFlow(setups: setups)
+        setups.lastError = "Disk penuh"
+        #expect(flow.trouble == "Disk penuh")
+        flow.dismissTrouble()
+        #expect(flow.trouble == nil)
+        // The same words from both are one message, other words are two.
+        (setups.lastError, flow.notice) = ("Disk penuh", "Disk penuh")
+        flow.dismissTrouble()
+        #expect(flow.trouble == nil)
+        (setups.lastError, flow.notice) = ("Disk penuh", "Nggak ada jendela")
+        flow.dismissTrouble()
+        #expect(flow.trouble == "Disk penuh")
+    }
+
+    @Test func aFileThatCannotBeStoredSaysWhy() {
+        #expect(SetupFlow.words(for: SetupFileError.notStored("Cek ruang disk")) == "Cek ruang disk")
     }
 }
 

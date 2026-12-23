@@ -33,10 +33,16 @@ final class SetupFlow {
     var answers = SwitchAnswers()
     /// A short line about something that did not work.
     var notice: String?
+    /// What the line at the bottom says: that, or what the service could not do.
+    var trouble: String? { notice ?? setups.lastError }
     private(set) var isPlanning = false
 
     let setups: any SetupService
     @ObservationIgnored private let preferences: Preferences?
+    /// Sleeps while an undo is on the screen. Tests bring their own clock.
+    @ObservationIgnored var wait: (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
+    /// Long enough to read the line and reach the button.
+    static let undoTime: TimeInterval = 8
 
     /// What the island shows now, the start of a setup's own choice.
     var islandPagesNow: Set<IslandPage> { preferences?.islandPages ?? IslandPage.initial }
@@ -77,6 +83,18 @@ final class SetupFlow {
             number += 1
         }
         return name
+    }
+
+    func dismissTrouble() {
+        // The same words twice are one message.
+        if notice == nil || notice == setups.lastError { setups.clearError() }
+        notice = nil
+    }
+
+    /// Runs while "Batalin" can be seen. Cancelled when it leaves the screen, so the undo is still there on the way back.
+    func endUndo(of id: UUID) async {
+        guard (try? await wait(Self.undoTime)) != nil, !Task.isCancelled, setups.deleted?.id == id else { return }
+        setups.forgetDeleted()
     }
 
     // MARK: switching
@@ -183,6 +201,7 @@ final class SetupFlow {
         case .notASetup: t("Itu bukan file setup Awet.")
         case .newerVersion: t("File itu dibuat di Awet yang lebih baru. Perbarui Awet dulu.")
         case .unreadable: t("File setup-nya nggak bisa dibaca.")
+        case .notStored(let reason): reason
         case nil: error.localizedDescription
         }
     }

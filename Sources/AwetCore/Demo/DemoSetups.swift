@@ -111,6 +111,8 @@ public final class DemoSetups: SetupService {
         setups.insert(setup, at: min(deletedIndex, setups.count))
         deleted = nil
     }
+    public func forgetDeleted() { deleted = nil }
+    public func clearError() { lastError = nil }
     public func setKeptApps(_ apps: [AppReference]) { keptApps = apps }
     public func templates() async -> [WorkSetup] { Self.four.map { var copy = $0; copy.id = UUID(); return copy } }
     public func record(asking: Bool) async -> SetupRecording {
