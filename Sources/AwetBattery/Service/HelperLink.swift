@@ -12,15 +12,16 @@ protocol HelperLink: Sendable {
 /// XPC to the LaunchDaemon. It answers only a program signed like this app, and this app talks only to a helper
 /// signed like itself.
 actor XPCHelperLink: HelperLink {
-    private static let patience: TimeInterval = 15
+    private let patience: TimeInterval
     private var connection: NSXPCConnection?
     private let connect: @Sendable () -> NSXPCConnection
     private let requirement: CallerRequirement
 
-    init(requirement: CallerRequirement = .forCallers(of: HelperInfo.label), connect: @escaping @Sendable () -> NSXPCConnection = {
+    init(requirement: CallerRequirement = .forCallers(of: HelperInfo.label), patience: TimeInterval = 15, connect: @escaping @Sendable () -> NSXPCConnection = {
         NSXPCConnection(machServiceName: HelperInfo.label, options: .privileged)
     }) {
         self.requirement = requirement
+        self.patience = patience
         self.connect = connect
     }
 
@@ -51,7 +52,7 @@ actor XPCHelperLink: HelperLink {
             let proxy = connection.remoteObjectProxyWithErrorHandler { _ in once.fail() } as? HelperXPC
             guard let proxy else { return once.fail() }
             question(proxy) { once.succeed($0) }
-            DispatchQueue.global().asyncAfter(deadline: .now() + Self.patience) { once.fail() }
+            DispatchQueue.global().asyncAfter(deadline: .now() + patience) { once.fail() }
         }
     }
 

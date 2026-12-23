@@ -59,10 +59,10 @@ import Testing
         server.listener.invalidate()
     }
 
-    @Test func aMissingHelperFailsQuickly() async {
-        let started = Date()
-        let link = XPCHelperLink(requirement: .anyone) { NSXPCConnection(machServiceName: "com.awet.helper.absent", options: .privileged) }
+    /// The answer comes from XPC, not from running out of patience, which here would take an hour. No clock: this group
+    /// keeps every thread busy, and a stopwatch would measure that.
+    @Test(.timeLimit(.minutes(1))) func aMissingHelperFailsByItself() async {
+        let link = XPCHelperLink(requirement: .anyone, patience: 3600) { NSXPCConnection(machServiceName: "com.awet.helper.absent", options: .privileged) }
         await #expect(throws: (any Error).self) { try await link.snapshot() }
-        #expect(Date().timeIntervalSince(started) < 5)
     }
 }
