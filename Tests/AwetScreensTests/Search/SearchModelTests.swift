@@ -114,3 +114,11 @@ struct SearchModelTests {
         #expect(later.rows.joined().contains { $0.title == "Hapus" } == false)
     }
 }
+
+@MainActor
+struct SearchPageTests {
+    /// "Setelan" means its front page, not the last inner page looked at.
+    @Test func settingsOpenOnTheirFrontPage() {
+        #expect(SearchCatalog.pages.first { $0.id == "page.settings.main" }?.page == "main")
+    }
+}

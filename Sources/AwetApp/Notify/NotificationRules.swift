@@ -21,7 +21,7 @@ enum NoticeKind: String, CaseIterable, Sendable {
         switch self {
         case .cutoffFailed, .helperLost, .limitReached, .chargedToFull, .heatPaused, .conflict: (.battery, "now")
         case .helperOutdated: (.settings, "battery")
-        case .update: (.settings, nil)
+        case .update: (.settings, "update")
         case .diskFull, .weeklyClean: (.cleanup, "clean")
         case .ssdBudget, .ssdWriting, .ssdSpace, .ssdKeptMounted, .ssdRemount: (.mac, "ssd")
         case .setupOffer, .setupClose, .setupTrouble: (.setup, nil)

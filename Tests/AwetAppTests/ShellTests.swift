@@ -66,6 +66,15 @@ struct LaunchTests {
         #expect(UninstallServiceProvider.app(in: [folder, app])?.lastPathComponent == "Contoh.app")
     }
 
+    /// "Buka Bersihkan", the junk button of the panel and "Lihat dulu" must not reopen Duplikat or Riwayat.
+    @Test func aRoomNamedFromOutsideOpensOnThePageThatIsMeant() {
+        #expect(CompanionTarget("cleanup").page == "clean")
+        #expect(CompanionTarget("battery").page == "now")
+        #expect(CompanionTarget("mac").page == "performance")
+        #expect(CompanionTarget("summary").page == nil)
+        #expect(NoticeKind.update.place.page == "update")
+    }
+
     @Test func theCompanionAsksForARoomOrTheMascotPicker() {
         #expect(CompanionTarget("battery").room == .battery)
         #expect(CompanionTarget("mascot").room == .settings)
