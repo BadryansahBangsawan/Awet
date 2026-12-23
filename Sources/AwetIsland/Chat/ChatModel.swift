@@ -253,6 +253,7 @@ final class ChatModel {
         case .quota(let tool): say(reply.quota(tool))
         case .battery: say(reply.battery)
         case .junk:
+            guard canCheckDisk() else { return }
             let total = JunkTotal(services.cleanup)
             if !total.isKnown { offerScan(reply.junk) } else if JunkTotal.sweepable(services.cleanup).bytes > 0 {
                 say(reply.junk, actions: [
@@ -288,7 +289,7 @@ final class ChatModel {
     }
 
     private func act(_ work: @escaping (any BatteryService) async -> Void, done: String) {
-        guard let status = services.battery.status else { return say(t("Baterainya belum kebaca.")) }
+        guard let status = services.battery.status else { return say(t("Mac ini jalan langsung dari colokan") + ".") }
         switch status.phase {
         case .helperMissing, .unsupported, .conflict:
             return say(LocalAnswer(services: services, now: now()).battery, actions: [
@@ -308,6 +309,24 @@ final class ChatModel {
     }
 
     // MARK: cleaning, always behind a click
+
+    /// Reads the disk anew before anything is said about it. Without disk access a check finds nothing: say that instead of
+    /// offering the same check for ever.
+    private func canCheckDisk() -> Bool {
+        let services = services
+        services.cleanup.refreshDiskAccess()
+        services.cleanup.refreshDisk()
+        guard !services.cleanup.hasDiskAccess else { return true }
+        let reopens = services.diskNeedsReopen
+        say(reopens ? t("Buka ulang Awet") + "." : t("Buka Setelan Mac buat kasih akses disk") + ".", actions: [
+            BubbleAction(title: reopens ? t("Buka ulang Awet") : t("Akses disk"), isPrimary: true) { [weak self] in
+                self?.hush()
+                Task { await services.askDisk() }
+            },
+            BubbleAction(title: t("Nanti")) { [weak self] in self?.hush() },
+        ])
+        return false
+    }
 
     private func offerScan(_ text: String) {
         say(text, actions: [
@@ -336,6 +355,7 @@ final class ChatModel {
     }
 
     private func offerSweep() {
+        guard canCheckDisk() else { return }
         let cleanup = services.cleanup
         let total = JunkTotal.sweepable(cleanup)
         let reply = LocalAnswer(services: services, now: now())

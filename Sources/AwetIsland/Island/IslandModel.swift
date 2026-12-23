@@ -42,6 +42,8 @@ final class IslandModel {
     @ObservationIgnored var openMainWindow: (String) -> Void = { _ in }
     /// Opens the chat of the mascot. False without a mascot on the screen.
     @ObservationIgnored var openChat: () -> Bool = { false }
+    /// Where news of the island's own pages goes. The controller sends it the way of all news, with its sound.
+    @ObservationIgnored var deliver: ([News]) -> Void = { _ in }
     /// Until the shape of the island has settled.
     @ObservationIgnored var aside = Duration.milliseconds(600)
     @ObservationIgnored var now: () -> Date = Date.init
@@ -58,8 +60,9 @@ final class IslandModel {
         self.isLive = isLive
         vitals = VitalsFeed(system: services.system)
         facts = CompanionFacts(services)
-        self.models.watch.onNews = { [weak self] in self?.announce([.watched($0)]) }
-        timer.onDone = { [weak self] in self?.announce([.timerDone(minutes: $0)]) }
+        deliver = { [weak self] in self?.announce($0) }
+        self.models.watch.onNews = { [weak self] in self?.deliver([.watched($0)]) }
+        timer.onDone = { [weak self] in self?.deliver([.timerDone(minutes: $0)]) }
     }
 
     var timer: TimerModel { models.timer }
@@ -93,6 +96,15 @@ final class IslandModel {
         livePage = page
         keys.reset()
         if isLive { page.flatMap(feed)?.start() }
+        // What a page shows and no reader brings.
+        switch page {
+        case .cleaning:
+            services.cleanup.refreshDiskAccess()
+            services.cleanup.refreshDisk()
+        case .monitor: services.cleanup.refreshDisk()
+        case .watch: models.watch.look()
+        default: break
+        }
     }
 
     private func followBackground() {
@@ -190,10 +202,11 @@ final class IslandModel {
         show(tab ?? known ?? pages.first.map(IslandTab.page) ?? .all)
     }
 
-    /// The camera is the one page a pointer must never switch on by itself.
+    /// The camera is the one page a pointer must never switch on by itself, also when it is the first one.
     func openByHover() {
-        if lastTab == .page(.camera) { lastTab = nil }
-        open()
+        dismissal?.cancel()
+        let known = lastTab.flatMap { $0 != .page(.camera) && isAvailable($0) ? $0 : nil }
+        show(known ?? pages.first { $0 != .camera }.map(IslandTab.page) ?? .all)
     }
 
     func show(_ tab: IslandTab) {

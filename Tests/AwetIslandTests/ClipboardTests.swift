@@ -53,6 +53,16 @@ struct ClipboardTests {
         clipboard.stop()
     }
 
+    @Test func saysItMayReadAgainAsSoonAsItMay() {
+        source.isDenied = true
+        copy(.text("a"))
+        #expect(clipboard.isDenied && clipboard.clips.isEmpty)
+        source.isDenied = false
+        clipboard.look()
+        #expect(!clipboard.isDenied)
+        clipboard.stop()
+    }
+
     @Test func passwordAppsAreNeverRead() {
         source.frontApp = "com.1password.1password"
         copy(.text("rahasia"))

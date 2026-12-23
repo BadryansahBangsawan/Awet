@@ -9,6 +9,7 @@ final class TalkWindows {
     private var bubble: (panel: CompanionPanel, host: NSHostingView<BubbleView>)?
     private var field: CompanionPanel?
     private var tail: BubblePlacement.Tail?
+    var dress: (NSPanel) -> Void = { _ in }
 
     init(chat: ChatModel) { self.chat = chat }
 
@@ -62,6 +63,7 @@ final class TalkWindows {
         let panel = CompanionPanel(level: level, behaviour: [.canJoinAllSpaces, .stationary, .ignoresCycle])
         panel.takesKeys = true
         panel.contentView = NSHostingView(rootView: FieldView(chat: chat))
+        dress(panel)
         return panel
     }
 
@@ -69,6 +71,7 @@ final class TalkWindows {
         let panel = CompanionPanel(level: level, behaviour: [.canJoinAllSpaces, .stationary, .ignoresCycle])
         let host = NSHostingView(rootView: BubbleView(chat: chat, tail: nil))
         panel.contentView = host
+        dress(panel)
         return (panel, host)
     }
 

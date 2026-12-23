@@ -38,6 +38,8 @@ final class IslandWindow {
     /// An island opened from elsewhere stays until the pointer has been in it once.
     private var hasEntered = false
     private(set) var isShown = false
+    /// How often it has taken in a change.
+    private(set) var follows = 0
     var onFrame: () -> Void = {}
 
     init(model: IslandModel, hand: Hand = Hand()) {
@@ -76,6 +78,9 @@ final class IslandWindow {
         opening?.cancel()
         stopListening()
         panel.orderOut(nil)
+        // Where the pointer goes meanwhile is not heard: on waking it is not still on the island.
+        wasInside = false
+        model.hover(false)
     }
 
     func screenChanged(_ notch: NotchGeometry) {
@@ -96,10 +101,15 @@ final class IslandWindow {
         return frame.height >= 1 ? frame : CGRect(x: frame.minX, y: frame.maxY - 1, width: frame.width, height: 1)
     }
 
+    /// Only the newest watcher counts: the one from before a sleep is still waiting for its change.
+    private var watcher = 0
+
     private func track() {
+        watcher += 1
+        let mine = watcher
         withObservationTracking { _ = (model.look, model.stage) } onChange: { [weak self] in
             Task { @MainActor in
-                guard let self, self.isShown else { return }
+                guard let self, self.isShown, mine == self.watcher else { return }
                 self.track()
                 self.follow()
             }
@@ -107,6 +117,7 @@ final class IslandWindow {
     }
 
     private func follow() {
+        follows += 1
         host.takesFiles = model.pages.contains(.files)
         if model.stage.isOpen { startListening() } else { stopListening() }
         // Most changes are only a number.

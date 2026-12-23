@@ -83,9 +83,11 @@ final class ClipboardModel: PageFeed {
     func look() {
         let front = source.frontApp, before = frontBefore, count = source.changeCount
         frontBefore = front
+        // Asked every time: the user may allow it without copying anything new.
+        let denied = source.isDenied
+        if denied != isDenied { isDenied = denied }
         guard count != seen else { return }
         seen = count
-        isDenied = source.isDenied
         // Someone who copies a password often leaves that app within the second.
         guard !isDenied, !PasswordApps.contain(front), !PasswordApps.contain(before), let content = source.read() else { return }
         keep(Clip(content, date: now()))

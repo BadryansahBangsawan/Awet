@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import AwetIsland
 
@@ -116,6 +116,78 @@ struct WatchTests {
         await until { state == .missing }
         #expect(state == .missing && heard.kinds.isEmpty)
         watch.stop()
+    }
+
+    @Test func aProgramThatStartsIsNoticed() async {
+        let launches = NotificationCenter()
+        let model = WatchModel(source: source, saved: SavedFile(nil), launches: launches)
+        model.start()
+        model.add(.process("ffmpeg"))
+        func now() -> WatchState? { model.states[model.items[0].id] }
+        await until { now() == .missing }
+        source.ids = [7]
+        launches.post(name: NSWorkspace.didLaunchApplicationNotification, object: nil)
+        await until { now() == .running }
+        #expect(now() == .running)
+        model.stop()
+    }
+
+    @Test func aCommandThatStartsIsSeenWhenThePageAppears() async {
+        let island = testIsland([.watch], models: PageModels(watch: watch), live: false)
+        watch.add(.process("ffmpeg"))
+        await until { state == .missing }
+        source.ids = [7]
+        island.open(.page(.watch))
+        await until { state == .running }
+        #expect(state == .running)
+        watch.stop()
+    }
+
+    @Test func aCommandThatStartsIsSeenWhenTheWatcherWakesAnyway() async {
+        watch.add(.process("ffmpeg"))
+        await until { state == .missing }
+        watch.add(page)
+        source.ids = [7]
+        await until { state == .running }
+        #expect(state == .running)
+        watch.stop()
+    }
+
+    /// Folders made for this test.
+    @Test func aFolderThatAppearsGoesAndComesBackIsFollowed() async throws {
+        let place = FileManager.default.temporaryDirectory.appendingPathComponent("awet-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: place) }
+        let wanted = place.appendingPathComponent("nanti/hasil", isDirectory: true)
+        let model = WatchModel(source: MacWatch(), saved: SavedFile(nil))
+        model.start()
+        model.add(.folder(wanted))
+        func now() -> WatchState? { model.states[model.items[0].id] }
+        await until { now() == .missing }
+        try await Task.sleep(for: .milliseconds(50))
+        try FileManager.default.createDirectory(at: wanted.deletingLastPathComponent(), withIntermediateDirectories: false)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(now() == .missing)
+        try FileManager.default.createDirectory(at: wanted, withIntermediateDirectories: false)
+        await until { now() == .quiet }
+        #expect(now() == .quiet)
+        try await Task.sleep(for: .milliseconds(50))
+        try FileManager.default.removeItem(at: wanted)
+        await until { now() == .missing }
+        #expect(now() == .missing)
+        try await Task.sleep(for: .milliseconds(50))
+        try FileManager.default.createDirectory(at: wanted, withIntermediateDirectories: false)
+        await until { now() == .quiet }
+        #expect(now() == .quiet)
+        // The folder above goes too, and both come back.
+        try await Task.sleep(for: .milliseconds(50))
+        try FileManager.default.removeItem(at: wanted.deletingLastPathComponent())
+        await until { now() == .missing }
+        try await Task.sleep(for: .milliseconds(200))
+        try FileManager.default.createDirectory(at: wanted, withIntermediateDirectories: true)
+        await until { now() == .quiet }
+        #expect(now() == .quiet)
+        model.stop()
     }
 
     @Test func removingStopsTheWatchAndTheListHasAnEnd() async {

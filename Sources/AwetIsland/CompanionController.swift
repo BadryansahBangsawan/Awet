@@ -10,10 +10,10 @@ public final class CompanionController {
     private let services: AppServices
     private let folder: URL
     private let watch = ScreenWatch()
-    private let island: IslandModel
-    private let chat: ChatModel
+    let island: IslandModel
+    let chat: ChatModel
     private let talk: TalkWindows
-    private var window: IslandWindow?
+    private(set) var window: IslandWindow?
     private var mascot: MascotDriver?
     private var facts: CompanionFacts?
     private var finishedUntil = Date.distantPast
@@ -25,21 +25,26 @@ public final class CompanionController {
     private var expiry: (offer: SetupOffer.ID, task: Task<Void, Never>)?
     /// Offers the island has been given already, so a closed one does not come back.
     private var onIsland: Set<SetupOffer.ID> = []
+    /// The sound that goes with news. Tests count it.
+    var chime: () -> Void = { NSSound(named: "Glass")?.play() }
+    /// Touches each window before it is shown. Tests keep theirs out of sight.
+    var dress: (NSPanel) -> Void = { _ in } { didSet { talk.dress = dress } }
 
     public convenience init(services: AppServices) {
         self.init(services: services, mascotFolder: AwetResources.url("mascots"))
     }
 
-    init(services: AppServices, mascotFolder: URL) {
+    init(services: AppServices, mascotFolder: URL, models: PageModels? = nil) {
         self.services = services
         folder = mascotFolder
         let notch = NotchGeometry.home.map(NotchGeometry.init)
             ?? NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeTop: 0, left: nil, right: nil, menuBar: 24)
-        island = IslandModel(services: services, notch: notch)
+        island = IslandModel(services: services, notch: notch, models: models)
         chat = ChatModel(services: services)
         talk = TalkWindows(chat: chat)
         island.openMainWindow = { [weak self] in self?.openMainWindow($0) }
         island.openChat = { [weak self] in self?.openChat() ?? false }
+        island.deliver = { [weak self] in self?.deliver($0) }
         chat.openMainWindow = { [weak self] in self?.openMainWindow($0) }
         chat.pickFolder = { await FolderPicker.pick() }
         chat.onTrick = { [weak self] in self?.mascot?.perform($0) }
@@ -83,6 +88,17 @@ public final class CompanionController {
         island.models.control.sleepAgain()
         closeMascot()
         setAgents(false)
+    }
+
+    /// A new language needs new windows and nothing else: Melek, a running chat and the timer go on.
+    public func reloadLanguage() {
+        guard isStarted else { return }
+        talk.close()
+        island.close()
+        window?.hide()
+        window = nil
+        mascot?.name()
+        apply()
     }
 
     // MARK: following the services
@@ -146,7 +162,7 @@ public final class CompanionController {
     }
 
     private func deliver(_ news: [News]) {
-        if services.preferences.sounds { NSSound(named: "Glass")?.play() }
+        if services.preferences.sounds { chime() }
         island.announce(news)
         if mascot != nil { chat.tell(news) }
     }
@@ -185,6 +201,7 @@ public final class CompanionController {
         guard window == nil else { return }
         let made = IslandWindow(model: island)
         made.onFrame = { [weak self] in self?.placeTalk() }
+        dress(made.panel)
         window = made
         island.isRunning = true
     }
@@ -206,6 +223,7 @@ public final class CompanionController {
         made.onHide = { [weak self] in self?.hideMascot() }
         made.onChoose = { [weak self] in self?.openMainWindow("mascot") }
         made.onThrown = { [weak self] in self?.chat.remark(t("Aduh! Pelan-pelan dong.")) }
+        dress(made.panel)
         mascot = made
         size = services.preferences.mascotSize
         if let sheet = island.sheet { made.show(sheet: sheet) }

@@ -5,7 +5,7 @@ import SwiftUI
 extension CompanionController {
     /// Named states with fixed data, for comparing with the design. Nothing is shown on screen.
     public static let snapshotNames = [
-        "closed", "closed-codex", "closed-unread", "closed-empty", "working", "finished", "needs-you", "quota-low", "cutoff-failed", "quota", "monitor", "battery", "music", "cleaning",
+        "closed", "closed-codex", "closed-unread", "closed-empty", "working", "finished", "needs-you", "quota-low", "cutoff-failed", "quota", "monitor", "battery", "battery-none", "music", "cleaning", "cleaning-old", "cleaning-locked",
         "timer", "notifications", "notifications-empty", "calendar", "calendar-empty", "calendar-ask",
         "calendar-denied", "downloads", "downloads-idle", "downloads-empty", "downloads-denied",
         "sound", "sound-muted", "sound-screen", "sound-none",
@@ -57,6 +57,7 @@ private struct SnapshotScene: View {
             }
             agents.quotas.removeLast()
         case "cutoff-failed": battery.status?.phase = .stillCharging
+        case "battery-none": battery.status = nil
         default: break
         }
         let offer = setups.setups.first.map { setup in
@@ -72,7 +73,13 @@ private struct SnapshotScene: View {
         let low = StorageNotice(
             kind: .lowSpace, subject: "internal", title: t("Ruang %@ tinggal dikit", "Macintosh HD"),
             body: t("Sisa %@. SSD lebih awet kalau minimal 10%% kosong.", Fmt.bytes(9_000_000_000)))
-        let services = Demo.services(battery: battery, agents: agents, setups: setups)
+        var services = Demo.services(battery: battery, agents: agents, setups: setups)
+        let cleanup = DemoCleanup()
+        if name == "cleaning-old" { cleanup.lastScan = Demo.now - 3 * 86_400 }
+        if name == "cleaning-locked" {
+            (cleanup.hasDiskAccess, cleanup.lastScan, cleanup.groups) = (false, nil, [])
+        }
+        services.cleanup = cleanup
         let desk = CGRect(origin: .zero, size: Self.size)
         let side = (desk.width - 179) / 2
         let notch = NotchGeometry(
