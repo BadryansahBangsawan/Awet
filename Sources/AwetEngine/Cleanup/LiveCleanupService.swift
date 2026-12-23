@@ -222,6 +222,7 @@ public final class LiveCleanupService: CleanupService {
             }
         }
         await projects
+        if scanGeneration == generation { FreedMemory.giveBack() }
     }
 
     private func scan(_ kinds: [JunkKind], with scanner: JunkScanner, _ use: UseCheck, generation: UUID) async {
