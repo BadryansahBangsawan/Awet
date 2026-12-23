@@ -1,4 +1,5 @@
 import AppKit
+import AwetUI
 
 /// Tells when nobody can see the island or the mascot: screen asleep, session locked, or a full-screen app in front.
 @MainActor
@@ -9,34 +10,19 @@ final class ScreenWatch {
     var onScreens: () -> Void = {}
     private var tokens: [(NotificationCenter, NSObjectProtocol)] = []
     private var options: NSKeyValueObservation?
-    private var asleep = false
-    private var locked = false
-    private let read: () -> (asleep: Bool, locked: Bool)
+    private let presence: ScreenPresence
 
-    init(read: @escaping () -> (asleep: Bool, locked: Bool) = ScreenWatch.now) { self.read = read }
-
-    /// macOS only announces changes, so a start behind a locked screen has to look for itself.
-    static func now() -> (asleep: Bool, locked: Bool) {
-        let session = CGSessionCopyCurrentDictionary() as? [String: Any] ?? [:]
-        let isElsewhere = session[kCGSessionOnConsoleKey] as? Bool == false
-        return (CGDisplayIsAsleep(CGMainDisplayID()) != 0, session["CGSSessionScreenIsLocked"] as? Bool == true || isElsewhere)
-    }
+    init(presence: ScreenPresence? = nil) { self.presence = presence ?? .shared }
 
     func start() {
         guard tokens.isEmpty else { return }
-        let desk = NSWorkspace.shared.notificationCenter, session = DistributedNotificationCenter.default()
-        listen(desk, NSWorkspace.screensDidSleepNotification) { $0.asleep = true }
-        listen(desk, NSWorkspace.screensDidWakeNotification) { $0.asleep = false }
-        listen(desk, NSWorkspace.sessionDidResignActiveNotification) { $0.locked = true }
-        listen(desk, NSWorkspace.sessionDidBecomeActiveNotification) { $0.locked = false }
-        listen(session, Notification.Name("com.apple.screenIsLocked")) { $0.locked = true }
-        listen(session, Notification.Name("com.apple.screenIsUnlocked")) { $0.locked = false }
+        let desk = NSWorkspace.shared.notificationCenter
+        listen(.default, ScreenPresence.didChange) { _ in }
         listen(desk, NSWorkspace.activeSpaceDidChangeNotification) { _ in }
         listen(.default, NSApplication.didChangeScreenParametersNotification) { $0.onScreens() }
         options = NSApp?.observe(\.currentSystemPresentationOptions) { [weak self] _, _ in
             Task { @MainActor in self?.update() }
         }
-        (asleep, locked) = read()
         update()
     }
 
@@ -58,7 +44,7 @@ final class ScreenWatch {
     }
 
     private func update() {
-        let away = asleep || locked, full = NSApp?.currentSystemPresentationOptions.contains(.fullScreen) ?? false
+        let away = presence.isAway, full = NSApp?.currentSystemPresentationOptions.contains(.fullScreen) ?? false
         guard away != isAway || full != isFullScreen else { return }
         (isAway, isFullScreen) = (away, full)
         onChange()

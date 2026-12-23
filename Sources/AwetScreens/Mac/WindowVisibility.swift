@@ -50,7 +50,7 @@ private struct VisibilityProbe: NSViewRepresentable {
 
     final class Probe: NSView {
         var change: @MainActor (Bool) -> Void
-        private var observer: NSObjectProtocol?
+        private var sight: WindowSight?
 
         init(change: @escaping @MainActor (Bool) -> Void) {
             self.change = change
@@ -63,20 +63,10 @@ private struct VisibilityProbe: NSViewRepresentable {
             super.viewDidMoveToWindow()
             stop()
             guard let window else { return }
-            observer = NotificationCenter.default.addObserver(
-                forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, let window = self.window else { return }
-                    self.change(window.occlusionState.contains(.visible))
-                }
-            }
+            sight = WindowSight(window) { [weak self] in self?.change($0) }
         }
 
-        func stop() {
-            observer.map(NotificationCenter.default.removeObserver)
-            observer = nil
-        }
+        func stop() { sight = nil }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }

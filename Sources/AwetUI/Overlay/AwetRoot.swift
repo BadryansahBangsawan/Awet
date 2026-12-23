@@ -59,7 +59,7 @@ extension AwetRoot where Content == EmptyView {
     static var space: String { "awet.root" }
 }
 
-/// Watches the window: hidden, minimised or fully covered, and whether the last input was the keyboard.
+/// Watches the window: whether it can be seen, and whether the last input was the keyboard.
 private struct WindowProbe: NSViewRepresentable {
     @Binding var isVisible: Bool
     @Binding var usesKeyboard: Bool
@@ -76,9 +76,8 @@ private struct WindowProbe: NSViewRepresentable {
     final class Probe: NSView {
         var onVisible: ((Bool) -> Void)?
         var onKeyboard: ((Bool) -> Void)?
-        private var observer: NSObjectProtocol?
+        private var sight: WindowSight?
         private var monitor: Any?
-        private var last = true
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -88,16 +87,11 @@ private struct WindowProbe: NSViewRepresentable {
                 MainActor.assumeIsolated { self?.note(event) }
                 return event
             }
-            observer = NotificationCenter.default.addObserver(
-                forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.report() }
-            }
+            sight = WindowSight(window) { [weak self] in self?.onVisible?($0) }
         }
 
         func stop() {
-            observer.map(NotificationCenter.default.removeObserver)
-            observer = nil
+            sight = nil
             monitor.map(NSEvent.removeMonitor)
             monitor = nil
         }
@@ -107,14 +101,6 @@ private struct WindowProbe: NSViewRepresentable {
             if event.type == .leftMouseDown { onKeyboard?(false); return }
             // Tab and the four arrows.
             if event.keyCode == 48 || (123...126).contains(event.keyCode) { onKeyboard?(true) }
-        }
-
-        private func report() {
-            guard let window else { return }
-            let now = window.occlusionState.contains(.visible)
-            guard now != last else { return }
-            last = now
-            onVisible?(now)
         }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }

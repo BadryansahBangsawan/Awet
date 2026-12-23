@@ -90,6 +90,7 @@ read-only audits. A box is ticked when the fix is merged with its test.
 - [x] No internet is said, instead of "all apps are up to date"
 - [x] A macOS update that is already installed is no longer offered
 - [x] Started behind a locked screen, the island and the mascot rest at once; they kept moving until the next unlock
+- [x] An open window rests behind a locked screen; macOS calls it visible there, so it kept reading and drawing every second
 
 **Known, not started**
 - [ ] A warning when the battery tap is closed, and mode changes in the battery history

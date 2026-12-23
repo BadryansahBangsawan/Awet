@@ -12,6 +12,7 @@ MainActor.assumeIsolated {
         exit(SnapshotRunner.run(request))
     }
     if SingleInstance.handOver() { exit(0) }
+    ScreenPresence.shared = .ofThisMac()
     let services = Composition.services(demo: options.isDemo, welcome: options.showsWelcome)
     L10n.load(services.preferences.language)
     let delegate = AppDelegate(services: services, demo: options.isDemo, reduceMotion: options.reduceMotion ? true : nil)

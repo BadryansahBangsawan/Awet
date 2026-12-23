@@ -1,5 +1,6 @@
 import AppKit
 import AwetCore
+import class AwetUI.ScreenPresence
 import SwiftUI
 import Testing
 
@@ -58,7 +59,7 @@ struct LongRunTests {
         _ = NSApplication.shared
         let controller = CompanionController(
             services: services, mascotFolder: AwetResources.url("mascots"), models: .fakes(),
-            watch: ScreenWatch { (asleep: false, locked: isLocked) })
+            watch: ScreenWatch(presence: ScreenPresence(asleep: false, locked: isLocked)))
         // Behind the desktop picture: nobody sees these windows and they take no click.
         controller.dress = {
             $0.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
@@ -263,21 +264,24 @@ private let testNotch = NotchGeometry(
 @MainActor
 struct ScreenWatchTests {
     @Test func startingBehindALockedScreenRestsAtOnce() {
-        var now = (asleep: false, locked: true)
-        let watch = ScreenWatch { now }
+        let screen = ScreenPresence(asleep: false, locked: true)
+        let watch = ScreenWatch(presence: screen)
         var changes = 0
         watch.onChange = { changes += 1 }
         watch.start()
         #expect(watch.isAway && changes == 1)
+        screen.note(locked: false)
+        #expect(!watch.isAway && changes == 2)
+        // Asleep and locked, then only awake again: still nobody there.
+        screen.note(asleep: true)
+        screen.note(locked: true)
+        screen.note(asleep: false)
+        #expect(watch.isAway && changes == 3)
         // Unlocked while nobody listened.
         watch.stop()
-        now = (false, false)
+        screen.note(locked: false)
         watch.start()
-        #expect(!watch.isAway && changes == 2)
-        watch.stop()
-        now = (true, false)
-        watch.start()
-        #expect(watch.isAway)
+        #expect(!watch.isAway && changes == 4)
         watch.stop()
     }
 }
