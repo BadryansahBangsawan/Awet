@@ -346,11 +346,12 @@ struct ProtectionTests {
         #expect(ProtectionParsing.fullDiskAccess([.missing, .missing]).state == .unknown)
         #expect(ProtectionParsing.fullDiskAccess([]).state == .unknown)
 
+        // Some app may use the camera on every Mac: a count, not a fault.
         let allowed = ProtectionParsing.appPermissions(
             output("com.apple.Safari\ncom.tracker.app\ncom.awet.app\ncom.other.app\n"),
             ownBundleID: "com.awet.app"
         )
-        #expect(allowed.state == .attention)
+        #expect(allowed.state == .good)
         #expect(allowed.detail == "2 aplikasi")
         #expect(ProtectionParsing.appPermissions(output("com.apple.Safari\n"), ownBundleID: "com.awet.app").state == .good)
         #expect(ProtectionParsing.appPermissions(output("Error", status: 1), ownBundleID: nil).state == .unknown)

@@ -295,6 +295,7 @@ public final class DemoSystem: SystemService {
         return .done
     }
     public func refreshProtection() async {}
+    public func refreshSnapshots() async {}
     public func fix(_ kind: ProtectionCheck.Kind) {}
     public func deleteSnapshots() async -> Bool { snapshotCount = 0; return true }
     public func openAppleFeature(_ id: String) {}

@@ -88,10 +88,8 @@ enum ProtectionParsing {
         }.filter { line in
             !line.isEmpty && !line.hasPrefix("com.apple.") && line != ownBundleID
         })
-        if clients.isEmpty {
-            return ProtectionCheck(kind: .appPermissions, state: .good)
-        }
-        return ProtectionCheck(kind: .appPermissions, state: .attention, detail: t("%d aplikasi", clients.count))
+        // Every Mac has apps that may use the camera or the files: the number is a fact, not a fault.
+        return ProtectionCheck(kind: .appPermissions, state: .good, detail: clients.isEmpty ? "" : t("%d aplikasi", clients.count))
     }
 
     static func unknown(_ kind: ProtectionCheck.Kind) -> ProtectionCheck {
