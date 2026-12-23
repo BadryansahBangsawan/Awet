@@ -19,7 +19,7 @@ struct BatteryPage: View {
             }
             .frame(height: 178)
         } else {
-            PageNote(text: t("Baterai belum kebaca.")).frame(height: 178)
+            EmptyObject(.batteryMedium, t("Nggak ada baterai")).frame(height: 178)
         }
     }
 

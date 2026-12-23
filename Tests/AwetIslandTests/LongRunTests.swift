@@ -148,6 +148,25 @@ struct LongRunTests {
         #expect(cleanup.diskReads == 3)
     }
 
+    @Test func aMacWithoutBatterySaysSo() throws {
+        let battery = DemoBattery()
+        battery.status = nil
+        let services = services { $0.battery = battery }
+        let chat = ChatModel(services: services)
+        chat.announce = { _ in }
+        chat.answer(.battery)
+        #expect(chat.bubble?.text == t("Mac ini jalan langsung dari colokan") + ".")
+        chat.answer(.chargeFull)
+        #expect(chat.bubble?.text == t("Mac ini jalan langsung dari colokan") + ".")
+
+        func picture(_ view: some View) -> Data? {
+            ImageRenderer(content: view.frame(width: 548).environment(\.isStill, true)).nsImage?.tiffRepresentation
+        }
+        let island = IslandModel(services: services, notch: testNotch, models: .fakes(), isLive: false)
+        let page = try #require(picture(BatteryPage(model: island)))
+        #expect(page == picture(EmptyObject(.batteryMedium, t("Nggak ada baterai")).frame(height: 178)))
+    }
+
     @Test func theMascotHasANameForVoiceOverFromTheStart() throws {
         _ = NSApplication.shared
         let screen = try #require(NSScreen.screens.first)

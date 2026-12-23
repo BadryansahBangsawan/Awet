@@ -280,7 +280,7 @@ final class ChatModel {
     }
 
     private func act(_ work: @escaping (any BatteryService) async -> Void, done: String) {
-        guard let status = services.battery.status else { return say(t("Baterainya belum kebaca.")) }
+        guard let status = services.battery.status else { return say(t("Mac ini jalan langsung dari colokan") + ".") }
         switch status.phase {
         case .helperMissing, .unsupported, .conflict:
             return say(LocalAnswer(services: services, now: now()).battery, actions: [

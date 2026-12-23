@@ -25,7 +25,7 @@ struct LocalAnswer {
     }
 
     var battery: String {
-        guard let status = services.battery.status else { return t("Baterainya belum kebaca.") }
+        guard let status = services.battery.status else { return t("Mac ini jalan langsung dari colokan") + "." }
         let level = t("Baterai %@. ", Words.battery(status.reading))
         return level + state(status)
     }
