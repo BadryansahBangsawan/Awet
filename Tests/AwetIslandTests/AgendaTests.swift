@@ -36,6 +36,15 @@ func until(_ done: @MainActor () -> Bool) async {
 
 @MainActor
 struct AgendaTests {
+    /// A store opened before the user said yes can stay empty.
+    @Test func aYesGetsANewStore() {
+        var made = 0
+        var store = StoreAfterGrant { made += 1; return made }
+        #expect(store.current(isAllowed: false) == 1 && store.current(isAllowed: false) == 1)
+        #expect(store.current(isAllowed: true) == 2 && store.current(isAllowed: true) == 2)
+        #expect(store.current(isAllowed: false) == 2 && store.current(isAllowed: true) == 3)
+    }
+
     private func event(_ id: String, _ hours: Double, long: Double = 1, day: Bool = false) -> AgendaEvent {
         AgendaEvent(id: id, title: id, start: Demo.now + hours * 3600, end: Demo.now + (hours + long) * 3600, isAllDay: day)
     }

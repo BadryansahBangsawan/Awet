@@ -31,7 +31,7 @@ struct CapturePage: View {
     @ViewBuilder
     private var latest: some View {
         if capture.needsPermission {
-            PageNote(text: t("Awet butuh izin Perekaman Layar. Habis dinyalain, buka ulang Awet."), button: t("Buka Setelan")) {
+            PageNote(text: t("Awet butuh izin macOS buat motret layar."), button: t("Buka Setelan")) {
                 PrivacySettings.open("ScreenCapture")
             }
         } else if capture.hasFailed {

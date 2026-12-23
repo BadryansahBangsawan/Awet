@@ -16,6 +16,8 @@ enum CaptureScan: Sendable { case items([CaptureItem]), denied, missing }
 protocol CaptureSource: Sendable {
     /// macOS lets this app record the screen. Without it a capture shows only the wallpaper.
     func mayRecord() -> Bool
+    /// Also knows what the user allowed after Awet started. Slower.
+    func mayRecordNow() async -> Bool
     func askToRecord()
     func take(_ kind: CaptureKind) async -> CaptureResult
     func scan() async -> CaptureScan
@@ -31,6 +33,8 @@ final class CaptureModel: PageFeed {
     private(set) var hasFailed = false
     private(set) var isTaking = false
     @ObservationIgnored private let source: any CaptureSource
+    /// Allowed after Awet started. macOS closes Awet when the user takes it back.
+    @ObservationIgnored private var isAllowed = false
     @ObservationIgnored private var token: AnyObject?
     @ObservationIgnored private var looking: Task<Void, Never>?
 
@@ -43,7 +47,7 @@ final class CaptureModel: PageFeed {
 
     func start() {
         guard token == nil else { return }
-        if needsPermission, source.mayRecord() { needsPermission = false }
+        if needsPermission { Task { await checkPermission() } }
         token = source.watch { [weak self] in Task { @MainActor in self?.look() } }
         look()
     }
@@ -65,12 +69,17 @@ final class CaptureModel: PageFeed {
         }
     }
 
-    /// False when macOS has to be asked first.
-    func isReady() -> Bool {
-        needsPermission = !source.mayRecord()
-        if needsPermission { source.askToRecord() }
-        return !needsPermission && !isTaking
+    var mayTake: Bool { isAllowed || source.mayRecord() }
+
+    /// For a no that may be old.
+    @discardableResult
+    func checkPermission() async -> Bool {
+        isAllowed = await source.mayRecordNow()
+        if needsPermission == isAllowed { needsPermission = !isAllowed }
+        return isAllowed
     }
+
+    func askPermission() { source.askToRecord() }
 
     func take(_ kind: CaptureKind) async -> CaptureResult {
         guard !isTaking else { return .cancelled }

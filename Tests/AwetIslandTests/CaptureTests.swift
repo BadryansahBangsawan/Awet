@@ -5,11 +5,14 @@ import Testing
 
 final class FakeCapture: CaptureSource, @unchecked Sendable {
     var may = true
+    /// Allowed in System Settings after Awet started.
+    var mayNow: Bool?
     var result = CaptureResult.taken
     private(set) var asked = 0
     private(set) var taken: [CaptureKind] = []
     private(set) weak var token: AnyObject?
     func mayRecord() -> Bool { may }
+    func mayRecordNow() async -> Bool { mayNow ?? may }
     func askToRecord() { asked += 1 }
     func take(_ kind: CaptureKind) async -> CaptureResult {
         taken.append(kind)
@@ -65,17 +68,38 @@ struct CaptureTests {
         #expect(!island.models.capture.hasFailed)
     }
 
-    @Test func withoutPermissionNothingIsTaken() {
+    @Test func withoutPermissionNothingIsTaken() async {
         source.may = false
         let island = island()
         #expect(source.asked == 0)
         island.take(.area)
+        await until { source.asked == 1 }
         #expect(island.stage.isOpen && island.models.capture.needsPermission)
         #expect(source.asked == 1 && source.taken.isEmpty)
         source.may = true
         island.close()
         island.open(.page(.capture))
+        await until { !island.models.capture.needsPermission }
         #expect(!island.models.capture.needsPermission)
+    }
+
+    @Test func aYesWhileAwetRunsCountsAtOnce() async {
+        (source.may, source.mayNow) = (false, true)
+        let island = island()
+        island.take(.area)
+        await until { island.stage.isOpen && !source.taken.isEmpty }
+        #expect(source.taken == [.area] && source.asked == 0 && !island.models.capture.needsPermission)
+    }
+
+    @Test func followsTheFolderTheUserChooses() {
+        final class Choice: @unchecked Sendable { var path: String? = "/a" }
+        let choice = Choice()
+        let capture = MacCapture(chosen: { choice.path })
+        #expect(capture.folder?.path == "/a")
+        choice.path = "~/b"
+        #expect(capture.folder?.path == NSHomeDirectory() + "/b")
+        choice.path = nil
+        #expect(capture.folder?.lastPathComponent == "Desktop")
     }
 
     /// Only what macOS has marked as a screenshot is shown, newest first.

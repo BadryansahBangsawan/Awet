@@ -2,7 +2,8 @@ import EventKit
 
 /// The calendars of this Mac through EventKit. The store is opened by the first question, not before.
 final class CalendarSource: AgendaSource, @unchecked Sendable {
-    private lazy var store = EKEventStore()
+    /// Only used on the queue.
+    private var store = StoreAfterGrant { EKEventStore() }
     private let queue = DispatchQueue(label: "awet.calendar", qos: .userInitiated)
 
     func access() -> AgendaAccess {
@@ -16,7 +17,7 @@ final class CalendarSource: AgendaSource, @unchecked Sendable {
     func ask() async -> AgendaAccess {
         await withCheckedContinuation { done in
             queue.async { [self] in
-                store.requestFullAccessToEvents { granted, _ in done.resume(returning: granted ? .granted : .denied) }
+                store.current(isAllowed: false).requestFullAccessToEvents { granted, _ in done.resume(returning: granted ? .granted : .denied) }
             }
         }
     }
@@ -24,6 +25,7 @@ final class CalendarSource: AgendaSource, @unchecked Sendable {
     func events(from: Date, to: Date) async -> [AgendaEvent] {
         await withCheckedContinuation { done in
             queue.async { [self] in
+                let store = store.current(isAllowed: access() == .granted)
                 let found = store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: nil))
                 done.resume(returning: found.filter { $0.status != .canceled }.map(Self.event))
             }
@@ -43,6 +45,23 @@ final class CalendarSource: AgendaSource, @unchecked Sendable {
     func watch(_ changed: @escaping @Sendable () -> Void) -> AnyObject {
         // Any store: waiting for this one here would hold up the main thread.
         NoticeToken(.default, .EKEventStoreChanged, changed)
+    }
+}
+
+/// A calendar store opened before the user said yes can stay empty for good, so a yes gets a new one.
+struct StoreAfterGrant<Store> {
+    let make: () -> Store
+    private var store: Store?
+    private var wasAllowed = false
+
+    init(_ make: @escaping () -> Store) { self.make = make }
+
+    mutating func current(isAllowed: Bool) -> Store {
+        defer { wasAllowed = isAllowed }
+        if let store, wasAllowed || !isAllowed { return store }
+        let new = make()
+        store = new
+        return new
     }
 }
 

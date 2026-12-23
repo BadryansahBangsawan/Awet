@@ -3,16 +3,17 @@ import AwetCore
 
 struct MacCapture: CaptureSource {
     /// Where macOS puts its own screenshots.
-    var folder = Self.chosen ?? FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+    /// Read each time, because the user can choose another one while Awet runs.
+    var folder: URL? {
+        chosen().map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
+            ?? FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+    }
+    var chosen: @Sendable () -> String? = { UserDefaults(suiteName: "com.apple.screencapture")?.string(forKey: "location") }
     static let most = 8
 
-    private static var chosen: URL? {
-        UserDefaults(suiteName: "com.apple.screencapture")?.string(forKey: "location")
-            .map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
-    }
-
-    func mayRecord() -> Bool { CGPreflightScreenCaptureAccess() }
-    func askToRecord() { CGRequestScreenCaptureAccess() }
+    func mayRecord() -> Bool { ScreenRecording.isAllowedHere }
+    func mayRecordNow() async -> Bool { await ScreenRecording.isAllowedNow() }
+    func askToRecord() { ScreenRecording.request() }
 
     static func arguments(_ kind: CaptureKind) -> [String] {
         switch kind {

@@ -914,7 +914,7 @@
   "Kameranya nggak nyala. Mungkin lagi nggak kesambung.": "The camera did not start. It may be disconnected.",
   "Kamera lagi nyala...": "Starting the camera...",
   "Cermin dari kamera": "Camera mirror",
-  "Awet butuh izin Perekaman Layar. Habis dinyalain, buka ulang Awet.": "Awet needs Screen Recording permission. After you turn it on, reopen Awet.",
+  "Awet butuh izin macOS buat motret layar.": "Awet needs macOS permission to capture the screen.",
   "Layarnya nggak kefoto. Cek folder tempat nyimpannya.": "The screen was not captured. Check the folder it saves to.",
   "Lagi buka tangkapan...": "Opening captures...",
   "Izin folder tangkapan dimatikan. Nyalain di Setelan, bagian File & Folder.": "Access to the captures folder is off. Turn it on in System Settings, under Files & Folders.",
