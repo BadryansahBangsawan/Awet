@@ -113,6 +113,7 @@ public final class DemoCleanup: CleanupService {
     public var projectFolders = [ProjectFolder(path: "/Volumes/SSD/Proyek")]
     public var schedule = CleanSchedule(enabled: true)
     public var lastScheduledClean: ScheduledClean?
+    public var trash: TrashContent? = TrashContent(bytes: Demo.bytes(9.7), count: 23)
     /// Seconds per tile while a demo scan runs. Snapshots use 0.
     @ObservationIgnored public var stepDelay = 0.35
     public static let full = makeGroups()
@@ -189,6 +190,13 @@ public final class DemoCleanup: CleanupService {
     public func openDiskAccessSettings() {}
     public func refreshDiskAccess() {}
     public func refreshDisk() {}
+    public func refreshTrash() async {}
+    public func emptyTrash() async -> CleanResult {
+        let freed = trash?.bytes ?? 0
+        disk.freeBytes += freed
+        trash = TrashContent(bytes: 0, count: 0)
+        return CleanResult(freedBytes: freed)
+    }
 }
 
 @MainActor @Observable

@@ -1025,6 +1025,7 @@
   "Homebrew nggak jadi buang yang ini. Scan ulang dulu.": "Homebrew did not remove this one. Scan again first.",
   "Homebrew lama": "Old Homebrew versions",
   "%@. Homebrew sendiri yang buang, dan bisa pasang lagi kalau perlu.": "%@. Homebrew removes them itself and can install them again when needed.",
+  "Kosongkan Tong Sampah": "Empty the Trash",
   "Log crash aplikasi": "App crash logs",
   "Catatan app yang pernah crash. Nggak dibikin ulang, tapi app-nya nggak butuh lagi.": "Notes about apps that crashed. They don't come back, but the apps no longer need them.",
   "Simulator ini nggak bisa dibuka lagi, versi sistemnya udah dihapus. Data tesnya ikut kebuang.": "This simulator can't open anymore because its system version was removed. Its test data goes too.",

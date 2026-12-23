@@ -18,6 +18,7 @@ final class FakeCleanup: CleanupService {
     var answer = ProjectFolderAnswer.added
     var schedule = CleanSchedule()
     var lastScheduledClean: ScheduledClean?
+    var trash: TrashContent?
     private(set) var scans = 0
     private(set) var diskReads = 0
 
@@ -58,4 +59,6 @@ final class FakeCleanup: CleanupService {
     func openDiskAccessSettings() {}
     func refreshDiskAccess() {}
     func refreshDisk() { diskReads += 1 }
+    func refreshTrash() async {}
+    func emptyTrash() async -> CleanResult { CleanResult() }
 }

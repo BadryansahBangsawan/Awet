@@ -21,6 +21,7 @@ public final class LiveCleanupService: CleanupService {
     public private(set) var projectFolders: [ProjectFolder] = []
     public var schedule: CleanSchedule
     public private(set) var lastScheduledClean: ScheduledClean?
+    public private(set) var trash: TrashContent?
 
     private let home: URL
     private let fileManager: FileManager
@@ -43,6 +44,9 @@ public final class LiveCleanupService: CleanupService {
     private let quietTime: TimeInterval
     private let homebrew: HomebrewVersions?
     private let unavailableSimulators: @Sendable () -> String?
+    private let trashReader: @Sendable () -> TrashReader
+    /// What `trash` counted. `emptyTrash` takes nothing that is not in here.
+    private var trashEntries: [TrashReader.Entry] = []
     private let historyStore: CleanRecordStore
 
     private var scanTask: Task<Void, Never>?
@@ -138,6 +142,7 @@ public final class LiveCleanupService: CleanupService {
         self.quietTime = quietTime
         self.homebrew = homebrew ?? HomebrewVersions.installed(home: canonicalHome)
         self.unavailableSimulators = unavailableSimulators
+        self.trashReader = { TrashReader(folders: TrashReader.folders(home: canonicalHome)) }
         if let projectFolders { ProjectFolders.save(projectFolders, in: defaults) }
         let store = CleanRecordStore(fileURL: historyFileURL ?? CleanRecordStore.fileURL(home: canonicalHome))
         self.historyStore = store
@@ -216,6 +221,7 @@ public final class LiveCleanupService: CleanupService {
                 lastScan = now()
                 isScanning = false
                 refreshDisk()
+                await refreshTrash()
             }
         }
         await projects
@@ -442,6 +448,33 @@ public final class LiveCleanupService: CleanupService {
     public func refreshDisk() {
         let space = diskProvider()
         if space != disk { disk = space }
+    }
+
+    // MARK: - Trash
+
+    public func refreshTrash() async {
+        let reader = trashReader
+        // A full Trash takes a while to measure.
+        let entries = await runDetached { reader().read() }
+        trashEntries = entries ?? []
+        trash = entries.map { TrashContent(bytes: $0.reduce(0) { $0.saturatedSum($1.bytes) }, count: $0.count) }
+    }
+
+    /// Waits for a clean that is still running, which may be moving things into the Trash.
+    public func emptyTrash() async -> CleanResult {
+        let entries = trashEntries
+        guard !entries.isEmpty else { return CleanResult() }
+        return await inTurn { [self] in
+            let reader = trashReader, openFiles = openFiles
+            let result = await runDetached { reader().delete(entries, use: openFiles()) }
+            if result.freedBytes > 0 {
+                history = historyStore.append(
+                    CleanRecord(date: now(), title: t("Kosongkan Tong Sampah"), freedBytes: result.freedBytes, trashedBytes: 0))
+            }
+            await refreshTrash()
+            refreshDisk()
+            return result
+        }
     }
 
     // MARK: - Weekly schedule
