@@ -39,12 +39,16 @@ struct SummaryLiveTests {
         stage.window.close()
     }
 
-    /// The arrow of the disk tank and the disk access tile mean the junk, not the tab used last. A click on the tank
-    /// itself does the same, but its tap gesture does not hear a made-up event.
-    @Test func everyWayFromRingkasToBersihkanOpensTheJunk() async {
+    /// The arrow of the disk tank means the junk, not the tab used last, and the disk access tile means the permissions.
+    /// A click on the tank itself does what its arrow does, but its tap gesture does not hear a made-up event.
+    @Test func theTankAndTheDiskAccessTileOpenThePageTheyName() async {
         let width = Metrics.windowSize.width - 124
         let right = Metrics.roomX + width
-        for point in [CGPoint(x: right - 35, y: 419), CGPoint(x: Metrics.roomX + 100, y: 526)] {
+        let ways: [(CGPoint, Room, String)] = [
+            (CGPoint(x: right - 35, y: 419), .cleanup, "clean"),
+            (CGPoint(x: Metrics.roomX + 100, y: 526), .settings, "permissions"),
+        ]
+        for (point, room, page) in ways {
             let services = Demo.services()
             let cleanup = DemoCleanup()
             cleanup.hasDiskAccess = false
@@ -56,8 +60,8 @@ struct SummaryLiveTests {
             let stage = stage(changed, navigator)
             await stage.rest(0.4)
             // The first window of a run takes a moment before it hears a click.
-            for _ in 0..<5 where navigator.room != .cleanup { await stage.click(point.x, point.y) }
-            #expect(navigator.room == .cleanup && navigator.page[.cleanup] == "clean", "\(point)")
+            for _ in 0..<5 where navigator.room != room { await stage.click(point.x, point.y) }
+            #expect(navigator.room == room && navigator.page[room] == page, "\(point)")
             stage.window.close()
         }
     }
