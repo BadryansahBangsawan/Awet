@@ -10,7 +10,10 @@ struct MacWatch: WatchSource {
         }.value
     }
 
-    func watch(_ folder: URL, _ changed: @escaping @Sendable () -> Void) -> AnyObject { FolderToken(folder, changed) }
+    /// Also tells when the folder itself is removed or renamed.
+    func watch(_ folder: URL, _ changed: @escaping @Sendable () -> Void) -> AnyObject {
+        FolderToken(folder, events: [.write, .delete, .rename], changed)
+    }
 
     func processes(named name: String) async -> [Int32] {
         await Task.detached(priority: .utility) { Self.find(name) }.value

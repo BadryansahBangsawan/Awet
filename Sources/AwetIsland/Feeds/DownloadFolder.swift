@@ -69,13 +69,14 @@ final class FolderToken: Sendable {
     }
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
 
-    init(_ folder: URL?, _ changed: @escaping @Sendable () -> Void) {
+    init(_ folder: URL?, events: DispatchSource.FileSystemEvent = .write, _ changed: @escaping @Sendable () -> Void) {
         guard let folder else { return }
         let state = state
         DispatchQueue.global(qos: .userInitiated).async {
             let file = Darwin.open(folder.path, O_EVTONLY)
-            guard file >= 0 else { return }
-            let made = DispatchSource.makeFileSystemObjectSource(fileDescriptor: file, eventMask: .write, queue: .global(qos: .utility))
+            // Gone before it could be watched: whoever asked looks again.
+            guard file >= 0 else { return changed() }
+            let made = DispatchSource.makeFileSystemObjectSource(fileDescriptor: file, eventMask: events, queue: .global(qos: .utility))
             made.setEventHandler(handler: changed)
             made.setCancelHandler { close(file) }
             made.resume()

@@ -71,12 +71,15 @@ final class WatchModel: PageFeed {
     @ObservationIgnored private var stamps: [UUID: Date] = [:]
     @ObservationIgnored private var told: [UUID: Date] = [:]
     @ObservationIgnored private var loading: Task<Void, Never>?
+    @ObservationIgnored private let launches: NotificationCenter
+    @ObservationIgnored private var launch: NoticeToken?
 
     init(
         source: any WatchSource = MacWatch(), saved: SavedFile = SavedFile(name: "pantau.json"),
-        pause: (calm: Duration, doubt: Duration) = (.seconds(60), .seconds(10)), fixed: [(Watched.Target, WatchState)]? = nil
+        pause: (calm: Duration, doubt: Duration) = (.seconds(60), .seconds(10)), fixed: [(Watched.Target, WatchState)]? = nil,
+        launches: NotificationCenter = NSWorkspace.shared.notificationCenter
     ) {
-        (self.source, self.saved, self.pause) = (source, saved, pause)
+        (self.source, self.saved, self.pause, self.launches) = (source, saved, pause, launches)
         guard let fixed else { return }
         isLoaded = true
         for (target, state) in fixed {
@@ -91,6 +94,9 @@ final class WatchModel: PageFeed {
     func start() {
         guard !isRunning else { return }
         isRunning = true
+        launch = NoticeToken(launches, NSWorkspace.didLaunchApplicationNotification) { [weak self] in
+            Task { @MainActor in self?.look() }
+        }
         loading = Task { [weak self, saved] in
             if self?.isLoaded == false {
                 let found = (try? await saved.read()).flatMap { try? JSONDecoder().decode([Watched].self, from: $0) } ?? []
@@ -107,6 +113,7 @@ final class WatchModel: PageFeed {
 
     func stop() {
         isRunning = false
+        launch = nil
         loading?.cancel()
         tasks.values.forEach { $0.cancel() }
         (tasks, tokens) = ([:], [:])
@@ -137,6 +144,20 @@ final class WatchModel: PageFeed {
         follow(item)
     }
 
+    /// Looks again for what was not there. No clock of its own: an app that starts, the page on screen and the wake-up of
+    /// a watched web page ask for it.
+    func look() {
+        guard isRunning else { return }
+        for item in items {
+            switch (item.target, states[item.id]) {
+            case (.process, .missing), (.process, .ended), (.folder, .missing):
+                forget(item)
+                follow(item)
+            default: break
+            }
+        }
+    }
+
     private func forget(_ item: Watched) {
         tasks[item.id]?.cancel()
         (tasks[item.id], tokens[item.id]) = (nil, nil)
@@ -163,14 +184,37 @@ final class WatchModel: PageFeed {
         let stamp = await source.stamp(folder)
         guard !Task.isCancelled else { return }
         read(item, stamp)
-        guard stamp != nil else { return }
-        tokens[item.id] = source.watch(folder) { [weak self] in
-            Task { @MainActor in
-                guard let self, self.isRunning, self.tokens[item.id] != nil else { return }
-                let stamp = await self.source.stamp(folder)
-                if self.tokens[item.id] != nil { self.read(item, stamp) }
-            }
+        // A folder that is not there yet is announced by the nearest one above it that is.
+        var place = folder
+        var isThere = stamp != nil
+        while !isThere, place.path != "/" {
+            place.deleteLastPathComponent()
+            isThere = await source.stamp(place) != nil
         }
+        guard !Task.isCancelled else { return }
+        let watched = place
+        tokens[item.id] = source.watch(watched) { [weak self] in
+            Task { @MainActor in await self?.folderEvent(item, folder, watching: watched) }
+        }
+    }
+
+    private func folderEvent(_ item: Watched, _ folder: URL, watching place: URL) async {
+        guard isRunning, let armed = tokens[item.id] else { return }
+        let stamp = await source.stamp(folder)
+        // A folder above a missing one can gain the next step of the path, or go itself.
+        var hasMoved = false
+        if stamp == nil, place.path != folder.path {
+            let next = NSString.path(withComponents: Array(folder.pathComponents.prefix(place.pathComponents.count + 1)))
+            let isNearer = await source.stamp(URL(fileURLWithPath: next, isDirectory: true)) != nil
+            let isGone = await source.stamp(place) == nil
+            hasMoved = isNearer || isGone
+        }
+        // An event that was overtaken by a newer watch says nothing any more.
+        guard tokens[item.id] === armed, stamp != stamps[item.id] || hasMoved else { return }
+        read(item, stamp)
+        // Another folder may stand at this path now, or a nearer one above it.
+        forget(item)
+        follow(item)
     }
 
     private func read(_ item: Watched, _ stamp: Date?) {
@@ -235,6 +279,7 @@ final class WatchModel: PageFeed {
                 }
             }
             try? await Task.sleep(for: failures == 1 ? pause.doubt : pause.calm, tolerance: pause.doubt / 2)
+            if !Task.isCancelled { look() }
         }
     }
 

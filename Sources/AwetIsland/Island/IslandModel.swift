@@ -94,6 +94,11 @@ final class IslandModel {
         livePage = page
         keys.reset()
         if isLive { page.flatMap(feed)?.start() }
+        // What a page shows and no reader brings.
+        switch page {
+        case .watch: models.watch.look()
+        default: break
+        }
     }
 
     private func followBackground() {
