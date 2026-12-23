@@ -41,14 +41,17 @@ private final class ScriptedAgents: AgentService {
     @ObservationIgnored var output: AsyncStream<ChatEvent>.Continuation?
     func start() {}
     func stop() {}
-    func refreshQuotas() async {}
+    func refreshQuotas(askingAgain: Bool) async {}
+    @ObservationIgnored var onLook: () -> Void = {}
+    func lookAgain() { onLook() }
     func send(_ prompt: String) -> AsyncStream<ChatEvent> {
         prompts.append(prompt)
         return AsyncStream { output = $0 }
     }
     func answer(_ permissionID: String, allow: Bool) { answers.append("\(permissionID) \(allow)") }
     func cancelChat() { cancelled += 1 }
-    func open(_ session: AgentSession) {}
+    @ObservationIgnored var hasApp = true
+    func open(_ session: AgentSession) -> Bool { hasApp }
 }
 
 @MainActor
@@ -186,6 +189,26 @@ struct ChatTests {
         #expect(chat.bubble?.text == "Sambil nunggu, ini catatannya.")
     }
 
+    @Test func aToolInstalledMeanwhileCanBeAsked() async {
+        agents.installedTools = []
+        agents.onLook = { [agents] in agents.installedTools = [.claudeCode] }
+        ask("rapihin readme")
+        await until { agents.output != nil }
+        #expect(agents.prompts == ["rapihin readme"])
+    }
+
+    @Test(arguments: [true, false])
+    func anAgentWithoutAnAppOpensTheChat(hasApp: Bool) async {
+        agents.hasApp = hasApp
+        let session = AgentSession(id: "a", tool: .codex, project: "api-kasir", state: .needsYou, since: Demo.now)
+        // News is said only while it holds.
+        agents.sessions = [session]
+        chat.tell([.needsYou(session)])
+        #expect(chat.bubble != nil && !chat.isFieldOpen)
+        press("Buka")
+        #expect(chat.isFieldOpen == !hasApp)
+    }
+
     @Test func aRemarkGoesWhenItsReasonIsGone() {
         let session = AgentSession(id: "a", tool: .codex, project: "api-kasir", state: .needsYou, since: Demo.now)
         var facts = CompanionFacts()
@@ -260,3 +283,46 @@ struct MusicParseTests {
         #expect(track.position(at: now + 3) == 220)
     }
 }
+
+@MainActor
+struct OpenAgentTests {
+    private let agents = ScriptedAgents()
+    private let session = AgentSession(id: "a", tool: .codex, project: "api-kasir", state: .needsYou, since: Demo.now)
+
+    private func make(hasApp: Bool, hasMascot: Bool) -> (IslandModel, () -> Int) {
+        agents.hasApp = hasApp
+        var services = Demo.services()
+        services.agents = agents
+        let island = IslandModel(services: services, notch: testNotch, isLive: false, only: [.agent, .notifications])
+        final class Count { var value = 0 }
+        let chats = Count()
+        island.openChat = {
+            chats.value += hasMascot ? 1 : 0
+            return hasMascot
+        }
+        island.open(.page(.notifications))
+        return (island, { chats.value })
+    }
+
+    @Test func theAppOfTheAgentComesFirst() {
+        let (island, chats) = make(hasApp: true, hasMascot: true)
+        island.openAgent(session)
+        #expect(!island.stage.isOpen && chats() == 0)
+    }
+
+    @Test func withoutOneTheMascotListens() {
+        let (island, chats) = make(hasApp: false, hasMascot: true)
+        island.openEntry(.needsYou(session))
+        #expect(!island.stage.isOpen && chats() == 1)
+    }
+
+    @Test func withoutAMascotItsPageOpens() {
+        let (island, _) = make(hasApp: false, hasMascot: false)
+        island.openAgent(session)
+        #expect(island.stage == .open(.page(.agent)))
+    }
+}
+
+private let testNotch = NotchGeometry(
+    screen: CGRect(x: 0, y: 0, width: 1470, height: 956), safeTop: 32, left: CGRect(x: 0, y: 924, width: 645, height: 32),
+    right: CGRect(x: 825, y: 924, width: 645, height: 32), menuBar: 33)

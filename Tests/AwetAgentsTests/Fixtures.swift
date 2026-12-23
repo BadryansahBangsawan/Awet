@@ -4,8 +4,8 @@ import Foundation
 enum Fixtures {
     /// 2026-12-22T12:00:00Z
     static let nowEpoch: TimeInterval = 1_797_940_800
-    /// 2026-12-22T10:00:00Z
-    static let sessionResetEpoch: TimeInterval = 1_797_933_600
+    /// 2026-12-22T14:00:00Z
+    static let sessionResetEpoch: TimeInterval = 1_797_948_000
     /// 2026-12-29T10:00:00Z
     static let weeklyResetEpoch: TimeInterval = 1_798_538_400
     /// 2026-12-22T09:00:00Z
@@ -29,7 +29,7 @@ enum Fixtures {
               "five_hour": {
                 "utilization": \(coarse),
                 "utilization_precise": \(precise),
-                "resets_at": "2026-12-22T10:00:00+00:00",
+                "resets_at": "2026-12-22T14:00:00+00:00",
                 "unknown": "ignored"
               },
               "seven_day": {
@@ -72,11 +72,11 @@ enum Fixtures {
     static let codexUnknownNotification = #"{"method":"future/event","params":{"x":1}}"#
 
     static let codexRateLimitsResponse = """
-    {"id":1,"result":{"rateLimits":{"primary":{"usedPercent":25,"windowDurationMins":300,"resetsAt":1797933600,"extra":"ignored"},"secondary":{"usedPercent":60,"windowDurationMins":10080,"resetsAt":1798538400}},"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":25,"windowDurationMins":300,"resetsAt":1797933600},"secondary":{"usedPercent":60,"windowDurationMins":10080,"resetsAt":1798538400}}},"planType":"plus","credits":{"hasCredits":false,"unlimited":false},"rateLimitReachedType":null},"unknown":true}
+    {"id":1,"result":{"rateLimits":{"primary":{"usedPercent":25,"windowDurationMins":300,"resetsAt":1797948000,"extra":"ignored"},"secondary":{"usedPercent":60,"windowDurationMins":10080,"resetsAt":1798538400}},"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":25,"windowDurationMins":300,"resetsAt":1797948000},"secondary":{"usedPercent":60,"windowDurationMins":10080,"resetsAt":1798538400}}},"planType":"plus","credits":{"hasCredits":false,"unlimited":false},"rateLimitReachedType":null},"unknown":true}
     """
 
     static let codexRateLimitsNoSecondary = """
-    {"id":1,"result":{"rateLimits":{"primary":{"usedPercent":40,"windowDurationMins":300,"resetsAt":1797933600}}}}
+    {"id":1,"result":{"rateLimits":{"primary":{"usedPercent":40,"windowDurationMins":300,"resetsAt":1797948000}}}}
     """
 
     static let codexRateLimitsError = #"{"id":1,"error":{"code":-32603,"message":"akun belum masuk"}}"#
@@ -107,7 +107,7 @@ enum Fixtures {
             #"{"timestamp":"\#(startedISO)","type":"session_meta","payload":{"id":"\#(id)","timestamp":"\#(startedISO)","cwd":"\#(cwd)","cli_version":"0.178.0","originator":"codex_cli_rs","source":"cli","unknown":"x"}}"#,
             #"{"timestamp":"\#(startedISO)","type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}"#,
             #"{"type":"turn_context","payload":{"cwd":"\#(cwd)","unknown":true}}"#,
-            #"{"timestamp":"\#(startedISO)","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":40,"window_minutes":300,"resets_at":1797933600}}}}"#,
+            #"{"timestamp":"\#(startedISO)","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":40,"window_minutes":300,"resets_at":1797948000}}}}"#,
         ]
         lines.append(contentsOf: extraLines)
         if completed {

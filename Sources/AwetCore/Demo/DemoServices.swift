@@ -315,7 +315,8 @@ public final class DemoAgents: AgentService {
     public init() {}
     public func start() {}
     public func stop() {}
-    public func refreshQuotas() async {}
+    public func refreshQuotas(askingAgain: Bool) async {}
+    public func lookAgain() {}
     public func send(_ prompt: String) -> AsyncStream<ChatEvent> {
         AsyncStream { c in
             c.yield(.text("Oke, saya kerjain."))
@@ -325,7 +326,7 @@ public final class DemoAgents: AgentService {
     }
     public func answer(_ permissionID: String, allow: Bool) {}
     public func cancelChat() {}
-    public func open(_ session: AgentSession) {}
+    public func open(_ session: AgentSession) -> Bool { true }
 }
 
 @MainActor @Observable

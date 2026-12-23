@@ -22,7 +22,11 @@ struct AgentPage: View {
                 .frame(height: 226)
             }
         }
-        .task { if !isStill { await agents.refreshQuotas() } }
+        .task {
+            guard !isStill else { return }
+            agents.lookAgain()
+            await agents.refreshQuotas()
+        }
     }
 
     @ViewBuilder
@@ -69,8 +73,7 @@ private struct SessionRow: View {
 
     var body: some View {
         ReachingButton(y: Self.gap / 2) {
-            model.services.agents.open(session)
-            model.close()
+            model.openAgent(session)
         } label: {
             HStack(spacing: 8) {
                 SpriteView(sheet: model.sheet, state: sprite, quota: model.facts.quotas.first { $0.tool == session.tool }?.lowest)
@@ -193,7 +196,7 @@ private struct QuotaTank: View {
                 guard !reading else { return }
                 reading = true
                 Task {
-                    await model.services.agents.refreshQuotas()
+                    await model.services.agents.refreshQuotas(askingAgain: true)
                     reading = false
                 }
             }

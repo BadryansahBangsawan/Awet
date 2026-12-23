@@ -96,7 +96,9 @@ final class ChatModel {
         let services = services
         switch news {
         case .needsYou(let session):
-            say(t("%@ butuh kamu.", session.project), actions: open(t("Buka")) { services.agents.open(session) }, about: news)
+            say(t("%@ butuh kamu.", session.project), actions: open(t("Buka")) { [weak self] in
+                if !services.agents.open(session) { self?.openField() }
+            }, about: news)
         case .cutoffFailed:
             say(t("Baterainya masih ngecas padahal harusnya berhenti."), actions: open(t("Coba lagi")) {
                 Task { await services.battery.retryCutoff() }
@@ -203,6 +205,7 @@ final class ChatModel {
     // MARK: field
 
     func openField() {
+        services.agents.lookAgain()
         isFieldOpen = true
         if !isVisible { say(services.agents.installedTools.isEmpty ? t("Tanya kuota, baterai, atau sampah.") : t("Mau ngerjain apa?")) }
     }
@@ -227,11 +230,11 @@ final class ChatModel {
         stream?.cancel()
         stream = nil
         isWorking = false
+        questions = []
+        held = ""
     }
 
     // MARK: sending
-        questions = []
-        held = ""
 
     func submit() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -377,6 +380,7 @@ final class ChatModel {
 
     private func prompt(_ text: String) async {
         let agents = services.agents
+        agents.lookAgain()
         guard agents.installedTools.contains(agents.chatTool) else {
             return say(t("%@ belum kepasang di Mac ini. Saya cuma bisa jawab soal kuota, baterai, sama sampah.", agents.chatTool.name))
         }
@@ -423,10 +427,6 @@ final class ChatModel {
         ])
     }
 
-    private func finishWork() {
-        guard isWorking else { return }
-        endWork()
-        // A question that is still open keeps its buttons.
     private func reply(to id: String, allow: Bool) {
         services.agents.answer(id, allow: allow)
         questions.removeAll { $0.id == id }
@@ -436,12 +436,16 @@ final class ChatModel {
         if !text.isEmpty { isWorking ? append(text) : say(text) } else if isWorking { think() } else { hush() }
     }
 
+    private func finishWork() {
+        guard isWorking else { return }
+        let text = held
+        endWork()
+        // A question that is still open keeps its buttons.
         if let bubble, !bubble.actions.isEmpty {
             held = text
             return
         }
         if var last = bubble, last.isOpenEnded {
-        let text = held
             last.isOpenEnded = false
             bubble = last
             announce(last.text)
