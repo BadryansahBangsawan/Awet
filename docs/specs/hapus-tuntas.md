@@ -129,6 +129,7 @@ unticked, to the Trash. Left alone:
 ### Old versions of developer tools
 
 Only tools that say themselves which version they use. In "Developer", unticked, to the Trash, checked again right before it goes.
+Rust is listed only when project folders are picked and all of them can be read: before that nobody knows which version is needed.
 
 | Tool | Never listed |
 |---|---|

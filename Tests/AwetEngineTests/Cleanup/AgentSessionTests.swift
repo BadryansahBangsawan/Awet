@@ -52,6 +52,10 @@ final class AgentSessionTests {
         try Data(text.utf8).write(to: url)
     }
 
+    private func modified(_ url: URL) throws -> Date {
+        try #require(FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date)
+    }
+
     private var offered: Set<String> { Set(service.items(.aiTools).flatMap(\.paths).map(\.path)) }
 
     @Test func onlyClosedAndQuietSessionsAreOffered() async throws {
@@ -67,6 +71,7 @@ final class AgentSessionTests {
         await service.scan()
 
         #expect(offered == [closed.path, old.path])
+        #expect(Set(service.items(.aiTools).map(\.name)) == [t("Sementara %@", "code-toko"), t("Sementara %@", Fmt.dateTime(try modified(old)))])
         #expect(service.items(.aiTools).allSatisfy { !$0.suggested && $0.method == .trash && $0.bytes >= 2_000_000 })
         #expect(service.items(.cache).isEmpty, "the parent of all sessions is not one temporary folder")
     }

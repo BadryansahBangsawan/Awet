@@ -310,7 +310,7 @@ enum AIToolCleanupCatalog {
     }
 
     static func sessionDateText(_ date: Date) -> String {
-        date.formatted(date: .abbreviated, time: .shortened)
+        Fmt.dateTime(date)
     }
 
     // MARK: - Safety

@@ -71,6 +71,10 @@ public enum Fmt {
     public static func clock(minute: Int) -> String {
         String(format: L10n.code == "id" ? "%02d.%02d" : "%02d:%02d", minute / 60 % 24, minute % 60)
     }
+    /// "22 Des 2026, 13.11"
+    public static func dateTime(_ date: Date) -> String {
+        "\(date.formatted(.dateTime.day().month(.abbreviated).year().locale(L10n.locale))), \(clock(date))"
+    }
     /// "2j 10m"
     public static func duration(_ seconds: TimeInterval) -> String {
         let m = max(0, Int(seconds / 60))

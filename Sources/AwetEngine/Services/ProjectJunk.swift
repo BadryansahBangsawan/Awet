@@ -352,10 +352,17 @@ private enum ArtifactRules {
 
 // MARK: - Finder
 
-struct ProjectJunkFinder: Sendable {
-    /// Folders with thousands of files nobody wrote by hand.
-    static func isBuildFolder(_ name: String) -> Bool { ArtifactRules.isArtifactName(name) }
+/// What one read of the project folders finds. The files of build folders are not in it.
+struct ProjectSurvey: Sendable {
+    /// Build folders by name.
+    var candidates: [URL] = []
+    /// The newest file directly in each other folder, which tells what is in use.
+    var newestFile: [String: Date] = [:]
+    /// Files that ask for a version of Rust.
+    var rustFiles: [String] = []
+}
 
+struct ProjectJunkFinder: Sendable {
     let git: ProjectGitInspecting
     let excludedPaths: [String]
     let cleanupLog: CleanupLog
@@ -431,17 +438,18 @@ struct ProjectJunkFinder: Sendable {
         }
     }
 
+    /// `survey` is what `look(through:)` already found in these folders.
     func scan(
-        roots: [URL]
+        roots: [URL], survey: ProjectSurvey? = nil
     ) async throws -> ProjectJunkScanResult {
         let normalizedRoots = ProjectFolders.normalized(roots)
-        let (candidates, newestFile) = look(through: normalizedRoots)
+        let survey = survey ?? look(through: normalizedRoots)
         try Task.checkCancellation()
 
         // Every folder costs two git calls, so a few run at a time.
         let checked = try await withThrowingTaskGroup(of: (URL, ProjectArtifactEvaluation).self) { group in
             var results: [(URL, ProjectArtifactEvaluation)] = []
-            var waiting = candidates.makeIterator()
+            var waiting = survey.candidates.makeIterator()
             func startNext() {
                 guard let url = waiting.next() else { return }
                 group.addTask {
@@ -476,23 +484,19 @@ struct ProjectJunkFinder: Sendable {
         skipped.sort { $0.url.path < $1.url.path }
         return ProjectJunkScanResult(
             roots: normalizedRoots, artifacts: artifacts,
-            projects: Self.grouped(artifacts, roots: normalizedRoots, newestFile: newestFile), skipped: skipped)
+            projects: Self.grouped(artifacts, roots: normalizedRoots, newestFile: survey.newestFile), skipped: skipped)
     }
 
     /// Folders that count as one file in Finder: nobody builds inside them.
     private static let packageEndings = [".app", ".framework", ".bundle", ".xcodeproj", ".xcworkspace", ".photoslibrary", ".plugin"]
 
-    /// Build folders by name, and the newest file directly in each other folder, which tells what is in use.
-    private func look(through roots: [URL]) -> (candidates: [URL], newestFile: [String: Date]) {
-        struct Part {
-            var candidates: [URL] = []
-            var newestFile: [String: Date] = [:]
-        }
-        let parts = FolderReader.read(roots.map(\.path), collecting: Part()) { part, place, entry in
+    func look(through roots: [URL]) -> ProjectSurvey {
+        let parts = FolderReader.read(ProjectFolders.normalized(roots).map(\.path), collecting: ProjectSurvey()) { part, place, entry in
             guard entry.kind == .folder else {
                 // Finder writes .DS_Store when a folder is only looked at.
                 if entry.kind == .file, entry.name != ".DS_Store", let date = entry.modified,
                    date > part.newestFile[place.folder] ?? .distantPast { part.newestFile[place.folder] = date }
+                if ["rust-toolchain", "rust-toolchain.toml"].contains(entry.name) { part.rustFiles.append(place.folder + "/" + entry.name) }
                 return false
             }
             if [".git", ".Trash", ".Trashes"].contains(entry.name) { return false }
@@ -503,7 +507,9 @@ struct ProjectJunkFinder: Sendable {
             return place.level < maxDepth && !Self.packageEndings.contains { entry.name.hasSuffix($0) }
         }
         // One worker reads a whole folder, so no folder is in two parts.
-        return (parts.flatMap(\.candidates), parts.reduce(into: [:]) { $0.merge($1.newestFile) { max($0, $1) } })
+        return ProjectSurvey(
+            candidates: parts.flatMap(\.candidates), newestFile: parts.reduce(into: [:]) { $0.merge($1.newestFile) { max($0, $1) } },
+            rustFiles: parts.flatMap(\.rustFiles))
     }
 
     // MARK: Projects

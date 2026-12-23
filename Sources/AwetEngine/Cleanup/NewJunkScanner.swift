@@ -134,7 +134,9 @@ struct NewJunkScanner: Sendable {
         return zip(closed, zip(urls, FileSizeCalculator.directorySizes(of: urls))).compactMap { session, found in
             guard found.1 >= Self.smallestSession else { return nil }
             let date = AIToolCleanupCatalog.sessionDateText(session.lastUsed)
-            let project = session.0.project.map(AIToolCleanupCatalog.projectDisplayName(fromEncodedDirectory:))
+            // Without a project of its own a session is easier to tell by its day.
+            let isInProject = ![nil, "-", home.path.replacingOccurrences(of: "/", with: "-")].contains(session.0.project)
+            let project = isInProject ? session.0.project.map(AIToolCleanupCatalog.projectDisplayName(fromEncodedDirectory:)) : nil
             let item = JunkItem(
                 id: "agent|\(session.0.path)", name: t("Sementara %@", project ?? date), paths: [found.0], bytes: found.1,
                 method: .trash, suggested: false,
@@ -184,8 +186,8 @@ struct NewJunkScanner: Sendable {
     }
 
     /// Never ticked: a project outside the picked folders may still need one.
-    func scanOldTools(projects: [URL]) -> [FoundItem] {
-        OldToolVersions(home: home).leftovers(projects: projects).compactMap { old in
+    func scanOldTools(rustVersions: Set<String>?) -> [FoundItem] {
+        OldToolVersions(home: home).leftovers(rustVersions: rustVersions).compactMap { old in
             let sizes = old.places.map { FileSizeCalculator.privateSize(of: $0) ?? 0 }
             let bytes = sizes.reduce(0, +)
             guard bytes > 0 else { return nil }

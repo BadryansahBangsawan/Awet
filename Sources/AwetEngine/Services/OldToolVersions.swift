@@ -27,9 +27,9 @@ struct OldToolVersions {
         self.androidFolders = known.map { $0.resolvingSymlinksInPath() }.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
-    /// `projects` are folders to search for projects that ask for a version of their own.
-    func leftovers(projects: [URL]) -> [Leftover] {
-        (rust(projects: projects) + claudeCode() + androidImages() + androidNDK()).filter { !$0.places.isEmpty }
+    /// `rustVersions` are those projects ask for. Nil when nobody knows, and then no Rust is called old.
+    func leftovers(rustVersions: Set<String>?) -> [Leftover] {
+        (rust(asked: rustVersions) + claudeCode() + androidImages() + androidNDK()).filter { !$0.places.isEmpty }
     }
 
     /// Whether this path is a version of a tool, so `isLeftover` decides about it.
@@ -40,7 +40,7 @@ struct OldToolVersions {
 
     /// Asked again right before it goes: the version may be in use by now.
     func isLeftover(_ path: String) -> Bool {
-        leftovers(projects: []).contains { $0.places.contains { $0.path == path } }
+        leftovers(rustVersions: []).contains { $0.places.contains { $0.path == path } }
     }
 
     private func isRunning(_ place: URL) -> Bool {
@@ -69,19 +69,17 @@ struct OldToolVersions {
     private var rustFolder: URL { home.appendingPathComponent(".rustup/toolchains") }
 
     /// Not the default, not one set for a folder, not `stable` and the like, and not one a project asks for.
-    private func rust(projects: [URL]) -> [Leftover] {
-        guard let settings = Self.text(home.appendingPathComponent(".rustup/settings.toml")) else { return [] }
+    private func rust(asked: Set<String>?) -> [Leftover] {
+        guard let asked, let settings = Self.text(home.appendingPathComponent(".rustup/settings.toml")) else { return [] }
         let lines = settings.split(separator: "\n")
         guard lines.contains(where: { Self.value(of: "default_toolchain", in: $0) != nil }) else { return [] }
         // Every value counts: the default, and the folders with a version of their own.
         let chosen = lines.compactMap { $0.split(separator: "=").last?.trimmingCharacters(in: [" ", "\"", "'"]) }
-        let old = entries(rustFolder).filter { place in
+        return entries(rustFolder).filter { place in
             let name = place.lastPathComponent
-            return Self.isFixedRust(name) && !chosen.contains { Self.matches(name, $0) } && !isRunning(place)
+            return Self.isFixedRust(name) && !(chosen + asked).contains { Self.matches(name, $0) } && !isRunning(place)
         }
-        guard !old.isEmpty else { return [] }
-        let asked = rustVersions(in: projects)
-        return old.filter { place in !asked.contains { Self.matches(place.lastPathComponent, $0) } }.map { place in
+        .map { place in
             let version = place.lastPathComponent.components(separatedBy: "-aarch64-").first?.components(separatedBy: "-x86_64-").first
             return Leftover(
                 name: "Rust \(version ?? place.lastPathComponent)",
@@ -102,20 +100,13 @@ struct OldToolVersions {
         folder == version || folder.hasPrefix(version + "-") || folder.hasPrefix(version + ".")
     }
 
-    private func rustVersions(in projects: [URL]) -> Set<String> {
-        let files = FolderReader.read(projects.map(\.path), collecting: [String]()) { files, place, entry in
-            if entry.kind == .file, ["rust-toolchain", "rust-toolchain.toml"].contains(entry.name) {
-                files.append(place.folder + "/" + entry.name)
-            }
-            return entry.kind == .folder && ![".git", ".Trash", ".Trashes"].contains(entry.name)
-                && !ProjectJunkFinder.isBuildFolder(entry.name)
-        }
-        return Set(files.joined().compactMap { file in
-            guard let text = Self.text(URL(fileURLWithPath: file)) else { return nil }
+    /// What the `rust-toolchain` files of projects ask for.
+    static func rustVersions(askedIn files: [String]) -> Set<String> {
+        Set(files.compactMap { file in
+            guard let text = text(URL(fileURLWithPath: file)) else { return nil }
             let lines = text.split(separator: "\n")
             // The old form is only the version.
-            return lines.lazy.compactMap { Self.value(of: "channel", in: $0) }.first
-                ?? lines.first?.trimmingCharacters(in: .whitespaces)
+            return lines.lazy.compactMap { value(of: "channel", in: $0) }.first ?? lines.first?.trimmingCharacters(in: .whitespaces)
         })
     }
 

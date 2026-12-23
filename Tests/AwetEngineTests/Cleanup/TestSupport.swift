@@ -209,6 +209,14 @@ extension LiveCleanupService {
     func items(_ kind: JunkKind) -> [JunkItem] {
         groups.first { $0.kind == kind }?.items ?? []
     }
+
+    /// A picked folder starts a scan of its own, which can take the place of the one a test waits for.
+    func waitUntilRead() async {
+        for _ in 0..<500 {
+            try? await Task.sleep(for: .milliseconds(10))
+            if groups.allSatisfy({ $0.state == .ready }) { return }
+        }
+    }
 }
 
 func exists(_ url: URL) -> Bool {

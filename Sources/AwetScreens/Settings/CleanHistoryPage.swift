@@ -36,7 +36,7 @@ struct CleanHistoryPage: View {
     }
 
     static func date(_ date: Date) -> String {
-        "\(date.formatted(.dateTime.day().month(.abbreviated).year().locale(L10n.locale))), \(Fmt.clock(date))"
+        Fmt.dateTime(date)
     }
 
     private func row(_ record: CleanRecord, isLast: Bool) -> some View {

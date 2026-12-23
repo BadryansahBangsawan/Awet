@@ -21,13 +21,6 @@ struct ProjectFolderTests {
             beforeGroup: { kind in scanned?.withLock { $0.append(kind) } })
     }
 
-    private func waitForScan(_ service: LiveCleanupService) async {
-        for _ in 0..<500 {
-            try? await Task.sleep(for: .milliseconds(10))
-            if service.groups.allSatisfy({ $0.state == .ready }) { return }
-        }
-    }
-
     @Test func aProjectUsedInTheLastTwoWeeksIsNotTicked() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.cleanUp() }
@@ -63,7 +56,7 @@ struct ProjectFolderTests {
         scanned.withLock { $0 = [] }
 
         #expect(service.addProjectFolder(second) == .added)
-        await waitForScan(service)
+        await service.waitUntilRead()
         #expect(Set(service.items(.project).map(\.name)) == ["one", "two"])
         #expect(scanned.withLock { $0 } == [.project], "the other tiles are still right")
         #expect(service.addProjectFolder(second.appendingPathComponent("two")) == .alreadyListed)
@@ -171,5 +164,21 @@ struct ProjectFolderTests {
         #expect(ProjectFolders.isOnOtherDisk(URL(fileURLWithPath: "/dev"), home: home))
         #expect(!ProjectFolders.isOnOtherDisk(home, home: home))
         #expect(!ProjectFolders.isOnOtherDisk(URL(fileURLWithPath: "/nowhere/at/all"), home: home))
+    }
+
+    @Test func aScanStartedRightAfterAFolderWasPickedStillReadsEveryTile() async throws {
+        let sandbox = try TestSandbox()
+        defer { sandbox.cleanUp() }
+        let work = sandbox.home.appendingPathComponent("Work")
+        _ = try makeApp(work.appendingPathComponent("old"), days: 30)
+        let service = service(sandbox, MemoryDefaults())
+        await service.scan()
+
+        #expect(service.addProjectFolder(work) == .added)
+        await service.scan()
+        await service.waitUntilRead()
+
+        #expect(service.groups.allSatisfy { $0.state == .ready } && !service.isScanning)
+        #expect(service.items(.project).map(\.name) == ["old"])
     }
 }

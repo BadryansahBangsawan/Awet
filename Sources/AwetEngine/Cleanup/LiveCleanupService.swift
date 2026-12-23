@@ -374,10 +374,11 @@ public final class LiveCleanupService: CleanupService {
         ProjectFolders.save(next, in: defaults)
         refreshProjectFolders()
         guard isScanning || lastScan != nil, !isCleaning, hasDiskAccess else { return .added }
-        // What is still being looked for starts over together with the projects.
-        let unfinished = isScanning ? groups.filter { $0.state != .ready }.map(\.kind) : []
-        let kinds = JunkKind.allCases.filter { $0 == .project || unfinished.contains($0) }
-        Task { _ = await runScan(kinds) }
+        Task {
+            // What is still being looked for by now starts over together with the projects.
+            let unfinished = isScanning ? groups.filter { $0.state != .ready }.map(\.kind) : []
+            _ = await runScan(JunkKind.allCases.filter { $0 == .project || unfinished.contains($0) })
+        }
         return .added
     }
 
