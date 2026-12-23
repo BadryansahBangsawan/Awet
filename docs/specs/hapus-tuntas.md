@@ -65,7 +65,8 @@ Sizes must use the private size (`getattrlist`, `ATTR_CMNEXT_PRIVATESIZE`), or A
 - **System extensions:** Awet cannot remove another maker's extension silently. Apple supports deleting the app in Finder or
   MDM; developers report that the first one can fail. So check `systemextensionsctl list` again
   after removing the app, and if the extension is still active say so and offer Login Items & Extensions. Never claim it is gone.
-- **Background item list:** `sfltool resetbtm` resets every app's items, so Awet must not run it.
+- **Background item list:** `sfltool resetbtm` resets every app's items, so Awet must not run it. `sfltool dumpbtm` asks for the
+  administrator password every time; Awet reads `BackgroundItems-v<n>.btm` instead.
 - **"0 File tertinggal"** is shown only after a second scan of all three layers. Otherwise the screen shows the real number.
 
 ## Rules for the new uninstall

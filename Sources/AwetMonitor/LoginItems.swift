@@ -2,71 +2,86 @@ import AwetCore
 import Foundation
 import ServiceManagement
 
-enum LoginItemsParser {
-    static func parse(_ output: String, ownBundleID: String?, ownBundlePath: String?) -> [LoginItem] {
-        var blocks: [[String: String]] = []
-        var current: [String: String]?
-        for rawLine in output.split(whereSeparator: \.isNewline) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("#") && line.hasSuffix(":") {
-                if let current { blocks.append(current) }
-                current = [:]
-                continue
-            }
-            guard current != nil, let colon = line.firstIndex(of: ":") else { continue }
-            let key = line[..<colon].trimmingCharacters(in: .whitespaces)
-            let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-            if !key.isEmpty && !value.isEmpty {
-                current?[key] = value
-            }
-        }
-        if let current { blocks.append(current) }
+/// The login items as macOS keeps them on disk. `sfltool dumpbtm` prints the same list but asks for the administrator
+/// password every time, so Awet reads the file, which everyone may read.
+enum LoginItemsFile {
+    static let folder = URL(fileURLWithPath: "/private/var/db/com.apple.backgroundtaskmanagement", isDirectory: true)
+
+    /// nil when macOS keeps the list in another way than this version of Awet knows.
+    static func parse(_ data: Data, ownBundleID: String?, ownBundlePath: String?) -> [LoginItem]? {
+        guard let reader = try? NSKeyedUnarchiver(forReadingFrom: data) else { return nil }
+        defer { reader.finishDecoding() }
+        reader.requiresSecureCoding = true
+        reader.decodingFailurePolicy = .setErrorAndReturn
+        reader.setClass(StoredItems.self, forClassName: "Storage")
+        reader.setClass(StoredItem.self, forClassName: "ItemRecord")
+        guard let users = reader.decodeObject(of: StoredItems.self, forKey: "store")?.byUser else { return nil }
 
         var items: [LoginItem] = []
-        var seen = Set<String>()
-        for block in blocks {
-            guard let type = block["Type"], type == "app" || type.hasPrefix("app ") else { continue }
-            let name = block["Name"] ?? ""
-            let identifier = block["Identifier"] ?? block["Bundle Identifier"] ?? block["URL"] ?? name
-            guard !identifier.isEmpty, seen.insert(identifier).inserted else { continue }
-            let urlPath = block["URL"].flatMap { URL(string: $0)?.standardizedFileURL.path }
-            let bundleID = block["Bundle Identifier"] ?? urlPath.flatMap { Bundle(path: $0)?.bundleIdentifier }
-            let enabled = dispositionEnabled(block["Disposition"] ?? "")
-            let canToggle: Bool = {
-                guard let ownBundleID, let bundleID, bundleID == ownBundleID else { return false }
-                guard let ownBundlePath, let urlPath else { return true }
-                return URL(fileURLWithPath: urlPath).standardizedFileURL.path
-                    == URL(fileURLWithPath: ownBundlePath).standardizedFileURL.path
-            }()
+        for record in users.keys.sorted().flatMap({ users[$0] ?? [] }) where record.isApp {
+            guard let id = record.identifier else { continue }
+            // The same app can stand under several users of the Mac.
+            if let known = items.firstIndex(where: { $0.id == id }) {
+                if record.isEnabled { items[known].enabled = true }
+                continue
+            }
+            let isOwn = ownBundleID != nil && record.bundleID == ownBundleID
+                && record.path.map { $0 == ownBundlePath } ?? true
             items.append(LoginItem(
-                id: identifier,
-                name: name.isEmpty ? (bundleID ?? urlPath ?? identifier) : name,
-                bundleID: bundleID,
-                enabled: enabled,
-                canToggle: canToggle
-            ))
+                id: id, name: record.name ?? record.bundleID ?? id, bundleID: record.bundleID, enabled: record.isEnabled,
+                canToggle: isOwn))
         }
         return items
     }
 
-    static func dispositionEnabled(_ disposition: String) -> Bool {
-        guard let open = disposition.firstIndex(of: "["), let close = disposition.firstIndex(of: "]") else { return false }
-        let tokens = disposition[disposition.index(after: open)..<close]
-            .split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-        return tokens.contains("enabled")
+    /// The newest `BackgroundItems-v<number>.btm`; older ones stay behind after an update of macOS.
+    static func newest(in folder: URL) -> URL? {
+        func version(_ url: URL) -> Int { Int(url.deletingPathExtension().lastPathComponent.drop { !$0.isNumber }) ?? 0 }
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "btm" }.max { version($0) < version($1) }
     }
 }
 
+@objc(AwetStoredLoginItems) private final class StoredItems: NSObject, NSSecureCoding {
+    static let supportsSecureCoding = true
+    let byUser: [String: [StoredItem]]
+
+    init?(coder: NSCoder) {
+        let kinds = [NSDictionary.self, NSArray.self, NSString.self, StoredItem.self]
+        guard let found = coder.decodeObject(of: kinds, forKey: "itemsByUserIdentifier") as? [String: [StoredItem]] else { return nil }
+        byUser = found
+    }
+    func encode(with coder: NSCoder) {}
+}
+
+@objc(AwetStoredLoginItem) private final class StoredItem: NSObject, NSSecureCoding {
+    static let supportsSecureCoding = true
+    let isApp: Bool
+    let isEnabled: Bool
+    let identifier: String?
+    let name: String?
+    let bundleID: String?
+    let path: String?
+
+    init?(coder: NSCoder) {
+        func text(_ key: String) -> String? { coder.decodeObject(of: NSString.self, forKey: key) as String? }
+        isApp = coder.decodeInteger(forKey: "type") == 0x2
+        isEnabled = coder.decodeInteger(forKey: "disposition") & 0x1 != 0
+        identifier = text("identifier")
+        name = text("name")
+        bundleID = text("bundleIdentifier")
+        path = (coder.decodeObject(of: NSURL.self, forKey: "url") as URL?)?.standardizedFileURL.path
+    }
+    func encode(with coder: NSCoder) {}
+}
+
 enum LoginItemsLive {
-    static func list(run: CommandRunnerFn) async -> [LoginItem] {
-        let result = await run("/usr/bin/sfltool", ["dumpbtm"], 20)
-        guard result.succeeded else { return [] }
-        return LoginItemsParser.parse(
-            result.stdout,
-            ownBundleID: Bundle.main.bundleIdentifier,
-            ownBundlePath: Bundle.main.bundleURL.path
-        )
+    static func list() async -> [LoginItem] {
+        await Task.detached {
+            LoginItemsFile.newest(in: LoginItemsFile.folder).flatMap { try? Data(contentsOf: $0) }.flatMap {
+                LoginItemsFile.parse($0, ownBundleID: Bundle.main.bundleIdentifier, ownBundlePath: Bundle.main.bundleURL.path)
+            } ?? []
+        }.value
     }
 }
 

@@ -100,67 +100,91 @@ struct ProcessGroupingTests {
     }
 }
 
+/// Stands in for the classes macOS writes.
+@objc(AwetWrittenLoginItems) private final class WrittenStore: NSObject, NSCoding {
+    let users: [String: [WrittenItem]]
+    init(_ users: [String: [WrittenItem]]) { self.users = users }
+    init?(coder: NSCoder) { nil }
+    func encode(with coder: NSCoder) { coder.encode(users, forKey: "itemsByUserIdentifier") }
+}
+
+@objc(AwetWrittenLoginItem) private final class WrittenItem: NSObject, NSCoding {
+    let type: Int, disposition: Int, name: String?, bundle: String, path: String
+    init(_ name: String?, _ bundle: String, type: Int = 0x2, disposition: Int, path: String) {
+        (self.type, self.disposition, self.name, self.bundle, self.path) = (type, disposition, name, bundle, path)
+    }
+    init?(coder: NSCoder) { nil }
+    func encode(with coder: NSCoder) {
+        coder.encode(type, forKey: "type")
+        coder.encode(disposition, forKey: "disposition")
+        coder.encode(name, forKey: "name")
+        coder.encode("\(type).\(bundle)", forKey: "identifier")
+        coder.encode(bundle, forKey: "bundleIdentifier")
+        coder.encode(NSURL(fileURLWithPath: path), forKey: "url")
+        coder.encode(Data([1, 2]), forKey: "bookmark")
+    }
+}
+
 struct LoginItemTests {
-    private let dump = """
-    ========================
-     Records for UID -2 : test
-    ========================
-
-     Items:
-
-     #1:
-                     UUID: 1
-                     Name: Awet
-                 Type: app (0x2)
-            Disposition: [enabled, allowed, not notified] (0x3)
-             Identifier: 2.com.awet.app
-                    URL: file:///Applications/Awet.app/
-      Bundle Identifier: com.awet.app
-
-     #2:
-                     UUID: 2
-                     Name: BatFi
-                 Type: app (0x2)
-            Disposition: [disabled, allowed, not notified] (0x2)
-             Identifier: 2.software.micropixels.BatFi
-                    URL: file:///Applications/BatFi.app/
-      Bundle Identifier: software.micropixels.BatFi
-
-     #3:
-                     UUID: 3
-                     Name: BatFiHelper
-                 Type: daemon (0x10)
-            Disposition: [enabled, allowed, not notified] (0x3)
-             Identifier: 16.software.micropixels.BatFi.Helper
-                    URL: Contents/Library/LaunchDaemons/helper.plist
-      Parent Identifier: 2.software.micropixels.BatFi
-    """
-
-    @Test func parserListsAppsAndOnlyOwnAppIsToggleable() {
-        let items = LoginItemsParser.parse(
-            dump, ownBundleID: "com.awet.app", ownBundlePath: "/Applications/Awet.app"
-        )
-        #expect(items.count == 2, "Helper daemons are not login apps")
-        let own = items.first { $0.id == "2.com.awet.app" }
-        #expect(own?.enabled == true)
-        #expect(own?.canToggle == true)
-        #expect(own?.bundleID == "com.awet.app")
-        let batfi = items.first { $0.id == "2.software.micropixels.BatFi" }
-        #expect(batfi?.enabled == false, "disabled must not match enabled")
-        #expect(batfi?.canToggle == false)
+    private func file(_ users: [String: [WrittenItem]]) -> Data {
+        let writer = NSKeyedArchiver(requiringSecureCoding: false)
+        writer.setClassName("Storage", for: WrittenStore.self)
+        writer.setClassName("ItemRecord", for: WrittenItem.self)
+        writer.encode(16, forKey: "version")
+        writer.encode(WrittenStore(users), forKey: "store")
+        writer.finishEncoding()
+        return writer.encodedData
     }
 
-    @Test func ownBundleAtDifferentPathIsNotToggleable() {
-        let items = LoginItemsParser.parse(
-            dump, ownBundleID: "com.awet.app", ownBundlePath: "/Users/test/Awet.app"
-        )
-        #expect(items.first { $0.id == "2.com.awet.app" }?.canToggle == false)
+    private let awet = WrittenItem("Awet", "com.awet.app", disposition: 0xB, path: "/Applications/Awet.app")
+
+    @Test func listsAppsAndOnlyOwnAppCanBeSwitched() throws {
+        let items = try #require(LoginItemsFile.parse(
+            file(["A": [
+                awet, WrittenItem("BatFi", "software.batfi", disposition: 0xA, path: "/Applications/BatFi.app"),
+                WrittenItem("Helper", "software.batfi.helper", type: 0x10, disposition: 0xB, path: "/Library/x.plist"),
+            ]]), ownBundleID: "com.awet.app", ownBundlePath: "/Applications/Awet.app"))
+        #expect(items.map(\.name) == ["Awet", "BatFi"], "daemons are not login apps")
+        #expect(items.map(\.enabled) == [true, false])
+        #expect(items.map(\.canToggle) == [true, false])
+        #expect(items.first?.bundleID == "com.awet.app")
     }
 
-    @Test func dispositionParsingIsExact() {
-        #expect(LoginItemsParser.dispositionEnabled("[enabled, allowed] (0x3)"))
-        #expect(!LoginItemsParser.dispositionEnabled("[disabled, allowed, not notified] (0x2)"))
-        #expect(!LoginItemsParser.dispositionEnabled(""))
+    @Test func aCopyElsewhereIsNotOurs() throws {
+        let items = try #require(LoginItemsFile.parse(
+            file(["A": [awet]]), ownBundleID: "com.awet.app", ownBundlePath: "/Users/test/Awet.app"))
+        #expect(items.first?.canToggle == false)
+    }
+
+    @Test func anAppOfTwoUsersIsShownOnceAndOnWhenOneHasItOn() throws {
+        let off = WrittenItem("Zoom", "us.zoom", disposition: 0x2, path: "/Applications/zoom.us.app")
+        let on = WrittenItem("Zoom", "us.zoom", disposition: 0x3, path: "/Applications/zoom.us.app")
+        let items = try #require(LoginItemsFile.parse(file(["A": [off], "B": [on]]), ownBundleID: nil, ownBundlePath: nil))
+        #expect(items.count == 1 && items[0].enabled)
+    }
+
+    @Test func anUnknownFileGivesNothing() {
+        #expect(LoginItemsFile.parse(Data("no archive".utf8), ownBundleID: nil, ownBundlePath: nil) == nil)
+    }
+
+    @Test func takesTheNewestFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("awet-btm-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for name in ["BackgroundItems-v9.btm", "BackgroundItems-v16.btm", "other.txt"] {
+            try Data().write(to: folder.appendingPathComponent(name))
+        }
+        #expect(LoginItemsFile.newest(in: folder)?.lastPathComponent == "BackgroundItems-v16.btm")
+    }
+
+    /// `sfltool` asks for the administrator password each time it runs.
+    @Test func nothingInTheAppRunsTheToolThatAsksForAPassword() throws {
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources")
+        let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+        for case let file as URL in files where file.pathExtension == "swift" {
+            #expect(!(try String(contentsOf: file, encoding: .utf8)).contains("/usr/bin/sfltool"), "\(file.lastPathComponent)")
+        }
     }
 }
 

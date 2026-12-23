@@ -70,7 +70,7 @@ struct SystemDependencies {
             probe: .live,
             clock: RunLoopVitalsClock(),
             readProcesses: { await sampler.sample() },
-            readLoginItems: { await LoginItemsLive.list(run: runner) },
+            readLoginItems: { await LoginItemsLive.list() },
             setLoginItem: { _, enabled in await OwnLoginItem.set(enabled: enabled) },
             readSnapshots: { await SnapshotsLive.list(run: runner) },
             deleteSnapshot: { await SnapshotsLive.delete($0, run: runner) },
