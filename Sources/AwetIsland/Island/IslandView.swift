@@ -123,6 +123,7 @@ struct ClosedBar: View {
     var body: some View {
         let activity = model.activity
         let tool = activity == nil ? model.facts.usedTool : nil
+        let fact: String? = activity.map(words) ?? tool.map { UsageRow.words(model.facts, $0) }
         Group {
             if let activity { going(activity) } else if let tool { UsageRow(facts: model.facts, tool: tool, gap: camera.width) } else { withoutAgents }
         }
@@ -132,10 +133,10 @@ struct ClosedBar: View {
         .frame(height: camera.height)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(([t("Awet"), model.mood.words] + [activity.map(words) ?? tool.map { UsageRow.words(model.facts, $0) }].compactMap { $0 }).joined(separator: ", "))
+        .accessibilityLabel([t("Awet"), model.mood.words, fact].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { if let press { press() } else { model.open() } }
-        .help(activity.map(words) ?? tool.map { UsageRow.words(model.facts, $0) } ?? "")
+        .help(fact ?? "")
     }
 
     private func words(_ activity: LiveActivity) -> String {

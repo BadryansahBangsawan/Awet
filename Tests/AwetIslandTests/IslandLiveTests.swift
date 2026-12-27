@@ -173,6 +173,53 @@ struct IslandLiveTests {
         #expect(!stage.model.stage.isOpen)
     }
 
+    @Test func aPinnedOneStaysWhenThePointerLeaves() async {
+        let stage = await Stage()
+        defer { stage.end() }
+        stage.hover(60, 16)
+        await stage.opened()
+        stage.model.setPinned(true)
+        await stage.settled()
+        stage.hover(-200, 16)
+        await stage.rest(0.7)
+        #expect(stage.model.stage.isOpen)
+        // Let go of, it leaves with the pointer again.
+        stage.model.setPinned(false)
+        stage.hover(60, 16)
+        stage.hover(-200, 16)
+        await stage.rest(0.7)
+        #expect(!stage.model.stage.isOpen)
+    }
+
+    @Test func withoutHoverOnlyAClickOpensIt() async {
+        let stage = await Stage()
+        defer { stage.end() }
+        stage.model.services.preferences.islandOpensOnHover = false
+        stage.hover(60, 16)
+        await stage.rest(0.5)
+        #expect(!stage.model.stage.isOpen)
+        await stage.click(60, 16)
+        await stage.opened()
+        #expect(stage.model.stage.isOpen)
+    }
+
+    /// Hidden, it is as small as the camera, and the pointer that finds it brings it out.
+    @Test func aHiddenOneComesOutForThePointer() async {
+        let stage = await Stage()
+        defer { stage.end() }
+        stage.model.services.preferences.islandPresence = .hover
+        stage.model.update(stage.model.facts, mood: .relaxed, news: [])
+        await stage.settled()
+        #expect(stage.model.stage == .hidden)
+        stage.hover(90, 16)
+        await stage.opened()
+        #expect(stage.model.stage.isOpen)
+        await stage.settled()
+        stage.hover(-200, 16)
+        await stage.rest(0.7)
+        #expect(stage.model.stage == .hidden)
+    }
+
     /// Escape or a swipe up closes it for good, although the pointer is still on it.
     @Test func closedUnderThePointerItWaitsUntilThePointerComesBack() async {
         let stage = await Stage()

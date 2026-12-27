@@ -7,11 +7,16 @@
 set -uo pipefail
 source "$(dirname "$0")/env.sh"
 cd "$ROOT"
-swift build --build-tests --scratch-path "$SCRATCH" "${SWIFT_FLAGS[@]}" 2>&1 | grep -vE '^\[[0-9]+/'
+swift build --build-tests --scratch-path "$SCRATCH" ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"} 2>&1 | grep -vE '^\[[0-9]+/'
 [ "${PIPESTATUS[0]}" -eq 0 ] || { echo "tests run: 0, build failed"; exit 1; }
 
 BUNDLE="$(swift build --show-bin-path --scratch-path "$SCRATCH")/AwetPackageTests.xctest/Contents/MacOS/AwetPackageTests"
 HELPER="$(dirname "$(dirname "$(xcrun --find swift)")")/libexec/swift/pm/swiftpm-testing-helper"
+# With Xcode the flags of env.sh are not needed for the build, but the runner does not find Testing.framework by itself.
+if [ "${#SWIFT_FLAGS[@]}" -eq 0 ]; then
+  PLATFORM="$(xcrun --sdk macosx --show-sdk-platform-path)"
+  export DYLD_FRAMEWORK_PATH="$PLATFORM/Developer/Library/Frameworks" DYLD_LIBRARY_PATH="$PLATFORM/Developer/usr/lib"
+fi
 OUT="$SCRATCH/test-output"
 rm -rf "$OUT" && mkdir -p "$OUT"
 

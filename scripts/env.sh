@@ -6,6 +6,7 @@ mkdir -p "$SCRATCH"
 
 # Testing.framework ships with the Command Line Tools but is not on the default search path.
 # Builds and tests pass the same flags so they share one cache.
+# Empty with Xcode, and the bash of macOS (3.2) calls an empty array unbound: expand it as ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"}.
 SWIFT_FLAGS=()
 if ! xcode-select -p | grep -q 'Xcode.*\.app'; then
   CLT=/Library/Developer/CommandLineTools

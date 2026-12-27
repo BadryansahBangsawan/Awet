@@ -101,9 +101,9 @@ struct BluetoothReport: AccessorySource {
         let left = share("device_batteryLevelLeft"), right = share("device_batteryLevelRight")
         let type = (facts["device_minorType"] as? String ?? "").lowercased()
         let kind: Accessory.Kind =
-            if ["head", "ear", "speaker"].contains(where: type.contains) { .headphones }
+            if ["head", "ear", "speaker"].contains(where: { type.contains($0) }) { .headphones }
             else if type.contains("keyboard") { .keyboard }
-            else if ["mouse", "trackpad"].contains(where: type.contains) { .mouse }
+            else if ["mouse", "trackpad"].contains(where: { type.contains($0) }) { .mouse }
             else { .other }
         // The ear that runs out first ends the music.
         let level = share("device_batteryLevelMain") ?? share("device_batteryLevel") ?? [left, right].compactMap { $0 }.min()

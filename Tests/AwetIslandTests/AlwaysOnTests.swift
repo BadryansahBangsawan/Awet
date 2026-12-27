@@ -130,7 +130,7 @@ struct PresenceTests {
 }
 
 @MainActor
-struct LiveActivityTests {
+struct ActivityTests {
     @Test func theClosedIslandShowsWhatGoesOn() async {
         let source = FakeMusic(.playing(track("Satu")))
         var models = PageModels.fakes()
