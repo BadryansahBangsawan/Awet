@@ -426,8 +426,9 @@ extension SaverRealProcessTests {
         let shell = Process()
         let input = Pipe()
         shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        // They live longer than the longest wait below, and are ended at the end.
         // One child now, one when told: the second is born while the shell is slowed.
-        shell.arguments = ["-c", "/bin/sleep 30 & read line; /bin/sleep 30 & wait"]
+        shell.arguments = ["-c", "/bin/sleep 600 & read line; /bin/sleep 600 & wait"]
         shell.standardInput = input
         try shell.run()
         let mac = OwnProcessesMac()

@@ -295,6 +295,22 @@ final class HelperBench {
         #expect(bench.mac.stopKeySet)
     }
 
+    /// The Mac wakes by itself before the booked wake, and sleeps on: the booked one still comes and ends the charge.
+    @Test func anEarlierWakeKeepsTheOneThatEndsTheFloorCharge() throws {
+        let bench = HelperBench(level: 2.8)
+        bench.run(10)
+        bench.core.prepareForSleep { bench.mac.advance($0) }
+        bench.mac.isFullyAwake = false
+        let booked = try #require(bench.bookedWake)
+        #expect(booked.timeIntervalSince1970 - bench.mac.uptime > 200)
+        bench.mac.advance(100)
+        for _ in 0..<5 { bench.mac.advance(bench.core.tick()) }
+        #expect(!bench.mac.stopKeySet && bench.bookedWake == booked)
+        bench.sleepOn(hours: 8)
+        #expect(bench.mac.level >= 20 && bench.mac.level < 40)
+        #expect(bench.mac.stopKeySet)
+    }
+
     @Test func shuttingDownRestoresCharging() {
         let bench = HelperBench(level: 90)
         bench.run(30)

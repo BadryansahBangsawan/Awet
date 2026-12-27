@@ -175,17 +175,17 @@ struct ActivityTests {
         #expect(await until { island.stage == .news(.song(track("Dua"))) })
         #expect(island.log.entries.isEmpty)
         // Something that matters takes its place, and the song does not come back.
-        island.announce([.cutoffFailed])
-        #expect(island.stage == .news(.cutoffFailed))
+        island.announce([.timerDone(minutes: 5)])
+        #expect(island.stage == .news(.timerDone(minutes: 5)))
         island.dismissNews()
         #expect(island.stage == .closed)
     }
 
     @Test func aSongNeverCoversNewsOrAnOpenPage() {
         let island = testIsland([.battery])
-        island.announce([.cutoffFailed])
+        island.announce([.timerDone(minutes: 5)])
         island.glance(.song(track("Satu")))
-        #expect(island.stage == .news(.cutoffFailed))
+        #expect(island.stage == .news(.timerDone(minutes: 5)))
         island.open(.page(.battery))
         island.glance(.volume(0.4))
         #expect(island.stage == .open(.page(.battery)))

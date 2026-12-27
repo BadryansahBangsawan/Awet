@@ -32,7 +32,8 @@ import Testing
 
     private func link(to server: Server, requirement: CallerRequirement) -> XPCHelperLink {
         let endpoint = server.listener.endpoint
-        return XPCHelperLink(requirement: requirement) { NSXPCConnection(listenerEndpoint: endpoint) }
+        // The simulated weeks beside it can keep every thread of a small Mac busy for longer than the usual patience.
+        return XPCHelperLink(requirement: requirement, patience: 240) { NSXPCConnection(listenerEndpoint: endpoint) }
     }
 
     @Test func aHelperWithAnotherSignatureIsNotTrusted() async {
