@@ -42,19 +42,24 @@ struct WelcomeFlood: View {
     }
 }
 
-/// Leaving the first run: the full window of water sinks and Ringkas is there behind it.
-private struct WelcomeDrain: ViewModifier {
-    let level: Double
-    func body(content: Content) -> some View {
+/// The first run and the way it leaves: the full window of water sinks, and Ringkas is there behind it. Not a transition:
+/// macOS 26.7 fades the view out instead of running one of our own.
+struct WelcomeDrain: View {
+    let content: AnyView
+    let isDone: Bool
+    let onEmpty: () -> Void
+    @State private var level = 1.0
+    @Environment(\.isStill) private var isStill: Bool
+
+    var body: some View {
         content
             .mask { WelcomeWater(level: level) }
-            .background { if level < 1 { WelcomeWater(level: level, isBack: true).fill(Color.waterBack) } }
-    }
-}
-
-extension AnyTransition {
-    static var welcomeDrain: AnyTransition {
-        .asymmetric(insertion: .identity, removal: .modifier(active: WelcomeDrain(level: 0), identity: WelcomeDrain(level: 1)))
+            .background { if isDone { WelcomeWater(level: level, isBack: true).fill(Color.waterBack) } }
+            .onChange(of: isDone) { _, isDone in
+                guard isDone else { return }
+                guard !isStill else { return onEmpty() }
+                withAnimation(WelcomeMotion.drain) { level = 0 } completion: { onEmpty() }
+            }
     }
 }
 

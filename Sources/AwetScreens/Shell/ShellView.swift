@@ -9,6 +9,8 @@ public struct ShellView: View {
     private let isSnapshot: Bool
     private let reduceMotion: Bool?
     @State private var navigator: Navigator
+    /// Nothing of the first run is left on the window.
+    @State private var hasDrained: Bool
 
     @MainActor
     public init(
@@ -20,17 +22,18 @@ public struct ShellView: View {
         self.isSnapshot = isSnapshot
         self.reduceMotion = reduceMotion
         _navigator = State(initialValue: navigator ?? Navigator())
+        _hasDrained = State(initialValue: services.preferences.onboardingDone)
     }
 
     public var body: some View {
         AwetRoot(reduceMotion: reduceMotion) {
-            // The choice stays outside the geometry reader, whose content is made during layout: there the animation of a
-            // change can get lost, and the first run would vanish instead of draining.
+            let isDone = services.preferences.onboardingDone
+            let welcome = isSnapshot ? nil : registry.welcome
             ZStack {
-                if let welcome = registry.welcome, !isSnapshot, !services.preferences.onboardingDone {
-                    FirstRun(content: welcome())
-                } else {
-                    GeometryReader { window($0.size) }
+                if isDone || welcome == nil { GeometryReader { window($0.size) } }
+                // Stays a little longer than it is needed, to sink over the window.
+                if let welcome, !isDone || !hasDrained {
+                    WelcomeDrain(content: welcome(), isDone: isDone) { hasDrained = true }
                 }
             }
             .background(Color.canvas)
@@ -54,17 +57,6 @@ public struct ShellView: View {
         .modalCard(isPresented: $navigator.isSearching, width: 480, padding: 12, radius: Metrics.modalRadius, top: 96) {
             if let search = registry.searchCard { search().environment(navigator).services(services) }
         }
-    }
-}
-
-/// The first run over the whole window, and the way it leaves.
-private struct FirstRun: View {
-    let content: AnyView
-    @Environment(\.isStill) private var isStill: Bool
-    var body: some View {
-        content
-            .transition(isStill ? .identity : .welcomeDrain)
-            .zIndex(1)
     }
 }
 

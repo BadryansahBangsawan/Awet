@@ -335,6 +335,7 @@ struct IslandLiveTests {
         defer { stage.end() }
         stage.model.open(.page(.agent))
         await stage.settled()
+        stage.window.panel.returnKeys()
         #expect(!stage.window.panel.isKeyWindow)
         // A session opens its app and the island goes.
         await stage.click(480, y, slip: 9)

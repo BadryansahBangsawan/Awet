@@ -105,7 +105,7 @@ struct WelcomeView: View {
         }
     }
 
-    /// The same water, but Ringkas is behind it when it sinks.
+    /// The same water, but Ringkas is behind it when it sinks (`WelcomeDrain`).
     private func leave() {
         guard !isStill else {
             navigator.open(.summary)
@@ -116,7 +116,7 @@ struct WelcomeView: View {
             flood = 1
         } completion: {
             navigator.open(.summary)
-            withAnimation(WelcomeMotion.drain) { model.finish() }
+            model.finish()
         }
     }
 }

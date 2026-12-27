@@ -122,7 +122,7 @@ struct WelcomeLiveTests {
                 // Down the left edge, beside the rail, where Ringkas has only canvas.
                 let first = stride(from: 4, through: 596, by: 8).first { isWater(picture.color(3, CGFloat($0))) }
                 if first == 4 { wasFull = true }
-                seen.append("\(first ?? -1)@\(Int(Date().timeIntervalSince(began) * 1000))")
+                seen.append("\(first ?? -1) \(picture.color(3, 4))@\(Int(Date().timeIntervalSince(began) * 1000))")
                 if wasFull, let first, first > 20, first < 580 { steps.append(first) }
             }
             await run.stage.rest(0.02)
