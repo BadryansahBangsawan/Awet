@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run the tests. Usage: scripts/test.sh [filter]   e.g. scripts/test.sh AwetBatteryTests
 # Never use plain `swift test`: without Xcode it builds an empty runner, runs nothing and exits 0.
-# Builds once, then runs the groups as separate processes at the same time (SwiftPM itself would queue them).
+# Builds once, then runs the groups as separate processes, at the same time on a Mac with enough cores (SwiftPM would queue them).
 # Fails when a group fails or runs no test. The last group takes whatever the others leave out,
 # so a new test target is never missed.
 set -uo pipefail
@@ -29,16 +29,24 @@ if [ $# -gt 0 ]; then
   group filter --filter "$1"
 else
   LIVE='Awet(Screens|Island)Tests\..*Live'
+  # Side by side only where there is room. On a Mac with few cores, such as GitHub's with three, the groups starve each
+  # other and tests that wait for something run out of time.
+  turn() { [ "$(sysctl -n hw.ncpu)" -ge 8 ] || wait; }
   # The engine tests share the user's settings, so they run one after another.
   group engine --filter AwetEngineTests --no-parallel &
+  turn
   group screens --filter AwetScreensTests --skip "$LIVE" &
+  turn
   # Weeks of simulated charging keep every core busy, and tests that wait for something would run out of time.
   group battery --filter AwetBatteryTests &
+  turn
   # Real shells and commands, which hold threads while they wait, and the agent readers, which wait for the main
   # thread: the drawing tests of "rest" keep it busy for seconds.
   group setups --filter 'AwetSetupsTests|AwetAgentsTests' &
+  turn
   group rest --skip AwetEngineTests --skip AwetScreensTests --skip AwetBatteryTests --skip AwetSetupsTests \
     --skip AwetAgentsTests --skip "$LIVE" &
+  turn
   wait
   # Last and alone: the live tests click and type in real windows while animations play. Beside a busy Mac their clicks
   # land before a card is there.
