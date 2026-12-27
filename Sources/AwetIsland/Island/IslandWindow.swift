@@ -107,7 +107,7 @@ final class IslandWindow {
     private func track() {
         watcher += 1
         let mine = watcher
-        withObservationTracking { _ = (model.look, model.stage) } onChange: { [weak self] in
+        withObservationTracking { _ = (model.look, model.stage, model.isPinned) } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.isShown, mine == self.watcher else { return }
                 self.track()
@@ -119,6 +119,8 @@ final class IslandWindow {
     private func follow() {
         follows += 1
         host.takesFiles = model.pages.contains(.files)
+        // A pinned island stands beside the work: the keyboard goes with the next click.
+        panel.dropsKeys = model.isPinned
         if model.stage.isOpen { startListening() } else { stopListening() }
         // Most changes are only a number.
         guard target != goal else { return }
@@ -172,15 +174,15 @@ final class IslandWindow {
         let inside = isPointerInside
         if inside != wasInside {
             wasInside = inside
-            let isClosed = model.stage == .closed
+            let isClosed = model.isWaiting
             if inside, isClosed { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
             model.hover(inside)
             opening?.cancel()
             // Only a pointer that comes in opens it: closed under the pointer, the island stays closed until it comes back.
-            if inside, isClosed { openSoon() }
+            if inside, isClosed, model.services.preferences.islandOpensOnHover { openSoon() }
         }
         leaving?.cancel()
-        guard !inside, model.stage.isOpen, hasEntered else {
+        guard !inside, model.stage.isOpen, hasEntered, !model.isPinned else {
             if inside, model.stage.isOpen { hasEntered = true }
             return
         }
@@ -188,7 +190,7 @@ final class IslandWindow {
             // Long enough to forgive a pointer that slips over the edge, and never in the middle of a drag.
             repeat { try? await Task.sleep(for: .seconds(0.45)) } while !Task.isCancelled && self?.hand.isPressing() == true
             // Hands on the keyboard: the pointer may be anywhere. A click elsewhere or Escape still closes.
-            if !Task.isCancelled, self?.isWriting != true { self?.model.close() }
+            if !Task.isCancelled, let self, !self.isWriting, !self.model.isPinned { self.model.close() }
         }
     }
 
@@ -205,7 +207,10 @@ final class IslandWindow {
     /// The first press on an island that opened by itself brings the keyboard. When the pointer has not moved since, it was
     /// meant for the closed island: what lies there now is a tab nobody chose.
     private func pressBegan() -> Bool {
-        guard let glance else { return true }
+        guard let glance else {
+            if model.isPinned, model.stage.isOpen, !panel.isKeyWindow { takeKeys() }
+            return true
+        }
         self.glance = nil
         takeKeys()
         let place = hand.place()
@@ -250,7 +255,8 @@ final class IslandWindow {
         guard monitors.isEmpty else { return }
         hasEntered = wasInside
         // Opened by hover, the user may be typing in another app: the keyboard stays there until a click.
-        if glance == nil { takeKeys() }
+        // One that comes back by itself takes it as little.
+        if glance == nil, !model.isPinned { takeKeys() }
         let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let used = MainActor.assumeIsolated { self?.pressed(event) ?? false }
             return used ? nil : event
@@ -260,7 +266,7 @@ final class IslandWindow {
             let used = MainActor.assumeIsolated { self?.scrolled(event) ?? false }
             return used ? nil : event
         }
-        let clicks = hand.clicksElsewhere { [weak self] in self?.model.close() }
+        let clicks = hand.clicksElsewhere { [weak self] in if self?.model.isPinned == false { self?.model.close() } }
         monitors = [keys, swipes, clicks].compactMap { $0 }
     }
 

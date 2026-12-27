@@ -16,7 +16,7 @@ extension CompanionController {
         "capture", "capture-empty", "capture-ask", "capture-denied", "capture-failed",
         "files", "files-empty", "files-drop",
         "tools", "tools-color", "tools-plain", "tools-code", "tools-nothing",
-        "watch", "watch-calm", "watch-empty", "watch-news", "all", "all-pages", "mascot-bubble",
+        "watch", "watch-calm", "watch-empty", "watch-news", "accessories", "accessories-empty", "all", "all-pages", "mascot-bubble",
         "setups", "setups-many", "setups-empty", "mascot-setups", "mascot-offer",
         "news-offer", "news-offer-close", "news-ssd", "news-ssd-trouble", "news-ejected", "mascot-ssd",
     ]

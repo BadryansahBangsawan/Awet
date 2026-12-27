@@ -146,6 +146,9 @@ enum SearchCatalog {
         return [
             setting("mascot", t("Maskot"), .circle, ["Mascot", "Oyen", "Peliharaan", "Pet"]),
             setting("island", t("Halaman island"), .appWindow, ["Island pages", "Notch"]),
+            setting("islandBehaviour", t("Cara island tampil"), .slidersHorizontal, [
+                "Always on", "Selalu tampil", "Selalu nyala", "Island behaviour", "Pin", "Sematkan", "Full screen", "Layar penuh", "Lyrics", "Lirik",
+            ]),
             setting("launch", t("Nyala otomatis"), .power, ["Launch at login", "Start at login", "Buka pas login"]),
             setting("cleanSchedule", t("Jadwal kuras"), .calendarDays, ["Clean schedule", "Automatic cleaning", "Kuras otomatis"]),
             setting("notifications", t("Notifikasi"), .bell, ["Notifications", "Pemberitahuan"]),

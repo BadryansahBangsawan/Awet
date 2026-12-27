@@ -6,6 +6,7 @@ import SwiftUI
 struct IslandPagesPage: View {
     @Environment(\.services) private var services: AppServices
     @Environment(\.roomSize) private var roomSize: CGSize
+    @Environment(Navigator.self) private var navigator: Navigator
 
     /// The order of the design.
     static func shown(_ available: Set<IslandPage>) -> [IslandPage] {
@@ -33,6 +34,7 @@ struct IslandPagesPage: View {
         case .tools: (t("Alat"), .wrench)
         case .watch: (t("Pantau"), .eye)
         case .setups: (t("Setup"), .appWindow)
+        case .accessories: (t("Aksesori"), .keyboard)
         }
     }
 
@@ -43,7 +45,12 @@ struct IslandPagesPage: View {
             ForEach(pages) { page in tile(page) }
         }
         .frame(width: roomSize.width, height: roomSize.height)
-        .roomHeader { BackHeader(title: t("Halaman island")) }
+        .roomHeader {
+            HStack(spacing: 12) {
+                BackHeader(title: t("Halaman island"))
+                PillButton(t("Cara tampil"), icon: .slidersHorizontal, look: .card, height: 36) { navigator.open(.settings, page: "behaviour") }
+            }
+        }
     }
 
     private func tile(_ page: IslandPage) -> some View {

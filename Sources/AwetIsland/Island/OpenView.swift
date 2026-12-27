@@ -42,6 +42,7 @@ struct OpenView: View {
         case .page(.tools): ToolsPage(model: model)
         case .page(.watch): WatchPage(model: model)
         case .page(.setups): SetupsPage(model: model)
+        case .page(.accessories): AccessoriesPage(model: model)
         case .page(.notifications): NotificationsPage(model: model)
         case .all: AllPage(model: model)
         }
@@ -53,11 +54,16 @@ private struct TabRow: View {
     let model: IslandModel
     let tab: IslandTab
     @Namespace private var space
+    /// Its own: the mark of the page must not fly to the pin.
+    @Namespace private var pinSpace
 
     var body: some View {
         let tabs = IslandTabs(model.pages)
         HStack(spacing: IslandTabs.gap) {
             ForEach(tabs.left) { button(.page($0)) }
+            IslandTabButton(
+                icon: .pin, tip: model.isPinned ? t("Lepas sematan") : t("Sematkan biar tetap kebuka"), selected: model.isPinned, space: pinSpace
+            ) { model.setPinned(!model.isPinned) }
             Spacer(minLength: model.notch.notch.width)
             ForEach(tabs.right) { button(.page($0)) }
             button(.all)
@@ -151,6 +157,7 @@ extension IslandPage {
         case .tools: t("Alat")
         case .watch: t("Pantau")
         case .setups: t("Setup")
+        case .accessories: t("Aksesori")
         }
     }
 }

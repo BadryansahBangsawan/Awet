@@ -53,11 +53,30 @@ public protocol UpdaterService: AnyObject, Observable {
 
 public enum IslandPage: String, Codable, Sendable, CaseIterable, Identifiable {
     case agent, monitor, battery, cleaning, music, notifications, calendar, timer, downloads, sound
-    case clipboard, notes, camera, capture, files, controls, tools, watch, setups
+    case clipboard, notes, camera, capture, files, controls, tools, watch, setups, accessories
     public var id: String { rawValue }
     public static let initial: Set<IslandPage> = [
         .agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .setups,
+        .accessories,
     ]
+}
+
+/// When the closed island can be seen.
+public enum IslandPresence: String, Codable, Sendable, CaseIterable {
+    /// Gone while an app fills the screen.
+    case auto
+    /// Also over an app that fills the screen.
+    case always
+    /// Only the pointer or news brings it out.
+    case hover
+}
+
+/// What stands beside the camera while the island is closed.
+public enum IslandRest: String, Codable, Sendable, CaseIterable {
+    /// The AI tool in use and its quota.
+    case agent
+    /// What is going on now: timer, song, a Mac kept awake. Without any of them the AI tool.
+    case live
 }
 
 public enum CompanionPlacement: String, Codable, Sendable, CaseIterable { case both, island, desktop, off }
@@ -73,6 +92,17 @@ public final class Preferences {
     public var mascotSize: Int { didSet { defaults.set(mascotSize, forKey: "mascot.size") } }
     public var placement: CompanionPlacement { didSet { defaults.set(placement.rawValue, forKey: "companion.placement") } }
     public var islandPages: Set<IslandPage> { didSet { defaults.set(islandPages.map(\.rawValue).sorted(), forKey: "island.pages") } }
+    public var islandPresence: IslandPresence { didSet { defaults.set(islandPresence.rawValue, forKey: "island.presence") } }
+    public var islandRest: IslandRest { didSet { defaults.set(islandRest.rawValue, forKey: "island.rest") } }
+    public var islandOpensOnHover: Bool { didSet { defaults.set(islandOpensOnHover, forKey: "island.hover") } }
+    /// A closed island on every other screen too.
+    public var islandOnAllScreens: Bool { didSet { defaults.set(islandOnAllScreens, forKey: "island.allScreens") } }
+    /// Control, Option, Command and I open and close it from any app.
+    public var islandShortcut: Bool { didSet { defaults.set(islandShortcut, forKey: "island.shortcut") } }
+    public var islandTellsSongs: Bool { didSet { defaults.set(islandTellsSongs, forKey: "island.songs") } }
+    public var islandTellsVolume: Bool { didSet { defaults.set(islandTellsVolume, forKey: "island.volume") } }
+    /// Sends the title and the artist of a song to lrclib.net, so it stays off until the user asks for it.
+    public var lyrics: Bool { didSet { defaults.set(lyrics, forKey: "island.lyrics") } }
     public var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }
     /// nil follows the Mac.
     public var language: String? { didSet { defaults.set(language, forKey: "language") } }
@@ -93,6 +123,14 @@ public final class Preferences {
             if defaults.object(forKey: "island.pages") != nil { defaults.set(pages.map(\.rawValue).sorted(), forKey: "island.pages") }
         }
         islandPages = pages
+        islandPresence = defaults.string(forKey: "island.presence").flatMap(IslandPresence.init) ?? .auto
+        islandRest = defaults.string(forKey: "island.rest").flatMap(IslandRest.init) ?? .agent
+        islandOpensOnHover = defaults.object(forKey: "island.hover") as? Bool ?? true
+        islandOnAllScreens = defaults.object(forKey: "island.allScreens") as? Bool ?? false
+        islandShortcut = defaults.object(forKey: "island.shortcut") as? Bool ?? false
+        islandTellsSongs = defaults.object(forKey: "island.songs") as? Bool ?? false
+        islandTellsVolume = defaults.object(forKey: "island.volume") as? Bool ?? false
+        lyrics = defaults.object(forKey: "island.lyrics") as? Bool ?? false
         appearance = defaults.string(forKey: "appearance").flatMap(Appearance.init) ?? .system
         language = defaults.string(forKey: "language")
         notifications = defaults.object(forKey: "notifications") as? Bool ?? true

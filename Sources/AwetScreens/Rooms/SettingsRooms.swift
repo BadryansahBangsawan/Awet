@@ -18,11 +18,13 @@ enum SettingsRooms {
         add(registry, "licenses", 9) { LicensesPage() }
         add(registry, "uninstall", 10) { RemoveAwetPage() }
         add(registry, "permissions", 11) { PermissionsPage() }
+        add(registry, "behaviour", 12) { IslandBehaviourPage() }
 
         for (name, page) in [
             ("setelan", "main"), ("maskot", "mascot"), ("halaman-island", "island"), ("dilewati", "excluded"),
             ("riwayat-kuras", "history"), ("bahasa", "language"), ("jadwal-kuras", "schedule"), ("izin-baterai", "battery"),
             ("versi", "update"), ("lisensi", "licenses"), ("copot", "uninstall"),
+            ("cara-island", "behaviour"),
         ] {
             registry.snapshot(name, room: .settings, page: page)
         }

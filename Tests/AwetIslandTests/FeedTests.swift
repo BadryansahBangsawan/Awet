@@ -20,7 +20,8 @@ extension PageModels {
             control: ControlModel(source: FakeControls()), clipboard: ClipboardModel(source: FakeClipboard(), pause: .milliseconds(5)),
             note: NoteModel(file: SavedFile(nil)), camera: CameraModel(source: FakeCamera()),
             capture: CaptureModel(source: FakeCapture()), shelf: ShelfModel(saved: SavedFile(nil)),
-            tools: ToolsModel(source: FakeTools()), watch: WatchModel(source: FakeWatch(), saved: SavedFile(nil))) }
+            tools: ToolsModel(source: FakeTools()), watch: WatchModel(source: FakeWatch(), saved: SavedFile(nil)),
+            accessories: AccessoryModel(source: FakeAccessories()), lyrics: LyricsModel(source: FakeLyrics())) }
 }
 
 struct SilentMusic: MusicSource {
@@ -31,7 +32,7 @@ struct SilentMusic: MusicSource {
 @MainActor
 struct LoadingTests {
     /// Pages that read something while they are open.
-    @Test(arguments: IslandPage.allCases.filter { [.music, .monitor, .calendar, .downloads, .sound, .notes, .camera, .capture, .files].contains($0) })
+    @Test(arguments: IslandPage.allCases.filter { [.music, .monitor, .calendar, .downloads, .sound, .notes, .camera, .capture, .files, .accessories].contains($0) })
     func aPageIsLoadedOnlyWhileItIsOpen(page: IslandPage) throws {
         let island = testIsland([page, .battery])
         let feed = try #require(island.feed(page))

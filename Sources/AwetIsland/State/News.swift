@@ -15,6 +15,10 @@ enum News: Equatable, Identifiable {
     case ssd(StorageNotice)
     case ejected(disk: String, name: String)
     case offer(SetupOffer, symbol: String)
+    /// Another song began.
+    case song(Track)
+    /// What the ears get now, 0...1.
+    case volume(Double)
 
     var id: String {
         switch self {
@@ -28,6 +32,8 @@ enum News: Equatable, Identifiable {
         case .ssd(let notice): "\(notice.kind.rawValue)-\(notice.subject)"
         case .ejected(let disk, _): "ejected-\(disk)"
         case .offer(let offer, _): "offer-\(offer.id)"
+        case .song: "song"
+        case .volume: "volume"
         }
     }
 
@@ -42,6 +48,8 @@ enum News: Equatable, Identifiable {
         case .timerDone: 20
         // Until it is answered, expires or gives way to other news.
         case .offer: .infinity
+        case .song: 4
+        case .volume: 1.6
         }
     }
 
@@ -54,6 +62,7 @@ enum News: Equatable, Identifiable {
         case .finished: 4
         case .quotaLow: 5
         case .offer: 6
+        case .song, .volume: 7
         }
     }
 
@@ -65,6 +74,14 @@ enum News: Equatable, Identifiable {
         }
     }
 
+    /// Only for the eye that is there: see `IslandModel.glance`.
+    var isGlance: Bool {
+        switch self {
+        case .song, .volume: true
+        default: false
+        }
+    }
+
     /// The island page that shows the same thing.
     var page: IslandPage? {
         switch self {
@@ -72,6 +89,8 @@ enum News: Equatable, Identifiable {
         case .cutoffFailed, .tapClosed: .battery
         case .timerDone: .timer
         case .watched: .watch
+        case .song: .music
+        case .volume: .sound
         case .ssd, .ejected, .offer: nil
         }
     }

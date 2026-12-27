@@ -26,6 +26,8 @@ struct PageModels {
     var shelf = ShelfModel()
     var tools = ToolsModel()
     var watch = WatchModel()
+    var accessories = AccessoryModel()
+    var lyrics = LyricsModel()
 
     func feed(_ page: IslandPage) -> (any PageFeed)? {
         switch page {
@@ -37,15 +39,18 @@ struct PageModels {
         case .camera: camera
         case .capture: capture
         case .files: shelf
+        case .accessories: accessories
         default: nil
         }
     }
 
-    /// Readers that go on while the island is closed, for as long as their page is switched on.
+    /// Readers that can go on while the island is closed. `IslandModel` says when; a page that is switched off reads nothing.
     func background(_ page: IslandPage) -> (any PageFeed)? {
         switch page {
         case .clipboard: clipboard
         case .watch: watch
+        case .music: music
+        case .sound: sound
         default: nil
         }
     }

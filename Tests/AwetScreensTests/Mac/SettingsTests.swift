@@ -91,7 +91,7 @@ struct SettingsActionTests {
 
     @Test func everySearchResultLandsOnItsSetting() {
         let pages = [
-            "mascot": "mascot", "island": "island", "launch": "main", "cleanSchedule": "schedule", "notifications": "main",
+            "mascot": "mascot", "island": "island", "islandBehaviour": "behaviour", "launch": "main", "cleanSchedule": "schedule", "notifications": "main",
             "sounds": "main", "language": "language", "appearance": "main", "diskAccess": "permissions", "permissions": "permissions", "batteryAccess": "battery",
             "excluded": "excluded", "history": "history", "version": "update", "uninstall": "uninstall",
         ]
@@ -107,7 +107,7 @@ struct SettingsActionTests {
     @Test func onlyBuiltIslandPagesAreOffered() {
         #expect(IslandPagesPage.shown(IslandPage.available) == [
             .agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound,
-            .clipboard, .notes, .camera, .capture, .files, .controls, .tools, .watch, .setups,
+            .clipboard, .notes, .camera, .capture, .files, .controls, .tools, .watch, .setups, .accessories,
         ])
         // These read the clipboard, the camera, files or the network, so the user switches them on.
         #expect(IslandPage.initial.isDisjoint(with: [.clipboard, .notes, .camera, .capture, .files, .tools, .watch]))

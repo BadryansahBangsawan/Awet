@@ -37,6 +37,13 @@ struct IslandLook: Equatable {
     }
 }
 
+/// What goes on right now, for the closed island.
+enum LiveActivity: Equatable {
+    case timer
+    case song(Track)
+    case awake
+}
+
 /// The tabs left and right of the camera.
 struct IslandTabs {
     static let button: CGFloat = 38
@@ -53,7 +60,8 @@ struct IslandTabs {
 
     /// The narrowest island that keeps every tab clear of the camera, which is always in the middle.
     func width(around camera: CGFloat) -> CGFloat {
-        let most = CGFloat(max(left.count, right.count + 2))
+        // The pin closes the row on the left.
+        let most = CGFloat(max(left.count + 1, right.count + 2))
         return camera + 2 * (Self.margin + most * (Self.button + Self.gap))
     }
 }
@@ -68,7 +76,7 @@ extension IslandTab {
         case .page(.cleaning): CGSize(width: 460, height: 172)
         case .page(.music): CGSize(width: 460, height: 186)
         case .page(.timer), .page(.controls): CGSize(width: 520, height: 172)
-        case .page(.notifications), .page(.calendar), .page(.downloads), .page(.sound), .page(.clipboard), .page(.notes), .page(.capture), .page(.files), .page(.watch): CGSize(width: 580, height: 218)
+        case .page(.notifications), .page(.calendar), .page(.downloads), .page(.sound), .page(.clipboard), .page(.notes), .page(.capture), .page(.files), .page(.watch), .page(.accessories): CGSize(width: 580, height: 218)
         case .page(.tools): CGSize(width: 580, height: 172)
         case .page(.setups): CGSize(width: 620, height: 204)
         case .page(.camera): CGSize(width: 460, height: CameraPage.height + 44)

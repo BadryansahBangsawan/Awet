@@ -51,6 +51,10 @@ final class ScreenWatch {
     }
 }
 
+extension NSScreen {
+    var displayID: CGDirectDisplayID? { deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID }
+}
+
 extension NotchGeometry {
     @MainActor
     init(_ screen: NSScreen) {

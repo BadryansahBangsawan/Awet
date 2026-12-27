@@ -104,3 +104,14 @@ read-only audits. A box is ticked when the fix is merged with its test.
 
 **Known, not started**
 - [ ] Update feed: Sparkle key, R2 and the Worker (needs the owner)
+
+## 6. A fuller island (2026-12-27)
+
+Asked by the owner: the features Vorssaint's island has, in Awet's own look, and above all an island that is always on.
+
+- [x] Always visible, also over full-screen apps; hidden until the pointer comes; a pin that keeps it open; right-click menu
+- [x] A shortcut from any app, hover on or off, a copy on every screen
+- [x] Closed island: AI quota or what goes on now; glances for a new song and the volume
+- [x] Music: shuffle, repeat, lyrics
+- [x] Accessories page
+- [ ] By hand on a real Mac: full-screen apps, two screens, Spotify and Music, Bluetooth devices, `footprint` before and after

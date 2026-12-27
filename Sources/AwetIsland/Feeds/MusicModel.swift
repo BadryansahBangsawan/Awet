@@ -2,12 +2,16 @@ import AppKit
 import AwetCore
 import Observation
 
-/// Loaded only while the music page is on screen: `start` begins listening, `stop` ends it.
+/// Loaded while the music page is on screen, and behind the closed island when that shows or tells songs: `start` begins
+/// listening, `stop` ends it.
 @MainActor
 @Observable
 final class MusicModel: PageFeed {
     private(set) var state: MusicState?
     private(set) var isBusy = false
+    /// Another song began while somebody listened.
+    @ObservationIgnored var onSong: (Track) -> Void = { _ in }
+    @ObservationIgnored private var lastSong: Track?
     @ObservationIgnored private let source: any MusicSource
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var reading: Task<Void, Never>?
@@ -21,6 +25,8 @@ final class MusicModel: PageFeed {
     }
 
     var isListening: Bool { !observers.isEmpty }
+    /// The song that plays right now.
+    var playing: Track? { if case .playing(let track) = state, track.isPlaying { track } else { nil } }
 
     func start() {
         guard observers.isEmpty else { return }
@@ -35,6 +41,7 @@ final class MusicModel: PageFeed {
 
     func stop() {
         reading?.cancel()
+        lastSong = nil
         guard isListening else { return }
         observers.forEach(DistributedNotificationCenter.default().removeObserver)
         observers = []
@@ -46,7 +53,15 @@ final class MusicModel: PageFeed {
             let state = await source.read(askPermission: askPermission)
             guard !Task.isCancelled else { return }
             self?.state = state
+            self?.noteSong()
         }
+    }
+
+    /// The song that already played when listening began is not news. A pause does not make it new either.
+    private func noteSong() {
+        guard isListening, let playing else { return }
+        defer { lastSong = playing }
+        if let lastSong, !playing.isSame(lastSong) { onSong(playing) }
     }
 
     func send(_ command: MusicCommand) {
@@ -58,6 +73,8 @@ final class MusicModel: PageFeed {
         switch command {
         case .playPause: track.isPlaying.toggle()
         case .seek(let to): track.position = min(max(0, to), track.length)
+        case .shuffle(let on): track.isShuffled = on
+        case .repeats(let how): track.repeats = how
         case .next, .previous: break
         }
         state = .playing(track)

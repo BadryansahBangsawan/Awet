@@ -2,6 +2,15 @@
 
 What changed for the people who use Awet.
 
+## Not released yet
+
+- **Island, always on:** let it stay over full-screen apps, or hide until the pointer comes. Pin it to keep it open. Open it from any app
+  with a shortcut, and show it on every screen.
+- **Closed island:** choose between your AI quota and what goes on now: the timer, the song or a Mac kept awake.
+- **Music:** shuffle, repeat and lyrics. Lyrics are off at first, because they send the title, artist and length of the song to lrclib.net.
+- **Accessories:** the battery of your Bluetooth devices.
+- **Short notices** when a new song starts or the volume changes, if you want them.
+
 ## 1.0.0
 
 First version.

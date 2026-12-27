@@ -178,6 +178,28 @@ struct SetupHotKeyTests {
         #expect(registrar.registered.count == 1)
     }
 
+    @Test func theIslandSharesTheRegistrar() {
+        let registrar = Registrar()
+        let keys = SetupHotKeys(registrar: registrar)
+        var opened: [UUID] = [], toggles = 0
+        keys.onPress = { opened.append($0) }
+        keys.onIsland = { toggles += 1 }
+        keys.sync([setup])
+        keys.setIsland(true)
+        #expect(registrar.registered.count == 2)
+        registrar.registered.forEach(registrar.onPress)
+        #expect(opened.count == 1 && toggles == 1)
+        keys.pause()
+        #expect(registrar.registered.isEmpty)
+        keys.resume()
+        #expect(registrar.registered.count == 2)
+        keys.setIsland(false)
+        #expect(registrar.registered.count == 1)
+        registrar.refuses = true
+        keys.setIsland(true)
+        #expect(keys.isIslandRefused)
+    }
+
     @Test func aRefusedShortcutIsKnown() {
         let registrar = Registrar()
         registrar.refuses = true

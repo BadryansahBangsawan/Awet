@@ -41,6 +41,8 @@ struct NotificationsPage: View {
             case .ssd(let notice): Icon(.hardDrive, size: 20).foregroundStyle(notice.kind.isTrouble ? Ink.float : Ink.text)
             case .ejected: Icon(.unplug, size: 20).foregroundStyle(Ink.text)
             case .offer(_, let symbol): SetupGlyph(symbol: symbol, color: Ink.text)
+            case .song: Icon(.music, size: 20).foregroundStyle(Ink.text)
+            case .volume: Icon(.volume2, size: 20).foregroundStyle(Ink.text)
             }
         }
     }
@@ -52,7 +54,7 @@ struct NotificationsPage: View {
         case .watched(let news): news.name
         case .ssd(let notice): notice.body
         case .tapClosed(let percent): t("%d%%, nggak diisi walau dicolok", percent)
-        case .cutoffFailed, .needsYou, .quotaLow, .ejected, .offer: nil
+        case .cutoffFailed, .needsYou, .quotaLow, .ejected, .offer, .song, .volume: nil
         }
     }
 
@@ -64,7 +66,7 @@ struct NotificationsPage: View {
         case .timerDone: t("Buka Timer")
         case .watched: t("Buka Pantau")
         case .ssd, .ejected: t("Buka SSD")
-        case .offer: t("Buka")
+        case .offer, .song, .volume: t("Buka")
         }
     }
 }
