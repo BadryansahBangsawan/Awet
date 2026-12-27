@@ -87,7 +87,8 @@ struct LRCLibSource: LyricsSource {
             URLQueryItem(name: "duration", value: String(Int(length.rounded()))),
         ]
         // A plus sign means a space in a query, and URLComponents leaves it as it is.
-        parts?.percentEncodedQuery = parts?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        let query = parts?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        parts?.percentEncodedQuery = query
         return parts?.url
     }
 
