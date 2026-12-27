@@ -35,8 +35,6 @@ struct WelcomeView: View {
             // Escape steps back; it never skips the first run.
             Button("", action: back).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
         }
-        .transition(isStill ? .identity : .welcomeDrain)
-        .zIndex(1)
     }
 
     @ViewBuilder private func page(_ size: CGSize) -> some View {

@@ -65,6 +65,10 @@ struct IslandLiveTests {
             for _ in 0..<200 where !model.stage.isOpen { await rest(0.01) }
         }
 
+        func closed() async {
+            for _ in 0..<200 where model.stage.isOpen { await rest(0.02) }
+        }
+
         /// What the numbers of an agent at work do.
         func work(_ step: Int) {
             agents.sessions[0].since = Demo.now.addingTimeInterval(Double(step))
@@ -187,7 +191,7 @@ struct IslandLiveTests {
         stage.model.setPinned(false)
         stage.hover(60, 16)
         stage.hover(-200, 16)
-        await stage.rest(0.7)
+        await stage.closed()
         #expect(!stage.model.stage.isOpen)
     }
 

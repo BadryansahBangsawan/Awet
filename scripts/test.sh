@@ -31,7 +31,8 @@ else
   LIVE='Awet(Screens|Island)Tests\..*Live'
   # Side by side only where there is room. On a Mac with few cores, such as GitHub's with three, the groups starve each
   # other and tests that wait for something run out of time.
-  turn() { [ "$(sysctl -n hw.ncpu)" -ge 8 ] || wait; }
+  CORES="$(sysctl -n hw.ncpu)"
+  turn() { [ "$CORES" -ge 8 ] || wait; }
   # The engine tests share the user's settings, so they run one after another.
   group engine --filter AwetEngineTests --no-parallel &
   turn
@@ -50,7 +51,8 @@ else
   wait
   # Last and alone: the live tests click and type in real windows while animations play. Beside a busy Mac their clicks
   # land before a card is there.
-  group live --filter "$LIVE"
+  # One after another where cores are few: all windows share the main thread.
+  if [ "$CORES" -ge 8 ]; then group live --filter "$LIVE"; else group live --filter "$LIVE" --no-parallel; fi
 fi
 
 total=0 failed=0
