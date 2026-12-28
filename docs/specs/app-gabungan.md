@@ -6,7 +6,7 @@ Scope (owner, 2026-12-22): three things, all solid: cleaning, battery cutoff (`c
 Replaces the standalone battery app: `app-baterai.md` stays the source for the battery features (its table still applies).
 
 **Decision (owner, 2026-12-22):** the owner's earlier cleaning app and the battery limiter become one app. The code lives in the private
-repository `Awet` (folder `awet/`), started from the cleaning app's code with a fresh history. The old look and navigation are replaced; the scanning and removal engines are kept.
+repository `Awet` (public since 2026-12-27; folder `awet/`), started from the cleaning app's code with a fresh history. The old look and navigation are replaced; the scanning and removal engines are kept.
 
 **User and job.** A MacBook owner who wants the battery held at a safe level and the disk kept roomy, without
 watching either. Done = the limit holds, free space is known, and every removal is explained before it happens.

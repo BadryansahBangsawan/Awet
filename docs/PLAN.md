@@ -44,7 +44,7 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 - [ ] Hard cutoff tested on the owner's Mac (BatFi off, needs the owner), then the 72-hour log
 - [x] Legacy folder removed, README, CHANGELOG, LICENSE notices rewritten for Awet
 - [x] Code review, security review of the helper, audits of deletion, battery, setups and storage; every finding fixed or written down
-- [ ] Release 1.0.0 (real certificate, Sparkle keys, update server; after the hardware test)
+- [ ] Release 1.0.0 (real certificate, Sparkle key; after the hardware test)
 
 ## 5. Small bugs and gaps (2026-12-23)
 
@@ -99,11 +99,12 @@ read-only audits. A box is ticked when the fix is merged with its test.
 - [x] Memory after a real scan of the owner's Mac: 130 MB with the window open, 73 MB a minute after it closed (was 250 to 275 MB, peak
   405 MB; now 139 MB). `malloc_zone_pressure_relief` was tried and gives nothing back on macOS 26
 - [x] The live window tests run after the other groups, so a busy Mac no longer fails them
-- [ ] Checks on GitHub: `.github/workflows/` is ready and its Linux steps pass in a clean clone, but GitHub starts no job until the
-  account's billing is settled. Both are switched off; then: `gh workflow enable checks.yml && gh workflow enable mac.yml`
+- [x] The whole test suite on a clean Mac at GitHub (`mac.yml`, on since 2026-12-27)
+- [ ] The quick checks there are still switched off: `gh workflow enable checks.yml`
 
 **Known, not started**
-- [ ] Update feed: Sparkle key, R2 and the Worker (needs the owner)
+- [x] Update feed: GitHub Releases instead of a server of our own (2026-12-28)
+- [ ] Sparkle key (needs the owner)
 
 ## 6. A fuller island (2026-12-27)
 

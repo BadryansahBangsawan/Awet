@@ -36,7 +36,7 @@ a Mac that is switched off charges to 100 %. Details: `docs/specs/cutoff-keras.m
 
 ## Install
 
-Download the disk image from the update server, drag Awet to Applications, then open it once through System Settings > Privacy &
+Download the disk image from the [latest release](https://github.com/BadryansahBangsawan/Awet/releases/latest), drag Awet to Applications, then open it once through System Settings > Privacy &
 Security > **Open Anyway**: Awet has no Apple Developer ID. After that it updates itself.
 
 To remove it completely: Setelan > Copot Awet.
@@ -49,7 +49,7 @@ Only the Command Line Tools are needed, no Xcode.
 scripts/build-app.sh                  # build/Awet.app
 open build/Awet.app --args --demo     # sample data, cleans and changes nothing
 scripts/test.sh                       # every test; plain `swift test` runs nothing without Xcode
-gh workflow run mac.yml               # the same on a clean Mac at GitHub; also runs weekly and for a tag v*
+gh workflow run mac.yml               # the same on a clean Mac at GitHub; also runs weekly and for every release
 ```
 
 `CLAUDE.md` says where things are and which rules hold, `docs/releasing.md` how a version goes out.

@@ -32,7 +32,11 @@ PUBLIC_KEY="${AWET_ED_PUBLIC_KEY-$(from_file Packaging/SPARKLE_PUBLIC_KEY)}"
 if [ -n "$FEED_URL" ]; then
   # Plain http only for a server on this Mac (the local update test).
   [[ "$FEED_URL" =~ ^https://|^http://(127\.0\.0\.1|localhost)[:/] ]] || die "the feed URL must be https: $FEED_URL"
-  [ -n "$PUBLIC_KEY" ] || die "a feed URL needs the Sparkle public key (Packaging/SPARKLE_PUBLIC_KEY)"
+  if [ -z "$PUBLIC_KEY" ]; then
+    [ "$SIGN_ID" = - ] || die "a feed URL needs the Sparkle public key (Packaging/SPARKLE_PUBLIC_KEY)"
+    echo "build-app: no Packaging/SPARKLE_PUBLIC_KEY yet, so this development build never checks for updates" >&2
+    FEED_URL=""
+  fi
 fi
 
 # 1. Compile each architecture on its own (SwiftPM needs Xcode to do both at once).

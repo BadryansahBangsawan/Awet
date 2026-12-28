@@ -2,7 +2,7 @@
 
 Awet is a macOS app (14 or later, SwiftUI and AppKit): it stops charging at a limit, cleans the disk, uninstalls apps
 completely, watches the Mac and its SSD, opens work setups, and lives in the notch with a pixel mascot. A Swift package, no Xcode
-project. `server/` is the update server (Hono on a Cloudflare Worker, files in R2).
+project. Updates come from the releases of this repository on GitHub.
 
 ## Commands
 
@@ -13,7 +13,7 @@ open build/Awet.app --args --demo      # sample data, cleans and changes nothing
                                        # The island's sound, downloads, camera and control pages are real.
 scripts/test.sh [filter]         # all tests; NEVER plain `swift test`: without Xcode it runs nothing and exits 0
 python3 scripts/strings.py       # every text has an English one; must say 0 problems
-cd server && bun install && bun test
+scripts/tests/update-e2e.sh      # a release and a real update against a stand-in for GitHub; after changes to release.sh or Sparkle
 ```
 
 `scripts/env.sh` keeps build output in `~/Library/Caches/awet-build/<worktree>`; the repository lies on an external disk. After removing an enum
