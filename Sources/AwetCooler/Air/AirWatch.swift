@@ -62,7 +62,7 @@ final class AirWatch: AirKeeping {
     var isNeeded = false {
         didSet {
             guard isNeeded != oldValue else { return }
-            if !isNeeded { stop() }
+            if isNeeded { remember() } else { stop() }
             publish()
             if isNeeded { ask() }
         }
@@ -126,7 +126,8 @@ final class AirWatch: AirKeeping {
         return CoolerAir(source: .weather, dewPointC: dew, lowestPlateC: lowest)
     }
 
-    var currentPlace: CoolerPlace? { stored.first { $0.wifi == wifi }?.place }
+    /// Told also for a network that is not stored.
+    var currentPlace: CoolerPlace? { wifi.map { name in stored.first { $0.wifi == name }?.place ?? CoolerPlace(wifi: name, air: .weather) } }
     var places: [CoolerPlace] { stored.map(\.place) }
     var hasLocationPermission: Bool { permission == .allowed }
 
@@ -154,6 +155,12 @@ final class AirWatch: AirKeeping {
             return publish()
         }
         if let index = stored.firstIndex(where: { $0.wifi == name }) {
+            // Without a choice and without the cooler at work there is no reason to keep the name.
+            if air == nil, !isNeeded {
+                stored.remove(at: index)
+                save(stored, Self.placesKey)
+                return publish()
+            }
             stored[index].air = air ?? .weather
             stored[index].isChosen = air != nil
             stored[index].used = now()
@@ -172,13 +179,16 @@ final class AirWatch: AirKeeping {
         }
     }
 
-    /// Notes the current network as a place; a new one follows the weather.
+    /// Notes that the current network is in use. A new one becomes a place, following the weather, only while the cooler is
+    /// at work: a Mac without a cooler collects no names.
     private func remember() {
         guard let wifi else { return }
         if let index = stored.firstIndex(where: { $0.wifi == wifi }) {
             stored[index].used = now()
-        } else {
+        } else if isNeeded {
             stored.append(Stored(wifi: wifi, air: .weather, isChosen: false, used: now()))
+        } else {
+            return
         }
         trim()
     }
