@@ -122,6 +122,9 @@
 	<string>Awet baca kalender buat nampilin jadwal kamu di island.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Awet pakai kamera buat cermin di island.</string>
+	<!-- Asked when the user first searches for the cooler. -->
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Awet nyari FunCooler kamu lewat Bluetooth dan ngatur dinginnya.</string>
 	<!-- macOS gives the Wi-Fi name only to apps with the Location permission. Asked when a setup gets a Wi-Fi trigger. -->
 	<key>NSLocationUsageDescription</key>
 	<string>Awet baca nama Wi-Fi buat nawarin setup yang pas. Lokasi kamu nggak disimpan atau dikirim.</string>

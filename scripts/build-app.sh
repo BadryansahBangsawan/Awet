@@ -56,6 +56,7 @@ APP="$ROOT/build/Awet.app"
 CONTENTS="$APP/Contents"
 EXECUTABLE="$CONTENTS/MacOS/Awet"
 HELPER="$CONTENTS/Library/LaunchServices/awet-helper"
+COOLER="$CONTENTS/MacOS/awet-cooler"
 rm -rf "$APP" "$ROOT/build/Awet.dSYM"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Library/LaunchServices" "$CONTENTS/Resources/Licenses" "$CONTENTS/Frameworks"
 
@@ -66,6 +67,7 @@ combine() { # product destination
 }
 combine Awet "$EXECUTABLE"
 combine awet-helper "$HELPER"
+combine awet-cooler "$COOLER"
 
 if [ -d Resources ]; then ditto Resources "$CONTENTS/Resources"; else echo "build-app: WARNING: no Resources folder" >&2; fi
 # macOS reads the permission texts and the Services menu title in other languages from here.
@@ -113,19 +115,21 @@ only_rpaths() { # binary keep...
 only_rpaths "$EXECUTABLE" /usr/lib/swift '@executable_path/../Frameworks'
 rpaths "$EXECUTABLE" | grep -qxF '@executable_path/../Frameworks' ||
   retool -add_rpath '@executable_path/../Frameworks' "$EXECUTABLE"
-only_rpaths "$HELPER" /usr/lib/swift
-# The helper runs as root: it may load nothing but system libraries.
-FOREIGN="$(otool -L "$HELPER" | awk '/^\t/ {print $1}' | grep -vE '^(/usr/lib/|/System/)' || true)"
-[ -z "$FOREIGN" ] || die "awet-helper links non-system libraries: $FOREIGN"
+# The helper runs as root and the cooler's guard must outlive a broken app: they may load nothing but system libraries.
+for program in "$HELPER" "$COOLER"; do
+  only_rpaths "$program" /usr/lib/swift
+  FOREIGN="$(otool -L "$program" | awk '/^\t/ {print $1}' | grep -vE '^(/usr/lib/|/System/)' || true)"
+  [ -z "$FOREIGN" ] || die "$(basename "$program") links non-system libraries: $FOREIGN"
+done
 
 if [ "$CONFIG" = release ]; then
   dsymutil "$EXECUTABLE" -o "$ROOT/build/Awet.dSYM" 2>/dev/null || echo "build-app: WARNING: no dSYM" >&2
-  strip -rSTx "$EXECUTABLE" "$HELPER"
+  strip -rSTx "$EXECUTABLE" "$HELPER" "$COOLER"
   # #filePath puts this folder, with the builder's name in it, into the binary, and no compiler flag
   # remaps it. Overwrite it with a neutral path of the same length, so nothing else moves.
   FROM="$ROOT" perl -pi -e 'BEGIN { $to = "/awet" . "/" x (length($ENV{FROM}) - 5) } s/\Q$ENV{FROM}\E/$to/g' \
-    "$EXECUTABLE" "$HELPER"
-  ! grep -aqF -e "$ROOT" -e "$HOME/" "$EXECUTABLE" "$HELPER" || die "the binary still contains paths of this Mac"
+    "$EXECUTABLE" "$HELPER" "$COOLER"
+  ! grep -aqF -e "$ROOT" -e "$HOME/" "$EXECUTABLE" "$HELPER" "$COOLER" || die "the binary still contains paths of this Mac"
 fi
 
 # 4. Sign from the inside out. The hardened runtime blocks injected libraries and debuggers, which matters
@@ -143,6 +147,7 @@ sign "$EMBEDDED/Versions/B/Autoupdate"
 sign "$EMBEDDED/Versions/B/Updater.app"
 sign "$EMBEDDED"
 sign --identifier com.awet.helper "$HELPER"
+sign --identifier com.awet.cooler "$COOLER"
 sign --entitlements Packaging/Awet.entitlements "$APP"
 codesign --verify --deep --strict "$APP"
 
