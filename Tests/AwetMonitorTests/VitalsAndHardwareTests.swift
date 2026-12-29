@@ -156,7 +156,7 @@ struct VitalsLifecycleTests {
                 "Huge float readings are rejected")
     }
 
-    @Test func smcTemperaturePrefersBatteryThenCpuDieKeys() {
+    @Test func smcTemperatureIsTheBatteryOnlyNeverAChipKey() {
         let hot = SMCValue(type: SMCEncoding.fourCC("flt "), bytes: [0x00, 0x00, 0x1e, 0x42])
         var readKeys: [String] = []
         let value = SMCHardware.temperature { key in
@@ -166,13 +166,50 @@ struct VitalsLifecycleTests {
         #expect(value == 39.5)
         #expect(readKeys == ["TB0T"])
 
-        readKeys = []
-        let fallback = SMCHardware.temperature { key in
-            readKeys.append(key)
-            return key == "Tp05" ? hot : nil
-        }
-        #expect(fallback == 39.5)
-        #expect(readKeys == ["TB0T", "Tp01", "Tp05"])
-        #expect(SMCHardware.temperature { _ in nil } == nil)
+        #expect(SMCHardware.temperature { $0 == "Tp05" ? hot : nil } == nil, "A chip key is not the battery")
+    }
+}
+
+@MainActor
+struct ChipInVitalsTests {
+    private func service(_ clock: FakeVitalsClock, chip: @escaping @Sendable () -> ChipTemperature?) -> LiveSystemService {
+        let busy = CPUTicks()
+        return LiveSystemService(dependencies: SystemDependencies(
+            probe: HardwareProbe(cpuCounters: { busy.next() }, memory: { (0, 0) }, gpu: { nil }, smc: { (31, nil) }, chip: chip),
+            clock: clock, readProcesses: { [] }, readLoginItems: { [] }, setLoginItem: { _, _ in .failed }, readSnapshots: { [] },
+            deleteSnapshot: { _ in true }, readProtection: { [] }, openURL: { _ in }, openMail: {}))
+    }
+
+    @Test func theChipIsReadOffTheMainThreadAndJoinsTheVitals() async {
+        let clock = FakeVitalsClock()
+        let service = service(clock) { Thread.isMainThread ? nil : ChipTemperature(cpuC: 61, gpuC: 50) }
+        let token = service.startVitals()
+        clock.fire()
+        for _ in 0..<400 where service.vitals?.chip == nil { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(service.vitals?.chip == ChipTemperature(cpuC: 61, gpuC: 50))
+        #expect(service.vitals?.temperatureC == 31, "The battery keeps its own field")
+        clock.fire()
+        #expect(service.vitals?.chip != nil, "The last chip reading stays while the next one is on its way")
+        _ = token
+    }
+
+    @Test func withoutASensorThereIsNoChipTemperature() async {
+        let clock = FakeVitalsClock()
+        let service = service(clock) { nil }
+        let token = service.startVitals()
+        clock.fire()
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(service.vitals != nil)
+        #expect(service.vitals?.chip == nil)
+        _ = token
+    }
+}
+
+@MainActor
+private final class CPUTicks {
+    private var ticks: UInt64 = 0
+    func next() -> CPUCounters {
+        ticks += 100
+        return CPUCounters(user: ticks, system: 0, idle: ticks, nice: 0)
     }
 }
