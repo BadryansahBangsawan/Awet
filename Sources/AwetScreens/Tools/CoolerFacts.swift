@@ -5,19 +5,19 @@ import Foundation
 /// What the Pendingin page shows for a state of the cooler. No views here.
 enum CoolerFacts {
     /// The page itself, or why there is no cooler to show.
-    enum Screen: Equatable { case page, notFound, searching, bluetoothOff, noPermission, reconnecting, guardFailed }
+    enum Screen: Equatable { case page, notFound, searching, bluetoothOff, noPermission, guardFailed }
 
     static func screen(link: CoolerLink, isKnown: Bool, mode: CoolerMode) -> Screen {
         // Switched off on purpose: the guard let go, and that is not a problem.
         if mode == .off && isKnown { return .page }
         return switch link {
         case .connected: .page
-        case .idle: isKnown ? .reconnecting : .notFound
+        // A known cooler that is only lost keeps its page: the modes, "Mati" among them, stay within reach.
+        case .idle, .reconnecting: isKnown ? .page : .notFound
         case .notFound: .notFound
         case .searching: .searching
         case .bluetoothOff: .bluetoothOff
         case .noPermission: .noPermission
-        case .reconnecting: .reconnecting
         case .guardFailed: .guardFailed
         }
     }
@@ -69,10 +69,13 @@ enum CoolerFacts {
         var icon: IconName
         /// Carries the button that asks for the location permission.
         var asksLocation = false
+        /// Carries the button that looks for the cooler again.
+        var asksSearch = false
     }
 
     /// The one line under the readings.
-    static func note(holds: [CoolerHold], air: CoolerAir, usesWeather: Bool, hasLocation: Bool) -> Note? {
+    static func note(holds: [CoolerHold], air: CoolerAir, usesWeather: Bool, hasLocation: Bool, isLost: Bool = false) -> Note? {
+        if isLost { return Note(text: t("Pendinginnya belum nyambung"), icon: .bluetoothSearching, asksSearch: true) }
         if usesWeather && !hasLocation && (holds.first ?? .dew) == .dew {
             return Note(text: t("Tanpa izin lokasi: batas %@", degrees(air.lowestPlateC)), icon: .mapPin, asksLocation: true)
         }

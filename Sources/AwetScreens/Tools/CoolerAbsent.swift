@@ -11,7 +11,7 @@ struct CoolerAbsent: View {
     /// It was running when the connection was lost.
     private var mayRun: Bool { services.cooler.holds.contains(.outOfReach) }
     /// "Switch it on" is no advice for a cooler that has to be unplugged.
-    private var hasTips: Bool { !mayRun && (screen == .notFound || screen == .searching || screen == .reconnecting) }
+    private var hasTips: Bool { !mayRun && (screen == .notFound || screen == .searching) }
 
     var body: some View {
         let card = CGSize(width: size.width, height: hasTips ? size.height - 274 : size.height)
@@ -34,7 +34,6 @@ struct CoolerAbsent: View {
         switch screen {
         case .bluetoothOff: t("Bluetooth Mac lagi mati")
         case .noPermission: t("Awet belum boleh pakai Bluetooth")
-        case .reconnecting: t("Lagi nyambungin pendinginnya")
         case .guardFailed: t("Pendinginnya nggak bisa diatur")
         default: t("Pendinginnya belum nyambung")
         }
@@ -48,7 +47,6 @@ struct CoolerAbsent: View {
         case .bluetoothOff: CoolerButton(t("Buka setelan Bluetooth"), icon: .bluetooth) { cooler.openBluetoothSettings() }
         case .noPermission: CoolerButton(t("Buka izin Bluetooth"), icon: .bluetooth) { cooler.openBluetoothSettings() }
         case .guardFailed: CoolerButton(t("Coba lagi"), icon: .rotateCcw) { cooler.search() }
-        case .reconnecting: Spinner(size: 28, color: .onTank2)
         case .page: EmptyView()
         }
     }

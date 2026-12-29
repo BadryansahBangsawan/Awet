@@ -63,8 +63,8 @@ public struct GuardReport: Codable, Sendable, Equatable {
 public enum GuardTalk {
     public static let patience: TimeInterval = 10
     public static let renewal: TimeInterval = 2
-    public static let coldestLimit: Double = 10
-    public static let carefulLimit: Double = 29
+    public static let coldestLimit = CoolerAir.plateLimitsC.lowerBound
+    public static let carefulLimit = CoolerAir.carefulPlateC
 }
 
 /// A file that is there from before the first command that starts the cooler until 0 W was read. It outlives a guard that

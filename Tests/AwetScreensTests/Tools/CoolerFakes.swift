@@ -11,6 +11,8 @@ final class CountingCooler: CoolerService {
     @ObservationIgnored private(set) var searches = 0
     @ObservationIgnored private(set) var settingsOpened = 0
     @ObservationIgnored private(set) var airs: [CoolerPlace.Air?] = []
+    @ObservationIgnored private(set) var airNames: [String?] = []
+    @ObservationIgnored var ruled: [CoolerRules] = []
     @ObservationIgnored private(set) var locationRequests = 0
 
     var link: CoolerLink { get { demo.link } set { demo.link = newValue } }
@@ -41,9 +43,13 @@ final class CountingCooler: CoolerService {
         modes.append(mode)
         demo.setMode(mode)
     }
-    func setRules(_ rules: CoolerRules) { demo.setRules(rules) }
+    func setRules(_ rules: CoolerRules) {
+        ruled.append(rules)
+        demo.setRules(rules)
+    }
     func setAir(_ air: CoolerPlace.Air?, wifi: String?) {
         airs.append(air)
+        airNames.append(wifi)
         demo.setAir(air, wifi: wifi)
     }
     func requestLocationPermission() {
