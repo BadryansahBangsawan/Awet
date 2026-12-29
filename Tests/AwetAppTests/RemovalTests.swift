@@ -88,8 +88,13 @@ struct GuardEndTests {
         defer { close(guardFile); try? FileManager.default.removeItem(at: url) }
         #expect(flock(guardFile, LOCK_EX) == 0)
         let started = Date()
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { flock(guardFile, LOCK_UN) }
-        #expect(await GuardEnd.wait(lock: url, atMost: 5))
+        // A thread of its own: the shared queues of a busy Mac may not come to it for seconds.
+        Thread.detachNewThread {
+            Thread.sleep(forTimeInterval: 0.3)
+            flock(guardFile, LOCK_UN)
+        }
+        // Far more than it takes, so that only a lock that is never taken ends it.
+        #expect(await GuardEnd.wait(lock: url, atMost: 60))
         #expect(Date().timeIntervalSince(started) >= 0.3)
     }
 

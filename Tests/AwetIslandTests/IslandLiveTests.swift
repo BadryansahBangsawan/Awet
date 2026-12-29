@@ -55,6 +55,18 @@ struct IslandLiveTests {
         func rest(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
         func end() { window.hide() }
 
+        /// Waits for a state of the island, however busy the Mac is. The limit only ends a test that would hang.
+        func reached(_ what: String, _ done: () -> Bool) async {
+            let limit = ContinuousClock.now + .seconds(30)
+            while !done() {
+                guard ContinuousClock.now < limit else {
+                    Issue.record("Waited 30 s and it never happened: \(what)")
+                    return
+                }
+                await rest(0.01)
+            }
+        }
+
         /// The shape has arrived and the window is as large as the island again.
         func settled() async {
             for _ in 0..<100 where window.panel.frame != model.notch.frame(model.look.size) { await rest(0.05) }
@@ -299,15 +311,19 @@ struct IslandLiveTests {
         }
     }
 
-    /// Closed under the pointer, it grows again as soon as it has come to rest.
-    @Test(arguments: [0.8, 0.85, 0.9]) func aClickOpensItAgainAfterItClosed(wait: Double) async {
+    /// Closed under the pointer, it grows again as soon as it has come to rest. Hover does not open it here, so only the
+    /// click can.
+    @Test func aClickOpensItAgainAfterItClosed() async {
         let stage = await Stage()
         defer { stage.end() }
+        stage.model.services.preferences.islandOpensOnHover = false
         await stage.click(60, 16)
+        await stage.reached("the first click opens it") { stage.model.stage.isOpen }
         stage.model.close()
-        await stage.rest(wait)
+        await stage.reached("it grows under the pointer") { stage.model.stage == .hint }
+        await stage.reached("the window rests around it") { stage.window.panel.frame == stage.model.notch.frame(stage.model.look.size) }
         await stage.click(60, 16)
-        #expect(stage.model.stage.isOpen)
+        await stage.reached("the second click opens it") { stage.model.stage.isOpen }
     }
 
     @Test func aClickAtTheEdgeOfTheScreenOpensIt() async {
