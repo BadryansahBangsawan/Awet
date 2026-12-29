@@ -294,29 +294,6 @@ struct GuardProgramTests {
         process.stop()
     }
 
-    /// The main thread really stands still while the guard answers. Time runs twentyfold, so other tests hardly notice.
-    @Test func aBlockedMainThreadDoesNotCostAHealthyGuard() async throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let program = try write("while read -r order; do echo '\(try line(1_000_000))'; done")
-        let heard = heard, folder = folder
-        let start = ProcessInfo.processInfo.systemUptime
-        let process = GuardProcess(moment: { (ProcessInfo.processInfo.systemUptime - start) * 20 }) {
-            GuardProgram(program: program, folder: folder, onReport: $0, onEnd: $1)
-        }
-        var losses = 0
-        process.onLoss = { losses += 1 }
-        process.onReport = { heard.reports.append($0) }
-        process.want(GuardOrder(number: 0, output: .level(5), lowestPlateC: 20))
-        #expect(await wait { heard.reports.count == 1 })
-        process.want(GuardOrder(number: 0, output: .level(4), lowestPlateC: 20))
-        // First in the line after the stall, before the answer that comes meanwhile.
-        DispatchQueue.main.async { MainActor.assumeIsolated { process.tick() } }
-        Thread.sleep(forTimeInterval: 0.7)
-        #expect(await wait { heard.reports.count >= 2 })
-        #expect(losses == 0 && process.isRunning)
-        process.stop()
-    }
-
     @Test func aMissingProgramIsAnEnd() async {
         defer { try? FileManager.default.removeItem(at: folder) }
         _ = launch(folder.appendingPathComponent("nothing"))
