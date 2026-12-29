@@ -15,7 +15,9 @@ struct CoolerFactsTests {
         #expect(CoolerFacts.screen(link: .searching, isKnown: false, mode: .automatic) == .searching)
         #expect(CoolerFacts.screen(link: .bluetoothOff, isKnown: true, mode: .automatic) == .bluetoothOff)
         #expect(CoolerFacts.screen(link: .noPermission, isKnown: false, mode: .automatic) == .noPermission)
-        #expect(CoolerFacts.screen(link: .reconnecting, isKnown: true, mode: .silent) == .reconnecting)
+        // A known cooler that is only lost keeps its page, so "Mati" can still be chosen.
+        #expect(CoolerFacts.screen(link: .reconnecting, isKnown: true, mode: .silent) == .page)
+        #expect(CoolerFacts.screen(link: .idle, isKnown: true, mode: .automatic) == .page)
         #expect(CoolerFacts.screen(link: .guardFailed, isKnown: true, mode: .maximum) == .guardFailed)
     }
 

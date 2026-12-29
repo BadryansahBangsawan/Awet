@@ -60,6 +60,6 @@ public struct GuardReport: Codable, Sendable, Equatable {
 public enum GuardTalk {
     public static let patience: TimeInterval = 10
     public static let renewal: TimeInterval = 2
-    public static let coldestLimit: Double = 10
-    public static let carefulLimit: Double = 29
+    public static let coldestLimit = CoolerAir.plateLimitsC.lowerBound
+    public static let carefulLimit = CoolerAir.carefulPlateC
 }

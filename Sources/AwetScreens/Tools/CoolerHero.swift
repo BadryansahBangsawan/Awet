@@ -15,7 +15,9 @@ struct CoolerHero: View {
         let watts = services.system.vitals?.systemWatts
         let note = CoolerFacts.note(
             holds: cooler.holds, air: cooler.air,
-            usesWeather: CoolerFacts.usesWeather(place: cooler.currentPlace, air: cooler.air), hasLocation: cooler.hasLocationPermission)
+            usesWeather: CoolerFacts.usesWeather(place: cooler.currentPlace, air: cooler.air), hasLocation: cooler.hasLocationPermission,
+            // Switched off on purpose is not lost.
+            isLost: cooler.mode != .off && !isLive)
         CoolerCard(size: size, isConnected: isLive, fanTurns: (reading?.rpm ?? 0) > 0) {
             ChipScale(height: size.height, chip: CoolerFacts.hottest(chip), limit: CoolerFacts.limit(cooler.rules))
             VStack(alignment: .leading, spacing: 0) {
@@ -35,9 +37,10 @@ struct CoolerHero: View {
                     value(.zap, t("Daya Mac"), CoolerFacts.watts(watts))
                 }
                 .frame(height: 20)
-                if let note { pill(note).padding(.top, 9) }
+                if let note { CoolerPill(note: note).padding(.top, 9) }
             }
-            .offset(x: 84, y: 36)
+            // With the button the line reaches under the laptop's edge; a little higher it clears it.
+            .offset(x: 84, y: note?.asksSearch == true ? 20 : 36)
         }
     }
 
@@ -50,26 +53,6 @@ struct CoolerHero: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(value)
-    }
-
-    private func pill(_ note: CoolerFacts.Note) -> some View {
-        HStack(spacing: 8) {
-            Icon(note.icon, size: 15, color: .onWater)
-            Text(note.text).font(.awet(13)).lineLimit(1).fixedSize()
-            if note.asksLocation {
-                Button { services.cooler.requestLocationPermission() } label: {
-                    Text(t("Izinkan")).font(.awet(12, .bold)).foregroundStyle(Color.onTank)
-                        .padding(.horizontal, 10).frame(height: 22)
-                        .background(Color.onWater, in: Capsule(style: .circular))
-                }
-                .buttonStyle(AwetPress(radius: 11))
-            }
-        }
-        .foregroundStyle(Color.onWater)
-        .padding(.leading, 12)
-        .padding(.trailing, note.asksLocation ? 3 : 12)
-        .frame(height: 28)
-        .background(Color.water, in: Capsule(style: .circular))
     }
 }
 

@@ -33,7 +33,15 @@ public final class DemoCooler: CoolerService {
     public func setMode(_ mode: CoolerMode) { self.mode = mode }
     public func setRules(_ rules: CoolerRules) { self.rules = rules }
     public func setAir(_ air: CoolerPlace.Air?, wifi: String?) {
-        guard let name = wifi ?? currentPlace?.wifi, let i = places.firstIndex(where: { $0.wifi == name }) else { return }
+        guard let name = wifi ?? currentPlace?.wifi else {
+            // Without a Wi-Fi name the choice is kept for this network only, and shows in the air alone.
+            self.air = air == .airConditioned
+                ? .airConditionedRoom
+                : outsideDewPointC.map { CoolerAir(source: .weather, dewPointC: $0, lowestPlateC: CoolerAir.lowestPlate(dewPointC: $0)) }
+                    ?? .careful
+            return
+        }
+        guard let i = places.firstIndex(where: { $0.wifi == name }) else { return }
         places[i].air = air ?? .weather
         places[i].isChosen = air != nil
         if name == currentPlace?.wifi { currentPlace = places[i] }
