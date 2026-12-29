@@ -1,6 +1,7 @@
 import AppKit
 import AwetAgents
 import AwetBattery
+import AwetCooler
 import AwetCore
 import AwetEngine
 import AwetMonitor
@@ -30,7 +31,7 @@ enum Composition {
             storage: LiveStorageService.live(folder: folder),
             updater: LiveUpdater(),
             setups: LiveSetupService(mode: SetupMacMode(battery: battery, preferences: preferences)),
-            saver: LiveSaverService(folder: folder), permissions: LivePermissionService(), preferences: preferences)
+            saver: LiveSaverService(folder: folder), cooler: LiveCoolerService(), permissions: LivePermissionService(), preferences: preferences)
     }
 
     /// Starts what reads in the background.

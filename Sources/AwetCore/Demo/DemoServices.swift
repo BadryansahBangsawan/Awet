@@ -7,13 +7,13 @@ public enum Demo {
     public static func services(
         battery: DemoBattery? = nil, cleanup: DemoCleanup? = nil, apps: DemoApps? = nil, agents: DemoAgents? = nil,
         storage: (any StorageService)? = nil, setups: DemoSetups? = nil, saver: DemoSaver? = nil,
-        permissions: DemoPermissions? = nil
+        cooler: DemoCooler? = nil, permissions: DemoPermissions? = nil
     ) -> AppServices {
         AppServices(
             battery: battery ?? DemoBattery(), cleanup: cleanup ?? DemoCleanup(), duplicates: DemoDuplicates(),
             spaceMap: DemoSpaceMap(), apps: apps ?? DemoApps(), system: DemoSystem(), agents: agents ?? DemoAgents(), storage: storage ?? DemoStorage(),
-            updater: DemoUpdater(), setups: setups ?? DemoSetups(), saver: saver ?? DemoSaver(), permissions: permissions ?? DemoPermissions(),
-            preferences: Preferences(defaults: UserDefaults(suiteName: "awet.demo") ?? .standard))
+            updater: DemoUpdater(), setups: setups ?? DemoSetups(), saver: saver ?? DemoSaver(),
+            cooler: cooler ?? DemoCooler(), permissions: permissions ?? DemoPermissions(), preferences: Preferences(defaults: UserDefaults(suiteName: "awet.demo") ?? .standard))
     }
 
     /// Tuesday 22 December 2026, 13.36 local time.
