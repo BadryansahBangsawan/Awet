@@ -2,8 +2,8 @@
 import AwetCore
 import Foundation
 
-/// The simulated cooler in real time, for tests of the whole program. Writes "<watts> W" and the plate to a file every quarter of a second
-/// when they change, seen from the cooler's side.
+/// The simulated cooler in real time, for tests of the whole program. Writes "<watts> W" and the plate to a file when they change,
+/// seen from the cooler's side.
 final class SimulatedLink: CoolerConnecting {
     var onEvent: ((GuardEvent) -> Void)?
     private let queue: DispatchQueue
@@ -45,6 +45,8 @@ final class SimulatedLink: CoolerConnecting {
     }
 
     func write(_ command: CoolerCommand) {
+        // The file is never behind what the guard reads.
+        note()
         guard isConnected, let answer = cooler.receive(command.bytes, at: GuardClock.now), let reading = CoolerReading(frame: answer, date: Date())
         else { return }
         send(.reading(reading))
