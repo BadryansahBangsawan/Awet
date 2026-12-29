@@ -1,3 +1,4 @@
+import AwetCooler
 import Foundation
 
 /// The guard holds a `flock` on its lock file for as long as it lives, and macOS frees it however it ends. So the lock
@@ -5,7 +6,7 @@ import Foundation
 enum GuardEnd {
     private static let pause: TimeInterval = 0.1
 
-    /// False when the guard still holds the lock after `atMost` seconds. Waits on a queue of its own.
+    /// False when the guard still holds the lock after `atMost` seconds, or gave up and left the cooler on. Waits on a queue of its own.
     static func wait(lock: URL, atMost: TimeInterval) async -> Bool {
         await withCheckedContinuation { done in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -19,7 +20,7 @@ enum GuardEnd {
                     Thread.sleep(forTimeInterval: pause)
                 }
                 flock(file, LOCK_UN)
-                done.resume(returning: true)
+                done.resume(returning: !GuardMark(folder: lock.deletingLastPathComponent()).isSet)
             }
         }
     }

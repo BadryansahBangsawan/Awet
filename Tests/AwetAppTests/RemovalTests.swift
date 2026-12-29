@@ -112,6 +112,18 @@ struct GuardEndTests {
         #expect(Date().timeIntervalSince(started) >= 0.3)
     }
 
+    /// The guard gave up long ago. Without this the removal would take the warning away and say nothing.
+    @Test func aCoolerThatWasLeftOnIsNoGoodEnd() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("awet-lock-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let lock = folder.appendingPathComponent("cooler.lock"), mark = folder.appendingPathComponent("cooler.running")
+        try Data().write(to: lock)
+        #expect(await GuardEnd.wait(lock: lock, atMost: 5))
+        try Data().write(to: mark)
+        #expect(await GuardEnd.wait(lock: lock, atMost: 5) == false)
+    }
+
     @Test func aGuardThatHangsIsNotWaitedForForever() async throws {
         let url = lockFile()
         let guardFile = open(url.path, O_CREAT | O_RDWR, 0o600)
