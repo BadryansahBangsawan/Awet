@@ -7,7 +7,7 @@
 "NSNetworkVolumesUsageDescription" = "Awet checks network disks for junk and leftover files.";
 "NSCalendarsFullAccessUsageDescription" = "Awet reads your calendar to show your schedule on the island.";
 "NSCameraUsageDescription" = "Awet uses the camera for the mirror on the island.";
-"NSLocationUsageDescription" = "Awet reads the Wi-Fi name to offer the right setup. Your location is not stored or sent.";
-"NSLocationWhenInUseUsageDescription" = "Awet reads the Wi-Fi name to offer the right setup. Your location is not stored or sent.";
+"NSLocationUsageDescription" = "Awet reads the Wi-Fi name to offer the right setup and to recognise places. When the cooler follows the weather, your area, rounded to about 11 km, is stored on this Mac and sent to Open-Meteo.";
+"NSLocationWhenInUseUsageDescription" = "Awet reads the Wi-Fi name to offer the right setup and to recognise places. When the cooler follows the weather, your area, rounded to about 11 km, is stored on this Mac and sent to Open-Meteo.";
 "Setup Awet" = "Awet setup";
 "NSHumanReadableCopyright" = "Copyright 2026. MIT licence.";

@@ -124,9 +124,9 @@
 	<string>Awet pakai kamera buat cermin di island.</string>
 	<!-- macOS gives the Wi-Fi name only to apps with the Location permission. Asked when a setup gets a Wi-Fi trigger. -->
 	<key>NSLocationUsageDescription</key>
-	<string>Awet baca nama Wi-Fi buat nawarin setup yang pas. Lokasi kamu nggak disimpan atau dikirim.</string>
+	<string>Awet baca nama Wi-Fi buat nawarin setup yang pas dan ngenalin tempat. Kalau pendingin ngikutin cuaca, area kamu (dibulatkan sekitar 11 km) disimpan di Mac ini dan dikirim ke Open-Meteo.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Awet baca nama Wi-Fi buat nawarin setup yang pas. Lokasi kamu nggak disimpan atau dikirim.</string>
+	<string>Awet baca nama Wi-Fi buat nawarin setup yang pas dan ngenalin tempat. Kalau pendingin ngikutin cuaca, area kamu (dibulatkan sekitar 11 km) disimpan di Mac ini dan dikirim ke Open-Meteo.</string>
 	<key>NSServices</key>
 	<array>
 		<dict>
