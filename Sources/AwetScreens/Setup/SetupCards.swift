@@ -489,6 +489,7 @@ private struct SetupTriggerCard: View {
 private struct SetupModeCard: View {
     let flow: SetupFlow
     let setup: WorkSetup
+    @Environment(\.services) private var services: AppServices
 
     var body: some View {
         VStack(spacing: 14) {
@@ -522,7 +523,7 @@ private struct SetupModeCard: View {
             if let pages = setup.mode.islandPages {
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
-                        ForEach(IslandPage.allCases) { page in
+                        ForEach(IslandPage.offered(coolerKnown: services.cooler.isKnown)) { page in
                             let on = pages.contains(page)
                             Button {
                                 flow.change(setup.id) { setup in

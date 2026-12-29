@@ -116,6 +116,8 @@ final class ChatModel {
         case .watched: say(news.title + ".", about: news)
         case .ssd(let notice):
             say("\(notice.title). \(notice.body)", actions: open(t("Buka")) { [weak self] in self?.openMainWindow("mac:ssd") }, about: news)
+        case .cooler(let cooler):
+            say(cooler.body + (cooler.body.hasSuffix(".") ? "" : "."), actions: open(t("Buka")) { [weak self] in self?.openMainWindow("tools") }, about: news)
         case .ejected:
             say(news.title + ".", actions: open(t("Buka")) { [weak self] in self?.openMainWindow("mac:ssd") }, about: news)
         // Offers have their own bubble, and the island alone tells songs and volume.

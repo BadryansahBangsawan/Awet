@@ -34,7 +34,7 @@ struct SettingsHome: View {
         .frame(width: roomSize.width, height: roomSize.height)
         .notice($model.notice)
         .modalCard(isPresented: $asksAppearance, width: 312) { appearanceCard }
-        .modalCard(isPresented: $asksNotices, width: 312) { NoticeCard(preferences: preferences) { asksNotices = false } }
+        .modalCard(isPresented: $asksNotices, width: 312) { NoticeCard(preferences: preferences, showsCooler: services.cooler.isKnown) { asksNotices = false } }
         .roomHeader { AwetPill() }
         .onAppear {
             model.readLogin(hooks)

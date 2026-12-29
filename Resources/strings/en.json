@@ -1628,5 +1628,16 @@
   "Dingin": "Cooling",
   "Kipas": "Fan",
   "rpm": "rpm",
-  "Dingin %@": "Cooling %@"
+  "Dingin %@": "Cooling %@",
+  "Udara lembap, dinginnya saya tahan": "Humid air, holding the cooling back",
+  "Adaptor lemah, dinginnya saya turunin": "Weak adapter, cooling turned down",
+  "Pendinginnya nggak nurut": "The cooler does not obey",
+  "Cabut-colok dayanya.": "Unplug its power and plug it in again.",
+  "Pendingin nggak bisa saya atur": "I cannot control the cooler",
+  "Cabut dayanya kalau masih dingin.": "Unplug its power if it is still cold.",
+  "Pendingin jalan, chip %@": "Cooler running, chip %@",
+  "Buka Alat": "Open Tools",
+  "Pendinginnya dimatiin": "The cooler is switched off",
+  "Titik embun": "Dew point",
+  "Timer, lagu, pendingin, atau Melek terus": "Timer, song, cooler, or Keep awake"
 }
