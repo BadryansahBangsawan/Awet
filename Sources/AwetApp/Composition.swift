@@ -31,7 +31,17 @@ enum Composition {
             storage: LiveStorageService.live(folder: folder),
             updater: LiveUpdater(),
             setups: LiveSetupService(mode: SetupMacMode(battery: battery, preferences: preferences)),
-            saver: LiveSaverService(folder: folder), cooler: LiveCoolerService(), permissions: LivePermissionService(), preferences: preferences)
+            saver: LiveSaverService(folder: folder),
+            cooler: LiveCoolerService(program: coolerGuard(), folder: folder, chip: UnknownChip()) {
+                let reading = battery.status?.reading
+                return CoolerPower(batteryC: reading?.temperatureC, hasCharger: reading?.adapterConnected ?? true)
+            },
+            permissions: LivePermissionService(), preferences: preferences)
+    }
+
+    /// The guard lies beside the app's own program.
+    static func coolerGuard(beside program: URL? = Bundle.main.executableURL) -> URL {
+        (program ?? Bundle.main.bundleURL).deletingLastPathComponent().appendingPathComponent("awet-cooler")
     }
 
     /// Starts what reads in the background.
@@ -39,11 +49,13 @@ enum Composition {
         (services.battery as? LiveBatteryService)?.start()
         (services.setups as? LiveSetupService)?.start()
         (services.saver as? LiveSaverService)?.start()
+        (services.cooler as? LiveCoolerService)?.start()
     }
 
     /// The helper keeps the limit by itself, so stopping never touches charging.
     static func stop(_ services: AppServices) {
         (services.battery as? LiveBatteryService)?.stop()
+        (services.cooler as? LiveCoolerService)?.stop()
         services.cleanup.cancelScan()
         services.duplicates.cancel()
         (services.saver as? LiveSaverService)?.stop()
@@ -104,4 +116,9 @@ private final class DemoSettingsHooks: SettingsHooks {
     func removeAwet() {}
     func revealAwet() {}
     func problemReport() async -> String? { "Awet demo" }
+}
+
+/// No sensor is read: the cooler never goes beyond its fan by itself.
+private struct UnknownChip: ChipThermometer {
+    func read() -> ChipTemperature? { nil }
 }

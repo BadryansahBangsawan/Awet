@@ -286,7 +286,7 @@ public final class DemoApps: AppsService {
 
 @MainActor @Observable
 public final class DemoSystem: SystemService {
-    public var vitals: SystemVitals? = SystemVitals(cpu: 0.18, gpu: 0.09, memoryUsedBytes: Demo.bytes(15.2), memoryTotalBytes: 24 * Demo.gb, temperatureC: 48, systemWatts: 23)
+    public var vitals: SystemVitals? = SystemVitals(cpu: 0.18, gpu: 0.09, memoryUsedBytes: Demo.bytes(15.2), memoryTotalBytes: 24 * Demo.gb, temperatureC: 31, systemWatts: 23, chip: ChipTemperature(cpuC: 62, gpuC: 55))
     public var topProcesses = [
         ProcessUse(name: "Brave", bundleID: "com.brave.Browser", memoryBytes: Demo.bytes(4.1), cpu: 0.08), ProcessUse(name: "Claude", bundleID: "com.anthropic.claudefordesktop", memoryBytes: Demo.bytes(2.6), cpu: 0.05),
         ProcessUse(name: "Discord", bundleID: "com.hnc.Discord", memoryBytes: Demo.bytes(1.3), cpu: 0.02), ProcessUse(name: "Spotify", bundleID: "com.spotify.client", memoryBytes: Demo.bytes(0.6), cpu: 0.01)]

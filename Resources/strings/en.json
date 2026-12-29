@@ -195,6 +195,7 @@
   "Berhenti ngecas di %d%%": "Stop charging at %d%%",
   "Arus baterai": "Battery current",
   "Suhu baterai": "Battery temperature",
+  "Suhu chip": "Chip temperature",
   "Masih ngecas, belum mau berhenti": "Still charging, won't stop",
   "Pengatur casnya belum dipasang": "Charge controller not installed",
   "Pasang": "Install",

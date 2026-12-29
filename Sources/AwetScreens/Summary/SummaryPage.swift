@@ -60,8 +60,11 @@ struct VitalsPill: View {
                 Reading(.cpu, t("Prosesor"), "\(Fmt.number(vitals.cpu * 100))%")
                 Reading(.memoryStick, t("Memori"), Self.memory(vitals), detail: t("Dipakai dari total, dalam GB"))
             }
-            if let celsius = battery?.temperatureC ?? vitals?.temperatureC {
-                Reading(.thermometer, battery == nil ? t("Suhu") : t("Suhu baterai"), Fmt.celsius(celsius))
+            // One thermometer: two would look alike, and the battery's has its own page.
+            if let celsius = vitals?.chip?.hottestC {
+                Reading(.thermometer, t("Suhu chip"), Fmt.celsius(celsius))
+            } else if let celsius = battery?.temperatureC ?? vitals?.temperatureC {
+                Reading(.thermometer, t("Suhu baterai"), Fmt.celsius(celsius))
             }
             if let battery, battery.adapterConnected {
                 Reading(.zap, t("Daya masuk"), Fmt.watts(battery.adapterInputWatts ?? 0))
