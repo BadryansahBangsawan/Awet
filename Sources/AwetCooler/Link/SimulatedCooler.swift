@@ -46,7 +46,7 @@ struct SimulatedCooler {
     private mutating func warm(until now: TimeInterval) {
         let seconds = max(0, now - time)
         time = max(time, now)
-        plateC += seconds * (watts > 2 ? -Double(watts) / 20 : plateC < 40 ? 0.5 : 0)
+        plateC = max(-30, plateC + seconds * (watts > 2 ? -Double(watts) / 20 : plateC < 40 ? 0.5 : 0))
     }
 
     private mutating func obey(_ bytes: [UInt8]) {

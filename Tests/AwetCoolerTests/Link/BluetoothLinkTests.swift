@@ -14,4 +14,9 @@ struct BluetoothLinkTests {
         #expect(BluetoothLink.radio(.unknown, .notDetermined) == .unsure)
         #expect(BluetoothLink.radio(.resetting, .allowedAlways) == .unsure)
     }
+
+    @Test func belowPoweredOffPeripheralsAreInvalid() {
+        for state in [CBManagerState.unknown, .resetting, .unsupported, .unauthorized] { #expect(!BluetoothLink.keepsPeripherals(state)) }
+        for state in [CBManagerState.poweredOff, .poweredOn] { #expect(BluetoothLink.keepsPeripherals(state)) }
+    }
 }

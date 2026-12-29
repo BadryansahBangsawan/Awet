@@ -91,7 +91,8 @@ struct WholeChainTests {
         #expect(guardID == nil && !service.isKnown)
 
         service.search()
-        #expect(await wait(6) { service.link == .connected && service.isKnown })
+        // Two of these seconds collect the coolers nearby.
+        #expect(await wait(10) { service.link == .connected && service.isKnown })
         #expect(await wait(6) { (watts ?? 0) >= 8 })
         #expect(await wait(3) { if case .level = service.output { (service.reading?.watts ?? 0) >= 8 } else { false } })
 

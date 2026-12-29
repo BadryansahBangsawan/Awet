@@ -45,6 +45,9 @@ private final class BundleMarker {}
             .compactMap { $0.split(separator: " ").first.flatMap { Int($0) } }
     }
 
+    /// It got to level 5 and is still on. On a busy Mac the plate may be at its limit, and the fan alone at work, before anybody looks.
+    private func runs(_ name: String = "cooler.log") -> Bool { watts(name).contains(40) && watts(name).last != 0 }
+
     private func wait(_ seconds: TimeInterval, for done: () -> Bool) async -> Bool {
         let end = Date().addingTimeInterval(seconds)
         while Date() < end {
@@ -69,7 +72,7 @@ private final class BundleMarker {}
         let parent = try start(Self.speaking)
         let guardID = try await id(), holder = try await id("holder")
         defer { [guardID, holder].forEach { kill($0, SIGKILL) } }
-        #expect(await wait(8) { watts().last == 40 })
+        #expect(await wait(8) { runs() })
         kill(parent.processIdentifier, SIGKILL)
         #expect(await wait(5) { watts().last == 0 })
         #expect(await wait(3) { isGone(guardID) })
@@ -80,7 +83,7 @@ private final class BundleMarker {}
         let parent = try start(Self.speaking)
         let guardID = try await id(), holder = try await id("holder")
         defer { [parent.processIdentifier, guardID, holder].forEach { kill($0, SIGKILL) } }
-        #expect(await wait(8) { watts().last == 40 })
+        #expect(await wait(8) { runs() })
         kill(parent.processIdentifier, SIGSTOP)
         #expect(await wait(15) { watts().last == 0 })
         #expect(!isGone(guardID))
@@ -96,7 +99,7 @@ private final class BundleMarker {}
             """)
         let guardID = try await id()
         defer { [parent.processIdentifier, guardID].forEach { kill($0, SIGKILL) } }
-        #expect(await wait(5) { watts().last == 40 })
+        #expect(await wait(5) { runs() })
         #expect(await wait(6) { watts().last == 0 })
     }
 
@@ -104,7 +107,7 @@ private final class BundleMarker {}
         let parent = try start(Self.speaking)
         let guardID = try await id(), holder = try await id("holder")
         defer { [parent.processIdentifier, guardID, holder].forEach { kill($0, SIGKILL) } }
-        #expect(await wait(8) { watts().last == 40 })
+        #expect(await wait(8) { runs() })
         kill(guardID, signal)
         #expect(await wait(5) { watts().last == 0 })
         #expect(await wait(3) { reports().last?.isOffChecked == true })
@@ -119,7 +122,7 @@ private final class BundleMarker {}
         let first = try start(Self.speaking)
         let firstID = try await id(), holder = try await id("holder")
         defer { [first.processIdentifier, firstID, holder].forEach { kill($0, SIGKILL) } }
-        #expect(await wait(8) { watts().last == 40 })
+        #expect(await wait(8) { runs() })
         let second = try start("""
             mkfifo others
             "$0" . --simulated second.log <others >answers & echo $! >second
@@ -133,7 +136,35 @@ private final class BundleMarker {}
         try await Task.sleep(for: .seconds(2))
         #expect(watts("second.log").isEmpty)
         kill(firstID, SIGTERM)
-        #expect(await wait(8) { watts("second.log").last == 40 })
+        #expect(await wait(8) { runs("second.log") })
         #expect(watts().last == 0)
+    }
+
+    /// SIGKILL, as a crash or as Awet does it: only the mark on the disk tells the next guard.
+    @Test func theMarkOutlivesAKilledGuard() async throws {
+        let mark = GuardMark(folder: folder)
+        let first = try start(Self.speaking)
+        let firstID = try await id(), holder = try await id("holder")
+        defer { [first.processIdentifier, firstID, holder].forEach { kill($0, SIGKILL) } }
+        #expect(await wait(8) { runs() })
+        #expect(mark.isSet)
+        kill(first.processIdentifier, SIGKILL)
+        kill(firstID, SIGKILL)
+        #expect(await wait(3) { isGone(firstID) })
+        #expect(mark.isSet)
+
+        let goodbye = GuardOrder(number: 1, output: .off, lowestPlateC: 20, cooler: UUID(), letsGo: true)
+        try (JSONEncoder().encode(goodbye) + Data("\n".utf8)).write(to: folder.appending(path: "goodbye"))
+        let second = try start("""
+            (cat goodbye; sleep 20) | sh -c 'echo $$ >second; exec "$0" . --simulated second.log' "$0" >reports &
+            sleep 30
+            """)
+        let secondID = try await id("second")
+        defer { [second.processIdentifier, secondID].forEach { kill($0, SIGKILL) } }
+        #expect(await wait(8) { reports().last?.link == .idle })
+        #expect(!mark.isSet)
+        // It connected and looked before it said so.
+        #expect(reports().contains { $0.link == .connected && $0.mayRun })
+        #expect(watts("second.log").last == 0)
     }
 }

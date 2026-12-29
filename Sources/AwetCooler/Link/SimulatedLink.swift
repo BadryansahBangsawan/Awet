@@ -30,7 +30,7 @@ final class SimulatedLink: CoolerConnecting {
         send(.radio(.on))
     }
 
-    func search() { send(.found(id)) }
+    func search() { send(.found(id, signal: -50)) }
     func stopSearch() {}
 
     func connect(_ cooler: UUID) {

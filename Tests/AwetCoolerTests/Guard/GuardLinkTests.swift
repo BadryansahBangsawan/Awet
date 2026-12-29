@@ -47,20 +47,31 @@ struct GuardLinkTests {
     }
 
     @Test func theFifteenSecondsBeginWithBluetoothNotWithTheQuestionForPermission() {
-        var core = GuardCore()
+        var core = GuardCore.alone()
         #expect(core.handle(.order(GuardOrder(number: 1, output: .off, lowestPlateC: nil, searches: true)), at: 0).contains(.open))
         #expect(core.nextTick == nil)
         #expect(core.handle(.radio(.on), at: 60).contains(.search))
         #expect(core.nextTick == 75)
     }
 
+    @Test func theCoolerThatWasLeftOnComesBeforeANearerOne() {
+        let rig = Rig.cooling(5, plate: 90)
+        rig.loseLink()
+        rig.say(.off, searches: true)
+        rig.send(.found(rig.id, signal: -90))
+        rig.send(.found(UUID(), signal: -30))
+        rig.isInReach = true
+        rig.run(8)
+        #expect(rig.report.cooler == rig.id && rig.cooler.watts == 0)
+    }
+
     @Test func aFoundCoolerIsConnected() {
         let rig = Rig()
         rig.say(.off, searches: true, knows: false)
         rig.run(3)
-        rig.send(.found(rig.id))
-        #expect(rig.actions.suffix(3).contains(.connect(rig.id)))
-        rig.run(3)
+        rig.send(.found(rig.id, signal: -50))
+        #expect(!rig.actions.contains(.connect(rig.id)))
+        rig.run(5)
         #expect(rig.report.link == .connected)
         #expect(rig.report.cooler == rig.id)
         #expect(rig.report.reading != nil)
@@ -79,7 +90,7 @@ struct GuardLinkTests {
 
     @Test func bluetoothOffAndNoPermissionAreTold() {
         for (state, link) in [(GuardEvent.Radio.off, CoolerLink.bluetoothOff), (.denied, .noPermission)] {
-            var core = GuardCore()
+            var core = GuardCore.alone()
             let order = GuardOrder(number: 1, output: .off, lowestPlateC: nil, cooler: UUID())
             _ = core.handle(.order(order), at: 0)
             #expect(core.handle(.radio(state), at: 1).contains { if case .report(let report) = $0 { report.link == link } else { false } })
@@ -87,18 +98,34 @@ struct GuardLinkTests {
         }
     }
 
-    @Test func anIdentifierMacOSDoesNotKnowIsNotFound() {
-        var core = GuardCore()
+    @Test func anIdentifierMacOSDoesNotKnowIsAskedForAgain() {
+        var core = GuardCore.alone()
         let order = GuardOrder(number: 1, output: .off, lowestPlateC: nil, cooler: UUID())
         _ = core.handle(.order(order), at: 0)
         _ = core.handle(.radio(.on), at: 0)
-        let reports = core.handle(.missing, at: 0)
-        #expect(reports.contains { if case .report(let report) = $0 { report.link == .notFound } else { false } })
-        #expect(!core.handle(.order(order), at: 2).contains(.connect(order.cooler!)))
+        for start in [0.0, 10, 20] {
+            let reports = core.handle(.missing, at: start)
+            #expect(start > 0 || reports.contains { if case .report(let report) = $0 { report.link == .notFound } else { false } })
+            #expect(!core.handle(.order(order), at: start + 9).contains(.connect(order.cooler!)))
+            #expect(core.nextTick == start + 10)
+            #expect(core.handle(.tick, at: start + 10).contains(.connect(order.cooler!)))
+        }
+    }
+
+    @Test func aRunningCoolerMacOSForgotIsTurnedOffInTheEnd() {
+        let rig = Rig.cooling(5, plate: 90)
+        rig.loseLink()
+        rig.send(.missing)
+        #expect(rig.report.link == .notFound)
+        rig.isInReach = true
+        rig.send(.awetGone)
+        rig.run(20)
+        #expect(rig.cooler.watts == 0)
+        #expect(rig.actions.contains(.exit))
     }
 
     @Test func aConnectionThatFailsAtOnceIsNotTriedInALoop() {
-        var core = GuardCore()
+        var core = GuardCore.alone()
         let order = GuardOrder(number: 1, output: .off, lowestPlateC: nil, cooler: UUID())
         _ = core.handle(.order(order), at: 0)
         _ = core.handle(.radio(.on), at: 0)
@@ -107,12 +134,36 @@ struct GuardLinkTests {
     }
 
     @Test func aLinkThatNeverGetsReadyIsClosed() {
-        var core = GuardCore()
+        var core = GuardCore.alone()
         _ = core.handle(.order(GuardOrder(number: 1, output: .off, lowestPlateC: nil, cooler: UUID())), at: 0)
         _ = core.handle(.radio(.on), at: 0)
         _ = core.handle(.connected, at: 1)
         #expect(core.nextTick == 11)
         #expect(core.handle(.tick, at: 11).contains(.disconnect))
+        // Bluetooth never says that it closed.
+        #expect(core.nextTick == 21)
+        #expect(core.handle(.tick, at: 21).contains { if case .connect = $0 { true } else { false } })
+    }
+
+    @Test func theNearestOfSeveralCoolersIsTaken() {
+        let near = UUID(), far = UUID(), late = UUID()
+        var core = GuardCore.alone()
+        _ = core.handle(.order(GuardOrder(number: 1, output: .off, lowestPlateC: nil, searches: true)), at: 0)
+        _ = core.handle(.radio(.on), at: 0)
+        #expect(!core.handle(.found(far, signal: -80), at: 5).contains(.stopSearch))
+        #expect(core.nextTick == 7)
+        _ = core.handle(.found(near, signal: -40), at: 6)
+        _ = core.handle(.found(late, signal: -60), at: 6.5)
+        let actions = core.handle(.tick, at: 7)
+        #expect(actions.contains(.stopSearch) && actions.contains(.connect(near)))
+
+        // Found at the last moment: the search still ends in time.
+        var other = GuardCore.alone()
+        _ = other.handle(.order(GuardOrder(number: 1, output: .off, lowestPlateC: nil, searches: true)), at: 0)
+        _ = other.handle(.radio(.on), at: 0)
+        _ = other.handle(.found(far, signal: -80), at: 14)
+        #expect(other.nextTick == 15)
+        #expect(other.handle(.tick, at: 15).contains(.connect(far)))
     }
 
     @Test func theFirstWriteWaitsAndThenAReadingIsAskedEverySecond() throws {
@@ -211,7 +262,7 @@ struct GuardLinkTests {
             (GuardOrder(number: 1, output: .level(3), lowestPlateC: 20, cooler: id), CoolerLink.reconnecting),
             (GuardOrder(number: 1, output: .off, lowestPlateC: 20, searches: true), .searching),
         ] {
-            var core = GuardCore()
+            var core = GuardCore.alone()
             var order = first
             for (step, radio) in [nil, nil, GuardEvent.Radio.on, nil].enumerated() {
                 if let radio { _ = core.handle(.radio(radio), at: Double(step)) }
@@ -228,8 +279,8 @@ struct GuardLinkTests {
         let rig = Rig()
         rig.say(.off, searches: true, knows: false)
         rig.run(2)
-        rig.send(.found(rig.id))
-        rig.run(4)
+        rig.send(.found(rig.id, signal: -50))
+        rig.run(6)
         rig.say(.level(3))
         rig.run(4)
         rig.cooler.losesWrites = 3
@@ -238,11 +289,11 @@ struct GuardLinkTests {
         rig.run(8)
         #expect(rig.report.link == .idle)
         #expect(rig.reports.filter { $0.link == .connected }.allSatisfy { $0.cooler == rig.id })
-        #expect(rig.reports.filter { $0.link == .idle }.allSatisfy { $0.isOffChecked })
+        #expect(rig.reports.filter { $0.link == .idle && $0.number > 0 }.allSatisfy { $0.isOffChecked })
     }
 
     @Test func aSearchWithoutBluetoothIsNotIdleAfterwards() {
-        var core = GuardCore()
+        var core = GuardCore.alone()
         _ = core.handle(.order(GuardOrder(number: 1, output: .off, lowestPlateC: nil, searches: true)), at: 0)
         #expect(core.handle(.radio(.off), at: 0).contains(.report(GuardReport(number: 1, link: .bluetoothOff))))
         let later = core.handle(.radio(.on), at: 50)
@@ -253,7 +304,7 @@ struct GuardLinkTests {
     @Test func anOpenQuestionForPermissionIsNoRefusal() {
         for (searches, link) in [(true, CoolerLink.searching), (false, .reconnecting)] {
             let id = UUID()
-            var core = GuardCore()
+            var core = GuardCore.alone()
             _ = core.handle(.order(GuardOrder(number: 1, output: .off, lowestPlateC: nil, cooler: id, searches: searches)), at: 0)
             for now in [1.0, 40] {
                 _ = core.handle(.radio(.unsure), at: now)

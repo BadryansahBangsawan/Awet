@@ -80,18 +80,33 @@ struct GuardOffTests {
         #expect(!lost.actions.contains(.search))
     }
 
-    @Test func itGivesUpAfterTwentySecondsWhenZeroWattsNeverCome() throws {
-        for loses in [true, false] {
+    @Test func itGivesUpAfterTwentySecondsWithALinkAndFiveMinutesWithout() throws {
+        for (loses, limit) in [(false, 20.0), (true, 300)] {
             let rig = Rig.cooling(5, plate: 90)
             if loses { rig.loseLink() } else { rig.cooler.ignoresCommands = true }
             rig.forget()
             let start = rig.now
             rig.send(.quit)
-            rig.run(19.5)
+            rig.run(limit - 0.5)
             #expect(!rig.actions.contains(.exit))
             rig.run(1)
-            #expect(abs(try #require(rig.time(of: .exit)) - start - 20) < 0.11)
+            #expect(abs(try #require(rig.time(of: .exit)) - start - limit) < 0.11)
+            // For the next guard.
+            #expect(rig.isMarked)
         }
+    }
+
+    /// Late in the five minutes the link is back: it gets its full time.
+    @Test func aLinkThatComesBackLateIsStillUsed() {
+        let rig = Rig.cooling(5, plate: 90)
+        rig.loseLink()
+        rig.send(.awetGone)
+        rig.run(299)
+        rig.isInReach = true
+        rig.cooler.losesWrites = 4
+        rig.run(20)
+        #expect(rig.cooler.watts == 0)
+        #expect(!rig.isMarked && rig.actions.contains(.exit))
     }
 
     @Test func aLinkThatComesBackDuringTheEndIsStillTurnedOff() {

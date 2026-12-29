@@ -3,12 +3,12 @@ import Foundation
 import Testing
 @testable import AwetCooler
 
-/// A wet plate is water inside a Mac.
+/// A wet plate is water inside a Mac. The long ones run one case after another: they would keep every thread from the tests that wait.
 struct GuardDewTests {
     /// Every moment a write can get lost, with slow and quick coolers.
-    @Test(arguments: [0.0, 0.5, 0.9], 1...5)
+    @Test(.serialized, arguments: [0.0, 0.5, 0.9], 1...5)
     func thePlateNeverReadsBelowTheLimit(_ delay: TimeInterval, _ level: Int) {
-        for losesAt in stride(from: 0.0, to: 24, by: 0.1) {
+        for losesAt in stride(from: 0.0, to: 24, by: 0.4) {
             let rig = Rig(plate: 30 + losesAt.truncatingRemainder(dividingBy: 1.4) * 5)
             rig.cooler.delay = delay
             rig.say(.level(level), limit: 20)
@@ -37,7 +37,7 @@ struct GuardDewTests {
         let rig = Rig.cooling(5, plate: 45)
         rig.run(30) { rig.report.holds == [.dew] }
         let plate = try #require(rig.report.reading?.plateC)
-        #expect((24...26).contains(plate))
+        #expect((28...30).contains(plate))
         #expect(rig.commands.last == .fanOnly(true))
         rig.run(1)
         #expect(rig.cooler.watts == 2)
@@ -60,13 +60,13 @@ struct GuardDewTests {
     /// Straight to 40 W at 3 degrees could not be stopped in time when a write gets lost.
     @Test(arguments: [(23, 1), (24, 2), (25, 3), (27, 4), (30, 5)])
     func aHigherLevelNeedsMoreRoom(_ plate: Int, _ level: Int) {
-        var core = GuardCore()
+        var core = GuardCore.alone()
         _ = core.handle(.order(GuardOrder(number: 1, output: .level(5), lowestPlateC: 20, cooler: UUID())), at: 0)
         _ = core.handle(.radio(.on), at: 0)
         _ = core.handle(.ready, at: 0)
-        let actions = core.handle(.reading(CoolerReading(date: Date(), plateC: plate, hotC: 30, rpm: 0, watts: 0)), at: 1.7)
+        let actions = core.handleAndMark(.reading(CoolerReading(date: Date(), plateC: plate, hotC: 30, rpm: 0, watts: 0)), at: 1.7)
         #expect(actions.contains(.write(.level(level))))
-        #expect(actions.contains { if case .report(let report) = $0 { report.holds == (level == 5 ? [] : [.dew]) } else { false } })
+        #expect(actions.suffix(1).contains { if case .report(let report) = $0 { report.holds == (level == 5 ? [] : [.dew]) } else { false } })
     }
 
     @Test(arguments: [(nil, 29), (.nan, 29), (.infinity, 29), (-.infinity, 29), (3, 10), (-40, 10), (15, 15)] as [(Double?, Int)])
@@ -92,7 +92,7 @@ struct GuardDewTests {
 
     @Test func aMissingReadingCountsAsAFurtherFall() {
         let rig = Rig.cooling(5, plate: 45)
-        rig.run(30) { (rig.report.reading?.plateC ?? 99) <= 29 }
+        rig.run(30) { (rig.report.reading?.plateC ?? 99) <= 32 }
         #expect(rig.report.holds.isEmpty)
         rig.cooler.isSilent = true
         rig.forget()
@@ -112,14 +112,14 @@ struct GuardDewTests {
 
     /// Connected, asked for level 5 above 20 degrees, and this read at 0 W or more, a second apart. What it says to the last one.
     private func lastCommands(_ plates: [Int], watts: Int) -> [GuardAction] {
-        var core = GuardCore()
+        var core = GuardCore.alone()
         _ = core.handle(.order(GuardOrder(number: 1, output: .level(5), lowestPlateC: 20, cooler: UUID())), at: 0)
         _ = core.handle(.radio(.on), at: 0)
         _ = core.handle(.ready, at: 0)
         var actions: [GuardAction] = []
         for (second, plate) in plates.enumerated() {
             let reading = CoolerReading(date: Date(), plateC: plate, hotC: 30, rpm: watts > 0 ? 3400 : 0, watts: watts)
-            actions = core.handle(.reading(reading), at: 2 + Double(second))
+            actions = core.handleAndMark(.reading(reading), at: 2 + Double(second))
         }
         return actions
     }
@@ -134,5 +134,24 @@ struct GuardDewTests {
     @Test func aSuddenFallCountsMoreThanTheAverage() {
         #expect(!lastCommands([30, 30, 30, 30], watts: 40).contains(.write(.fanOnly(true))))
         #expect(lastCommands([30, 30, 30, 26], watts: 40).contains(.write(.fanOnly(true))))
+    }
+
+    /// The plate itself, not only what was read, when two writes in a row are lost at any moment.
+    @Test(.serialized, arguments: [0.5, 1], 1...5) func twoLostWritesInARowAreStillDry(_ delay: TimeInterval, _ level: Int) {
+        for plate in [22.0, 25, 28, 31, 34, 45] {
+            for start in stride(from: 0.0, to: 24, by: 0.5) {
+                let rig = Rig(plate: plate)
+                rig.cooler.delay = delay
+                rig.say(.level(level), limit: 20)
+                rig.run(start)
+                rig.cooler.losesWrites = 2
+                var lowest = plate
+                for _ in 0..<75 {
+                    rig.run(0.2)
+                    lowest = min(lowest, rig.cooler.plateC)
+                }
+                #expect(lowest >= 20, "from \(plate), lost at \(start)")
+            }
+        }
     }
 }

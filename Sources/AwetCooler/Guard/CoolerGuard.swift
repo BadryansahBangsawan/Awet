@@ -11,6 +11,7 @@ public final class CoolerGuard {
     private let queue = DispatchQueue(label: "com.awet.cooler", qos: .userInitiated)
     private let link: any CoolerConnecting
     private let lock: GuardLock
+    private let mark: GuardMark
     private var core = GuardCore()
     private var lines = LineReader()
     private var timer: (any DispatchSourceTimer)?
@@ -24,7 +25,7 @@ public final class CoolerGuard {
         guard let folder = arguments.first, let lock = GuardLock(folder: folder) else {
             fail("usage: awet-cooler <folder>   started by Awet, orders come on standard input")
         }
-        let made = CoolerGuard(lock: lock, arguments: Array(arguments.dropFirst()))
+        let made = CoolerGuard(lock: lock, mark: GuardMark(folder: URL(filePath: folder)), arguments: Array(arguments.dropFirst()))
         made.queue.async { made.start() }
         withExtendedLifetime(made) { dispatchMain() }
     }
@@ -34,8 +35,9 @@ public final class CoolerGuard {
         exit(64)
     }
 
-    private init(lock: GuardLock, arguments: [String]) {
+    private init(lock: GuardLock, mark: GuardMark, arguments: [String]) {
         self.lock = lock
+        self.mark = mark
         #if DEBUG
         if arguments.count == 2, arguments[0] == "--simulated" {
             guard let simulated = SimulatedLink(queue: queue, log: arguments[1]) else { Self.fail("cannot write \(arguments[1])") }
@@ -69,6 +71,7 @@ public final class CoolerGuard {
         let input = DispatchSource.makeReadSource(fileDescriptor: STDIN_FILENO, queue: queue)
         self.input = input
         watch(input) { $0.readOrders() }
+        waitUntilAlone()
     }
 
     private func watch(_ source: any DispatchSourceProtocol, _ event: @escaping (CoolerGuard) -> Void) {
@@ -90,19 +93,24 @@ public final class CoolerGuard {
     }
 
     private func handle(_ event: GuardEvent) {
+        var isMarked: Bool?
         for action in core.handle(event, at: GuardClock.now) {
             switch action {
-            case .open: openWhenAlone()
+            case .open: link.open()
             case .search: link.search()
             case .stopSearch: link.stopSearch()
             case .connect(let cooler): link.connect(cooler)
             case .disconnect: link.disconnect()
             case .write(let command): link.write(command)
+            case .setMark: isMarked = mark.set()
+            case .clearMark: mark.clear()
             case .report(let report): send(report)
             case .allowSleep: power?.allowSleep()
             case .exit: exit(0)
+            case .giveUp: Self.fail("another guard holds the lock and does not end")
             }
         }
+        if let isMarked { return handle(.marked(isMarked)) }
         timer?.cancel()
         timer = nil
         guard let next = core.nextTick else { return }
@@ -113,11 +121,12 @@ public final class CoolerGuard {
         self.timer = timer
     }
 
-    /// The guard before may still be turning the cooler off. Orders are heard and answered meanwhile.
-    private func openWhenAlone() {
-        DispatchQueue.global(qos: .userInitiated).async { [lock, queue, link] in
+    /// The guard before may still be turning the cooler off. Orders are heard and answered meanwhile. Its mark counts only once it is gone.
+    private func waitUntilAlone() {
+        handle(.tick)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, lock, queue] in
             lock.wait()
-            queue.async { link.open() }
+            queue.async { self.map { $0.handle(.alone(mayRun: $0.mark.isSet)) } }
         }
     }
 

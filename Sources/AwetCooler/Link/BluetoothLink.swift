@@ -24,6 +24,9 @@ final class BluetoothLink: NSObject, CoolerConnecting {
     private var central: CBCentralManager?
     private var cooler: CBPeripheral?
     private var input: CBCharacteristic?
+    /// What the search came across. `retrievePeripherals` does not know a cooler that was never connected.
+    private var seen: [UUID: CBPeripheral] = [:]
+    private var writes = WaitingWrites()
 
     init(queue: DispatchQueue) {
         self.queue = queue
@@ -35,36 +38,59 @@ final class BluetoothLink: NSObject, CoolerConnecting {
     }
 
     // Not by service: the cooler is known by its name only.
-    func search() { central?.scanForPeripherals(withServices: nil) }
+    func search() {
+        seen = [:]
+        central?.scanForPeripherals(withServices: nil)
+    }
     func stopSearch() { central?.stopScan() }
 
     func connect(_ id: UUID) {
         guard let central else { return }
-        guard let known = cooler?.identifier == id ? cooler : central.retrievePeripherals(withIdentifiers: [id]).first else {
+        guard let known = cooler?.identifier == id ? cooler : seen[id] ?? central.retrievePeripherals(withIdentifiers: [id]).first else {
             // Not from inside the core's own turn.
             queue.async { [weak self] in self?.onEvent?(.missing) }
             return
         }
         cooler = known
-        input = nil
+        forgetInput()
         known.delegate = self
         central.connect(known)
     }
 
-    func disconnect() {
+    private func forgetInput() {
         input = nil
+        writes = WaitingWrites()
+    }
+
+    func disconnect() {
+        forgetInput()
         if let cooler { central?.cancelPeripheralConnection(cooler) }
     }
 
     func write(_ command: CoolerCommand) {
-        guard let cooler, let input, cooler.state == .connected else { return }
-        cooler.writeValue(command.bytes, for: input, type: .withoutResponse)
+        guard input != nil else { return }
+        writes.add(command, at: GuardClock.now)
+        flush()
     }
+
+    private func flush() {
+        guard let cooler, let input, cooler.state == .connected else { return }
+        while let next = writes.next(canSend: cooler.canSendWriteWithoutResponse, at: GuardClock.now) {
+            cooler.writeValue(next.bytes, for: input, type: .withoutResponse)
+        }
+    }
+
+    /// Below `poweredOff` every peripheral is invalid and has to be retrieved again (CBCentralManager.h).
+    static func keepsPeripherals(_ state: CBManagerState) -> Bool { state.rawValue >= CBManagerState.poweredOff.rawValue }
 }
 
 extension BluetoothLink: CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        if central.state != .poweredOn { input = nil }
+        if central.state != .poweredOn { forgetInput() }
+        if !Self.keepsPeripherals(central.state) {
+            cooler = nil
+            seen = [:]
+        }
         onEvent?(.radio(Self.radio(central.state, CBCentralManager.authorization)))
     }
 
@@ -83,8 +109,9 @@ extension BluetoothLink: CBCentralManagerDelegate {
         _ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi: NSNumber
     ) {
         guard CoolerName.isCooler(advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name) else { return }
-        cooler = peripheral
-        onEvent?(.found(peripheral.identifier))
+        seen[peripheral.identifier] = peripheral
+        // 127 means that the strength is not known.
+        onEvent?(.found(peripheral.identifier, signal: rssi.intValue == 127 ? -128 : rssi.intValue))
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
@@ -99,7 +126,7 @@ extension BluetoothLink: CBCentralManagerDelegate {
 
     private func lost(_ peripheral: CBPeripheral) {
         guard peripheral == cooler else { return }
-        input = nil
+        forgetInput()
         onEvent?(.lost)
     }
 }
@@ -123,6 +150,10 @@ extension BluetoothLink: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         guard peripheral == cooler, input != nil, characteristic.uuid == Self.answers, characteristic.isNotifying else { return }
         onEvent?(.ready)
+    }
+
+    func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
+        if peripheral == cooler { flush() }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
