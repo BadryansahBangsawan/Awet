@@ -43,9 +43,11 @@ public struct GuardReport: Codable, Sendable, Equatable {
     public var holds: [CoolerHold]
     /// 0 W was read after the last off.
     public var isOffChecked: Bool
+    /// It was started, by this guard or one before, and 0 W was not read since. Also true while it cannot be reached.
+    public var mayRun: Bool
     public init(
         number: Int, link: CoolerLink, cooler: UUID? = nil, reading: CoolerReading? = nil, output: CoolerOutput = .off,
-        holds: [CoolerHold] = [], isOffChecked: Bool = false
+        holds: [CoolerHold] = [], isOffChecked: Bool = false, mayRun: Bool = false
     ) {
         self.number = number
         self.link = link
@@ -54,6 +56,7 @@ public struct GuardReport: Codable, Sendable, Equatable {
         self.output = output
         self.holds = holds
         self.isOffChecked = isOffChecked
+        self.mayRun = mayRun
     }
 }
 
@@ -62,4 +65,20 @@ public enum GuardTalk {
     public static let renewal: TimeInterval = 2
     public static let coldestLimit: Double = 10
     public static let carefulLimit: Double = 29
+}
+
+/// A file that is there from before the first command that starts the cooler until 0 W was read. It outlives a guard that
+/// crashed, Awet and a restart of the Mac. Written only by the guard that holds the lock.
+public struct GuardMark: Sendable {
+    private let path: String
+    public init(folder: URL) { path = folder.appendingPathComponent("cooler.running").path }
+    public var isSet: Bool { access(path, F_OK) == 0 }
+    /// False when it could not be written: then the cooler must not be started.
+    func set() -> Bool {
+        let file = open(path, O_CREAT | O_WRONLY | O_CLOEXEC, 0o600)
+        guard file >= 0 else { return false }
+        close(file)
+        return true
+    }
+    func clear() { unlink(path) }
 }

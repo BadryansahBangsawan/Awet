@@ -190,7 +190,7 @@ public final class LiveCoolerService: CoolerService {
                 case .weakAdapter: news.insert(.weakAdapter)
                 case .chipUnreadable: news.insert(.chipUnreadable)
                 case .noEffect: news.insert(.noEffect)
-                case .tooHot, .onBattery, .night, .drying: break
+                case .outOfReach, .tooHot, .onBattery, .night, .drying: break
                 }
             }
         }

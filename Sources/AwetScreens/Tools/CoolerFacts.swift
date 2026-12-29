@@ -81,6 +81,7 @@ enum CoolerFacts {
 
     private static func note(_ hold: CoolerHold) -> Note {
         switch hold {
+        case .outOfReach: Note(text: t("Nggak kejangkau, cabut dayanya kalau masih dingin"), icon: .triangleAlert)
         case .dew: Note(text: t("Ditahan biar nggak berembun"), icon: .droplets)
         case .weakAdapter: Note(text: t("Adaptornya lemah, pakai 45 W ke atas"), icon: .plugZap)
         case .chipUnreadable: Note(text: t("Suhu chip nggak kebaca, kipas aja"), icon: .cpu)

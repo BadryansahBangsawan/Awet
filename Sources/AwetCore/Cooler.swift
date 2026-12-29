@@ -52,6 +52,8 @@ public enum CoolerLink: String, Codable, Sendable {
 
 /// Why the cooler does less than the mode asks.
 public enum CoolerHold: String, Codable, Sendable {
+    /// It was running when the connection was lost, so it may still be cold, and nobody can hold it at the dew limit.
+    case outOfReach
     /// The plate would get wet.
     case dew
     case weakAdapter, chipUnreadable, onBattery, night
