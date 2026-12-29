@@ -94,12 +94,13 @@ struct CoolerPlaceMenu: View {
     var body: some View {
         let cooler = services.cooler
         let place = cooler.currentPlace
-        let chosen: CoolerPlace.Air? = place.flatMap { $0.isChosen ? $0.air : nil }
-        VStack(alignment: .leading, spacing: 2) {
-            Text(place?.wifi ?? t("Nyambung Wi-Fi dulu biar bisa milih"))
+        let chosen = CoolerFacts.chosenAir(place: place, air: cooler.air)
+        // No gaps: with every row it has to end inside the window.
+        VStack(alignment: .leading, spacing: 0) {
+            Text(place?.wifi ?? t("Berlaku sampai ganti jaringan"))
                 .font(.awet(12, .medium)).foregroundStyle(Color.ink2).lineLimit(1).truncationMode(.middle)
                 .padding(.horizontal, 10).frame(height: 22)
-            CoolerAirRows(chosen: chosen, isEnabled: place != nil) { air in
+            CoolerAirRows(chosen: chosen) { air in
                 cooler.setAir(air, wifi: nil)
                 isOpen = false
             }
@@ -125,19 +126,17 @@ struct CoolerPlaceMenu: View {
     }
 }
 
-/// The three choices of air. Without a Wi-Fi to choose for, none is on and none can be picked.
+/// The three choices of air.
 struct CoolerAirRows: View {
     let chosen: CoolerPlace.Air?
-    let isEnabled: Bool
     let choose: (CoolerPlace.Air?) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            CoolerMenuRow(icon: .airVent, name: t("Ruang AC"), isOn: isEnabled && chosen == .airConditioned) { choose(.airConditioned) }
-            CoolerMenuRow(icon: .cloudSun, name: t("Ikut cuaca"), isOn: isEnabled && chosen == .weather) { choose(.weather) }
-            CoolerMenuRow(icon: .sparkles, name: t("Otomatis"), isOn: isEnabled && chosen == nil) { choose(nil) }
+        VStack(alignment: .leading, spacing: 0) {
+            CoolerMenuRow(icon: .airVent, name: t("Ruang AC"), isOn: chosen == .airConditioned) { choose(.airConditioned) }
+            CoolerMenuRow(icon: .cloudSun, name: t("Ikut cuaca"), isOn: chosen == .weather) { choose(.weather) }
+            CoolerMenuRow(icon: .sparkles, name: t("Otomatis"), isOn: chosen == nil) { choose(nil) }
         }
-        .disabled(!isEnabled)
     }
 }
 

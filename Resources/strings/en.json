@@ -1598,7 +1598,6 @@
   "Ikut cuaca": "Follow weather",
   "Ruang AC": "AC room",
   "Udara di sini: %@": "Air here: %@",
-  "Nyambung Wi-Fi dulu biar bisa milih": "Join a Wi-Fi to choose",
   "Izinkan lokasi": "Allow location",
   "Data cuaca: Open-Meteo": "Weather data: Open-Meteo",
   "Kipas aja": "Fan only",
@@ -1648,7 +1647,6 @@
   "Malam sama kayak siang": "Nights are like days",
   "Tetap jalan": "Keeps cooling",
   "Dingin mati": "Cooling stops",
-  "Tanpa izin lokasi, Wi-Fi nggak kebaca": "No location access, Wi-Fi unknown",
   "Pendinginnya nggak bisa diatur, aturan tetap disimpan": "The cooler cannot be controlled, rules are still saved",
   "Tangga tenaga pendingin": "Cooler power steps",
   "Suhu chip sekarang %@": "Chip temperature now %@",
@@ -1674,5 +1672,6 @@
   "Semua tempat": "All places",
   "Buang aturan yang belum dipakai?": "Discard the unused rules?",
   "Mulai %@": "From %@",
-  "Lagi nyambungin pendinginnya": "Connecting to the cooler"
+  "Lagi nyambungin pendinginnya": "Connecting to the cooler",
+  "Berlaku sampai ganti jaringan": "Lasts until the network changes"
 }

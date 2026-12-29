@@ -101,6 +101,14 @@ enum CoolerSnapshots {
             cooler.output = .fanOnly
             cooler.reading = CoolerReading(date: Demo.now, plateC: 29, hotC: 38, rpm: 3400, watts: 2)
         }
+        registry.snapshot("alat-menu-tanpa-wifi") {
+            let services = services { cooler, _ in
+                cooler.hasLocationPermission = false
+                cooler.currentPlace = nil
+                cooler.air = .careful
+            }
+            return Window(services: services, model: CoolerPageModel(), choosesPlace: true)
+        }
         registry.snapshot("alat-panjang") {
             let services = services { cooler, _ in
                 let wifi = "Wi-Fi Kantor Lantai Tiga Ruang Rapat Besar Sebelah Pantry 5G"

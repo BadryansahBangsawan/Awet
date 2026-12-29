@@ -43,9 +43,9 @@ struct CoolerRulesTests {
         #expect(note?.text == "Pendinginnya belum nyambung" && note?.asksSearch == true && note?.asksLocation == false)
     }
 
-    @Test func aPlateLimitOfAPlaceIsADashOnlyWhenTheWeatherIsUnknown() {
+    @Test func aPlaceShowsTheLimitThePlateReallyGetsThere() {
         #expect(CoolerFacts.lowestPlate(.airConditioned, outside: nil) == 20)
-        #expect(CoolerFacts.lowestPlate(.weather, outside: nil) == nil)
+        #expect(CoolerFacts.lowestPlate(.weather, outside: nil) == 29)
         #expect(CoolerFacts.lowestPlate(.weather, outside: 27) == 29)
         #expect(CoolerFacts.lowestPlate(.weather, outside: -5) == 10)
         #expect(CoolerFacts.lowestPlate(.weather, outside: 35) == 35)
@@ -64,9 +64,27 @@ struct CoolerRulesTests {
         let rumah = CoolerPlace(wifi: "Rumah", air: .airConditioned)
         #expect(CoolerFacts.placeWarning(hasLocation: true, link: .connected, current: rumah) == nil)
         let noPermission = CoolerFacts.placeWarning(hasLocation: false, link: .guardFailed, current: nil)
-        #expect(noPermission?.asksLocation == true)
+        #expect(noPermission?.text == "Berlaku sampai ganti jaringan" && noPermission?.asksLocation == true)
         #expect(CoolerFacts.placeWarning(hasLocation: true, link: .guardFailed, current: nil)?.text == "Pendinginnya nggak bisa diatur")
-        #expect(CoolerFacts.placeWarning(hasLocation: true, link: .connected, current: nil)?.text == "Nyambung Wi-Fi dulu biar bisa milih")
+        let unnamed = CoolerFacts.placeWarning(hasLocation: true, link: .connected, current: nil)
+        #expect(unnamed?.text == "Berlaku sampai ganti jaringan" && unnamed?.asksLocation == false)
+    }
+
+    @Test func withoutAWiFiNameTheChoiceIsReadFromTheAir() {
+        #expect(CoolerFacts.chosenAir(place: nil, air: CoolerAir(source: .airConditioned, dewPointC: 18, lowestPlateC: 20)) == .airConditioned)
+        #expect(CoolerFacts.chosenAir(place: nil, air: .careful) == nil)
+        #expect(CoolerFacts.chosenAir(place: CoolerPlace(wifi: "Kafe", air: .weather), air: .careful) == nil)
+        #expect(CoolerFacts.chosenAir(place: CoolerPlace(wifi: "Kafe", air: .weather, isChosen: true), air: .careful) == .weather)
+    }
+
+    @Test func theDemoCoolerKeepsAChoiceWithoutAWiFiName() {
+        let cooler = DemoCooler()
+        cooler.currentPlace = nil
+        cooler.air = .careful
+        cooler.setAir(.airConditioned, wifi: nil)
+        #expect(cooler.air.source == .airConditioned && cooler.air.lowestPlateC == 20)
+        cooler.setAir(nil, wifi: nil)
+        #expect(cooler.air.source == .weather && cooler.air.lowestPlateC == 29)
     }
 
     @Test func changedRulesStayADraftUntilTheyAreUsed() {

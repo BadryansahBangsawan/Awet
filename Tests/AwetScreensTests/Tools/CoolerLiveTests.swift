@@ -206,4 +206,20 @@ struct CoolerLiveTests {
         #expect(stage.cooler.airs == [.weather] && stage.cooler.airNames == ["Kampus"])
         stage.window.close()
     }
+
+    /// On Tempat (the three choices under the hero) and in the place menu.
+    @Test(arguments: [true, false]) func withoutAWiFiNameAndPermissionTheAirCanStillBeChosen(_ onTempat: Bool) async {
+        let stage = Stage()
+        stage.cooler.forgetLocationPermission()
+        if onTempat { stage.model.open(.places) }
+        await stage.rest()
+        if onTempat {
+            await stage.click(283, 344)
+        } else {
+            await stage.click(721, 342)
+            await stage.click(630, 414)
+        }
+        #expect(stage.cooler.airs == [.airConditioned] && stage.cooler.airNames == [nil])
+        stage.window.close()
+    }
 }

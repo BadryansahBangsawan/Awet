@@ -19,7 +19,6 @@ struct CoolerPlacesPage: View {
                 ) { choice in
                     cooler.setAir(choice == "ac" ? .airConditioned : choice == "cuaca" ? .weather : nil, wifi: nil)
                 }
-                .disabled(cooler.currentPlace == nil)
                 Spacer(minLength: 0)
                 if CoolerFacts.showsWeatherSource(
                     current: cooler.currentPlace, places: cooler.places, air: cooler.air, outside: cooler.outsideDewPointC) {
@@ -32,9 +31,12 @@ struct CoolerPlacesPage: View {
         .frame(width: roomSize.width, height: roomSize.height, alignment: .top)
     }
 
-    private var selected: String? {
-        guard let place = services.cooler.currentPlace else { return nil }
-        return !place.isChosen ? "auto" : place.air == .airConditioned ? "ac" : "cuaca"
+    private var selected: String {
+        switch CoolerFacts.chosenAir(place: services.cooler.currentPlace, air: services.cooler.air) {
+        case .airConditioned: "ac"
+        case .weather: "cuaca"
+        case nil: "auto"
+        }
     }
 
     private var hero: some View {
@@ -54,7 +56,7 @@ struct CoolerPlacesPage: View {
             .offset(x: 32, y: (height - 180) / 2)
             .accessibilityElement(children: .contain)
             HStack(spacing: 26) {
-                DewVessel(dew: CoolerFacts.roomDewPointC, icon: .airVent, name: t("Embun ruang AC"), height: height - 100)
+                DewVessel(dew: CoolerAir.acDewPointC, icon: .airVent, name: t("Embun ruang AC"), height: height - 100)
                 DewVessel(dew: cooler.outsideDewPointC, icon: .cloudSun, name: t("Embun di luar"), height: height - 100)
             }
             .offset(x: roomSize.width - 300, y: 26)
@@ -173,7 +175,7 @@ struct CoolerPlaceCard: View {
             Text(wifi).font(.awet(15)).foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle)
                 .padding(.horizontal, 10).frame(height: 30)
                 .accessibilityAddTraits(.isHeader)
-            CoolerAirRows(chosen: chosen, isEnabled: true) { air in
+            CoolerAirRows(chosen: chosen) { air in
                 cooler.setAir(air, wifi: wifi)
                 close()
             }

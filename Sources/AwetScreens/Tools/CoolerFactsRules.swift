@@ -34,16 +34,18 @@ extension CoolerFacts {
     }
 
     static func chargerLine(_ rules: CoolerRules) -> String { rules.runsOnBattery ? t("Tetap jalan") : t("Dingin mati") }
+    /// The choice that is on, nil for Otomatis. Without a Wi-Fi name only the air itself tells.
+    static func chosenAir(place: CoolerPlace?, air: CoolerAir) -> CoolerPlace.Air? {
+        guard let place else { return air.source == .airConditioned ? .airConditioned : nil }
+        return place.isChosen ? place.air : nil
+    }
     static func lightLine(_ rules: CoolerRules) -> String { rules.light ? t("Nyala") : t("Mati") }
 
-    /// The dew point of the air conditioned room the spec assumes, and the plate that follows from it.
-    static let roomDewPointC = 18.0
-
-    /// The coldest the plate may get at a place of this air; nil while the weather is not known.
-    static func lowestPlate(_ air: CoolerPlace.Air, outside: Double?) -> Double? {
+    /// The coldest the plate may get at a place of this air: without weather a weather place really gets the careful limit.
+    static func lowestPlate(_ air: CoolerPlace.Air, outside: Double?) -> Double {
         switch air {
-        case .airConditioned: roomDewPointC + 2
-        case .weather: outside.map { min(35, max(10, $0 + 2)) }
+        case .airConditioned: CoolerAir.airConditionedRoom.lowestPlateC
+        case .weather: outside.map(CoolerAir.lowestPlate) ?? CoolerAir.carefulPlateC
         }
     }
 
@@ -51,11 +53,12 @@ extension CoolerFacts {
         outside != nil || places.contains { $0.air == .weather } || usesWeather(place: current, air: air)
     }
 
-    /// The one thing missing on the places page.
+    /// The one thing to say on the places page. Without a Wi-Fi name a choice lasts until the network changes.
     static func placeWarning(hasLocation: Bool, link: CoolerLink, current: CoolerPlace?) -> Note? {
-        if !hasLocation { return Note(text: t("Tanpa izin lokasi, Wi-Fi nggak kebaca"), icon: .mapPin, asksLocation: true) }
+        let untilChange = t("Berlaku sampai ganti jaringan")
+        if !hasLocation { return Note(text: untilChange, icon: .mapPin, asksLocation: true) }
         if link == .guardFailed { return Note(text: t("Pendinginnya nggak bisa diatur"), icon: .triangleAlert) }
-        return current == nil ? Note(text: t("Nyambung Wi-Fi dulu biar bisa milih"), icon: .wifi) : nil
+        return current == nil ? Note(text: untilChange, icon: .wifi) : nil
     }
 
     /// A hotspot gets a phone instead of the Wi-Fi mark.
