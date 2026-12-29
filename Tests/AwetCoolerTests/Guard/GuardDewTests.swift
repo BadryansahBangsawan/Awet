@@ -77,7 +77,8 @@ struct GuardDewTests {
         #expect(warm.report.holds == [.dew])
         let near = Rig(plate: Double(limit) + 12)
         near.say(.level(5), limit: asked)
-        near.run(60)
+        // The first fall is quick and stops early. The slow ones after it get nearer.
+        near.run(240)
         #expect((near.plates.min() ?? 0) >= limit)
         #expect((near.plates.min() ?? 99) <= limit + 6)
     }
@@ -134,6 +135,91 @@ struct GuardDewTests {
     @Test func aSuddenFallCountsMoreThanTheAverage() {
         #expect(!lastCommands([30, 30, 30, 30], watts: 40).contains(.write(.fanOnly(true))))
         #expect(lastCommands([30, 30, 30, 26], watts: 40).contains(.write(.fanOnly(true))))
+    }
+
+    /// Up again a level at a time, half a minute apart. Down at once.
+    @Test func afterTheLimitItClimbsSlowly() {
+        let rig = Rig.cooling(5, plate: 45)
+        rig.run(30) { rig.report.output == .fanOnly }
+        let stopped = rig.now
+        #expect(rig.report.holds == [.dew])
+        rig.run(29)
+        #expect(rig.report.output == .fanOnly && rig.report.holds == [.dew] && (rig.report.reading?.plateC ?? 0) > 35)
+        rig.run(3) { rig.report.output == .level(1) }
+        #expect(rig.report.output == .level(1) && rig.now - stopped >= 29.9)
+        rig.run(29)
+        #expect(rig.report.output == .level(1))
+        rig.run(3)
+        #expect(rig.report.output == .level(2))
+        rig.say(.level(5), limit: 40)
+        #expect(rig.report.output == .fanOnly)
+        // Level 2 was too much there: only level 1 for ten minutes. (The limit is low again, so that there is room.)
+        rig.say(.level(5), limit: 10)
+        rig.run(35)
+        #expect(rig.report.output == .level(1))
+        rig.run(35)
+        #expect(rig.report.output != .level(2) && rig.report.holds == [.dew])
+    }
+
+    /// A Mac at 45 degrees, "Maksimal", 5 to 15 minutes after the start, seen from the cooler: the plate settles between them.
+    private func use(limit: Double, wattsPerDegree: Double) -> (watts: Double, startsAMinute: Double, lowest: Double) {
+        var core = GuardCore.alone(), now = 0.0, plate = 36.0, level = 0, isFan = false, isTurning = false
+        var pending: [(at: Double, command: CoolerCommand)] = [], events: [(at: Double, event: GuardEvent)] = []
+        var energy = 0.0, starts = 0, lowest = 99.0, number = 0, nextOrder = 0.0, wasCooling = false
+        let id = UUID()
+        while now < 900 {
+            if now >= nextOrder {
+                number += 1
+                nextOrder = now + 2
+                events.append((now, .order(GuardOrder(number: number, output: .level(5), lowestPlateC: limit, cooler: id))))
+            }
+            if let next = core.nextTick, next <= now { events.append((now, .tick)) }
+            let ripe = events.filter { $0.at <= now }
+            events.removeAll { $0.at <= now }
+            for item in ripe {
+                for action in core.handleAndMark(item.event, at: now) {
+                    switch action {
+                    case .open: events.append((now, .radio(.on)))
+                    case .connect: events.append((now, .ready))
+                    case .write(.askReading):
+                        let reading = CoolerReading(
+                            date: Date(), plateC: Int(plate.rounded(.down)), hotC: 40, rpm: isTurning ? 3400 : 0,
+                            watts: isFan ? 2 : level == 0 ? 0 : CoolerOutput.watts[level - 1])
+                        events.append((now + 0.05, .reading(reading)))
+                    case .write(let command): pending.append((now + 0.7, command))
+                    default: break
+                    }
+                }
+            }
+            for item in pending where item.at <= now {
+                switch item.command {
+                case .off: (level, isFan, isTurning) = (0, false, false)
+                case .fanOnly(let isOn): isFan = isOn
+                case .level(let new): if !isFan { (level, isTurning) = (new, true) }
+                default: break
+                }
+            }
+            pending.removeAll { $0.at <= now }
+            let watts = isFan || level == 0 ? 0 : Double(CoolerOutput.watts[level - 1])
+            plate += (wattsPerDegree * (45 - plate) - watts) / 20 * 0.05
+            now += 0.05
+            if now > 300 {
+                energy += watts * 0.05
+                lowest = min(lowest, plate)
+                if watts > 0, !wasCooling { starts += 1 }
+            }
+            wasCooling = watts > 0
+        }
+        return (energy / 600, Double(starts) / 10, lowest)
+    }
+
+    /// Switching all the time wears the Peltier and is heard.
+    @Test(arguments: [(20, 1), (20, 2), (20, 3), (29, 1), (29, 2), (29, 3)] as [(Double, Double)])
+    func itCoolsWithoutSwitchingAllTheTime(_ limit: Double, _ wattsPerDegree: Double) {
+        let use = use(limit: limit, wattsPerDegree: wattsPerDegree)
+        #expect(use.startsAMinute <= 0.2 && use.lowest >= limit)
+        // At 29 degrees level 2 would hold the plate a hair above the limit: too near.
+        #expect(use.watts >= 0.45 * min(40, wattsPerDegree * (45 - limit)))
     }
 
     /// The plate itself, not only what was read, when two writes in a row are lost at any moment.

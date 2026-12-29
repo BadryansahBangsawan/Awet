@@ -87,6 +87,10 @@ struct GuardCore {
     static let startShows: TimeInterval = 2
     /// Between two tries: 2 seconds, or every reading when it is urgent. A little less, because readings do not come to the millisecond.
     static let levelPause: TimeInterval = 1.8
+    /// After the plate came too near to the limit: for so long only a level up at a time, `climbPause` apart, and not to the level that
+    /// brought it there. Going up and down all the time wears the Peltier and is heard. Down is never delayed.
+    static let dewMemory: TimeInterval = 600
+    static let climbPause: TimeInterval = 30
     static let hurriedPause: TimeInterval = 0.8
     static let turningRpm = 1000
     static let coolingWatts = 5
@@ -149,6 +153,9 @@ struct GuardCore {
     private var levelBefore: Int?
     private var lightTold: Bool?
     private var hasNoEffect = false
+    /// The dew limit last took this level back.
+    private var dewDrop: (at: TimeInterval, level: Int)?
+    private var levelChangedAt = -TimeInterval.infinity
     private var fanFails = false
     private var isOffChecked = false
     /// True from the first command that starts something until 0 W was read, over the end of a guard.
@@ -452,11 +459,22 @@ struct GuardCore {
         if isDewNear(now) || running == 0 && room < Self.dewReturn { return (fan, [.dew]) }
         let safe = (1...5).last { Double(CoolerOutput.level($0).expectedWatts) * Self.roomPerWatt <= room } ?? 1
         let level = min(wanted, max(safe, running))
-        return (.level(level), level < wanted ? [.dew] : [])
+        guard let dewDrop, now - dewDrop.at < Self.dewMemory else { return (.level(level), level < wanted ? [.dew] : []) }
+        let present = toldLevel, isTime = now - levelChangedAt >= Self.climbPause
+        let next = min(level, isTime && present + 1 < max(dewDrop.level, 2) ? present + 1 : present)
+        return next < 1 ? (fan, [.dew]) : (.level(next), next < wanted ? [.dew] : [])
     }
 
     /// 0 for fan only, off and not known.
     private var toldLevel: Int { if case .level(let level) = told { level } else { 0 } }
+
+    private mutating func noteLevel(_ target: CoolerOutput, isHeld: Bool, _ now: TimeInterval) {
+        var new = 0
+        if case .level(let level) = target { new = level }
+        guard new != toldLevel else { return }
+        levelChangedAt = now
+        if new == 0, isHeld { dewDrop = (now, toldLevel) }
+    }
 
     /// Whether the plate is at the limit, or gets there soon if it goes on falling like this.
     private func isDewNear(_ now: TimeInterval) -> Bool {
@@ -493,6 +511,7 @@ struct GuardCore {
             target = .off
             why = [.noEffect]
         }
+        noteLevel(target, isHeld: why.contains(.dew), now)
         switch target {
         case .off: driveOff(now)
         case .fanOnly: driveFan(now, isHurried: why.contains(.dew))
