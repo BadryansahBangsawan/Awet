@@ -225,6 +225,20 @@ struct LiveCoolerServiceTests {
         #expect(!bench.mac.isTicking && bench.guards.runs.count == 1)
     }
 
+    /// The first word after a lost link has no reading yet, and still the level from before it.
+    @Test func aCoolerThatComesBackAfterOffGoesOffAndDoesNotDryFirst() throws {
+        let bench = Bench(mode: .maximum)
+        bench.pass(3)
+        (bench.link, bench.mayRun, bench.isMarked) = (.reconnecting, true, true)
+        bench.pass(1)
+        bench.service.setMode(.off)
+        bench.pass(130)
+        #expect(bench.guards.order.letsGo)
+        bench.guards.last.report(GuardReport(
+            number: bench.guards.order.number, link: .connected, cooler: bench.id, output: .level(5), mayRun: true))
+        #expect(bench.guards.order.letsGo && bench.guards.order.output == .off)
+    }
+
     @Test func afterTenMinutesWithoutALinkTheGuardIsLeftAndTheWarningStays() {
         let bench = Bench()
         bench.pass(3)

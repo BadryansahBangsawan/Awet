@@ -183,7 +183,8 @@ public final class LiveCoolerService: CoolerService {
     }
 
     private var isCooling: Bool {
-        if link == .connected, case .level = output { return true }
+        // Without a reading the level is from before a lost link.
+        if link == .connected, reading != nil, case .level = output { return true }
         return false
     }
 
