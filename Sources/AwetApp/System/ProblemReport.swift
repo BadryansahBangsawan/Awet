@@ -1,4 +1,5 @@
 import AppKit
+import AwetCooler
 import AwetCore
 import Foundation
 
@@ -96,6 +97,7 @@ struct ProblemReport {
             "cooler: \(cooler.isKnown ? "known" : "not known"), link \(cooler.link.rawValue), mode \(cooler.mode.rawValue), "
                 + "guard failed \(cooler.link == .guardFailed)",
             "cooler reading: \(reading ?? "none"), output \(output), holds \(cooler.holds.isEmpty ? "none" : cooler.holds.map(\.rawValue).joined(separator: ", "))",
+            "cooler may run: \((cooler as? LiveCoolerService)?.mayRun ?? cooler.holds.contains(.outOfReach))",
             "cooler air: \(source), lowest plate \(Int(cooler.air.lowestPlateC.rounded()))",
         ]
     }

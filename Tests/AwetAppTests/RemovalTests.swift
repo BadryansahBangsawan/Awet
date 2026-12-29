@@ -11,6 +11,7 @@ private final class FakeMac {
     var login = true
     var present: Set<String> = ["Library/Caches/com.awet.app", "Library/Application Support/Awet", "Library/Application Support/OtherApp"]
     var failing: String?
+    var coolerIsGone = true
     let home = URL(fileURLWithPath: "/fake/home")
 
     private func name(_ url: URL) -> String { String(url.path.dropFirst(home.path.count + 1)) }
@@ -25,7 +26,8 @@ private final class FakeMac {
             },
             opensAtLogin: { self.login },
             removeLoginItem: { self.steps.append("login") },
-            stopCooler: { self.steps.append("cooler") },
+            stopCooler: { self.steps.append("cooler"); return self.coolerIsGone },
+            resumeCooler: { self.steps.append("resume") },
             stopWork: { self.steps.append("stop") },
             home: home,
             app: URL(fileURLWithPath: "/fake/Awet.app"),
@@ -65,6 +67,18 @@ struct RemovalTests {
         mac.login = false
         try await mac.removal.run()
         #expect(mac.steps.first == "cooler")
+    }
+
+    @Test func aCoolerOutOfReachIsToldOnceAndTheNextTryGoesOn() async throws {
+        let mac = FakeMac()
+        mac.coolerIsGone = false
+        let removal = mac.removal
+        let error = await #expect(throws: SettingsHookError.self) { try await removal.run() }
+        #expect(error?.errorDescription == "Pendinginnya nggak kejangkau. Cabut dayanya, terus copot Awet lagi.")
+        #expect(mac.steps == ["helper", "login", "cooler", "resume"])
+        mac.steps = []
+        try await removal.run()
+        #expect(mac.steps.prefix(3) == ["login", "cooler", "stop"] && mac.steps.last == "quit")
     }
 
     @Test func aFileThatCannotGoKeepsTheApp() async {

@@ -74,6 +74,14 @@ struct CoolerCompositionTests {
         }
     }
 
+    @Test func aCoolerOutOfReachAlwaysReachesTheMac() {
+        for (attended, on, notifications) in [(true, true, true), (false, false, false), (true, false, false)] {
+            let result = told(.outOfReach, attended: attended, switchOn: on, notifications: notifications)
+            #expect(result.companion.map(\.title) == ["Koneksi ke pendingin putus"])
+            #expect(result.mac.map(\.body) == ["Koneksi ke pendingin putus. Cabut dayanya kalau masih dingin."])
+        }
+    }
+
     /// Quitting while it cools asks nothing and waits for nothing: the guard turns the cooler off by itself.
     @Test func quittingDoesNotHoldTheAppBack() {
         let services = Demo.services()

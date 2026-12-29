@@ -46,9 +46,12 @@ struct ProblemReportTests {
         #expect(text.contains("cooler air: air conditioned, lowest plate 20"))
         #expect(!cooler.places.isEmpty)
         for place in cooler.places { #expect(!text.contains(place.wifi), "\(place.wifi)") }
+        #expect(text.contains("cooler may run: false"))
         cooler.link = .guardFailed
+        cooler.holds = [.outOfReach]
         cooler.reading = nil
         let failed = await ProblemReport(services: services, crashFolder: try folder()).text()
+        #expect(failed.contains("cooler may run: true"))
         #expect(failed.contains("guard failed true") && failed.contains("cooler reading: none"))
     }
 

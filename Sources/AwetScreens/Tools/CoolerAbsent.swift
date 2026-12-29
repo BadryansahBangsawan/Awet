@@ -8,7 +8,10 @@ struct CoolerAbsent: View {
     let size: CGSize
     @Environment(\.services) private var services: AppServices
 
-    private var hasTips: Bool { screen == .notFound || screen == .searching || screen == .reconnecting }
+    /// It was running when the connection was lost.
+    private var mayRun: Bool { services.cooler.holds.contains(.outOfReach) }
+    /// "Switch it on" is no advice for a cooler that has to be unplugged.
+    private var hasTips: Bool { !mayRun && (screen == .notFound || screen == .searching || screen == .reconnecting) }
 
     var body: some View {
         let card = CGSize(width: size.width, height: hasTips ? size.height - 274 : size.height)
@@ -19,6 +22,7 @@ struct CoolerAbsent: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(width: 340, alignment: .leading)
                     action
+                    if mayRun { warning }
                 }
                 .offset(x: 32, y: 44)
             }
@@ -47,6 +51,17 @@ struct CoolerAbsent: View {
         case .reconnecting: Spinner(size: 28, color: .onTank2)
         case .page: EmptyView()
         }
+    }
+
+    /// Nobody can turn it off from here.
+    private var warning: some View {
+        HStack(spacing: 8) {
+            Icon(.triangleAlert, size: 18, color: .float)
+            Text(t("Nggak kejangkau, cabut dayanya kalau masih dingin")).font(.awet(14)).foregroundStyle(Color.onTank)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(width: 340, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private var tips: some View {
