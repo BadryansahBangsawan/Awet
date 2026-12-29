@@ -251,6 +251,7 @@ struct CompanionTarget: Equatable {
             case .cleanup?: "clean"
             case .apps?: "installed"
             case .mac?: "performance"
+            case .tools?: "cooler"
             case .settings?: "main"
             case .summary?, .setup?, nil: nil
             }
