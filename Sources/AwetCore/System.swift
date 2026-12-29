@@ -7,17 +7,20 @@ public struct SystemVitals: Sendable, Equatable {
     public var gpu: Double?
     public var memoryUsedBytes: Int64
     public var memoryTotalBytes: Int64
+    /// The battery's, not the chip's.
     public var temperatureC: Double?
+    public var chip: ChipTemperature?
     public var systemWatts: Double?
     public init(
         cpu: Double, gpu: Double? = nil, memoryUsedBytes: Int64, memoryTotalBytes: Int64, temperatureC: Double? = nil,
-        systemWatts: Double? = nil
+        systemWatts: Double? = nil, chip: ChipTemperature? = nil
     ) {
         self.cpu = cpu
         self.gpu = gpu
         self.memoryUsedBytes = memoryUsedBytes
         self.memoryTotalBytes = memoryTotalBytes
         self.temperatureC = temperatureC
+        self.chip = chip
         self.systemWatts = systemWatts
     }
 }

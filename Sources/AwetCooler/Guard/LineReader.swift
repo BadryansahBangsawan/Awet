@@ -1,21 +1,22 @@
 import Foundation
 
-/// Cuts what comes through a pipe into lines, also when one comes in pieces.
+/// Puts lines together that a pipe hands over in pieces. Awet and the guard both read with it.
 struct LineReader {
-    /// An order has a few hundred bytes. More without an end is no order.
-    private static let longest = 16_384
+    /// No order and no report is near this long. Without an end the bytes would pile up.
+    static let longest = 65_536
+
     private var rest = Data()
 
-    mutating func take(_ data: Data) -> [Data] {
+    mutating func feed(_ data: Data) -> [Data] {
         rest.append(data)
-        var lines = rest.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).map { Data($0) }
-        rest = lines.removeLast()
+        var parts = rest.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
+        rest = Data(parts.removeLast())
         if rest.count > Self.longest { rest = Data() }
-        return lines.filter { !$0.isEmpty }
+        return parts.filter { !$0.isEmpty }.map { Data($0) }
     }
 
     /// The orders in it. A broken line is skipped and is no sign of life.
     mutating func orders(in data: Data) -> [GuardOrder] {
-        take(data).compactMap { try? JSONDecoder().decode(GuardOrder.self, from: $0) }
+        feed(data).compactMap { try? JSONDecoder().decode(GuardOrder.self, from: $0) }
     }
 }

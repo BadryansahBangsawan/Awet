@@ -42,6 +42,8 @@ enum LiveActivity: Equatable {
     case timer
     case song(Track)
     case awake
+    /// The cooler cools; the chip's temperature in whole degrees.
+    case cooling(Int)
 }
 
 /// The tabs left and right of the camera.
@@ -79,6 +81,7 @@ extension IslandTab {
         case .page(.notifications), .page(.calendar), .page(.downloads), .page(.sound), .page(.clipboard), .page(.notes), .page(.capture), .page(.files), .page(.watch), .page(.accessories): CGSize(width: 580, height: 218)
         case .page(.tools): CGSize(width: 580, height: 172)
         case .page(.setups): CGSize(width: 620, height: 204)
+        case .page(.cooler): CGSize(width: 520, height: 204)
         case .page(.camera): CGSize(width: 460, height: CameraPage.height + 44)
         case .all: CGSize(width: 620, height: 134 + 108 * CGFloat(AllPage.rows(pages) - 1))
         }

@@ -40,11 +40,8 @@ enum SMCEncoding {
 }
 
 enum SMCHardware {
-    static let temperatureKeys = [
-        "TB0T",
-        "Tp01", "Tp05", "Tp09", "Tp0D", "Tp0f", "Tp0j",
-        "Tp0T", "Tp1T", "Tp2T", "Tp3T", "Tp4T", "Tp5T", "Tp6T", "Tp7T", "Tp8T", "Tp9T"
-    ]
+    /// The battery's own sensor. The chip has its own reader, `LiveChipThermometer`.
+    static let temperatureKeys = ["TB0T"]
 
     static func read() -> (temperature: Double?, watts: Double?) {
         guard let smc = AppleSMC() else { return (nil, nil) }
@@ -72,11 +69,19 @@ final class AppleSMC {
     private static let dataTypeOffset = 32
     private static let resultOffset = 40
     private static let commandOffset = 42
+    private static let indexOffset = 44
     private static let bytesOffset = 48
-    private static let readKeyCommand: UInt8 = 5
-    private static let keyInfoCommand: UInt8 = 9
+
+    /// The commands Awet sends, all of them reads. Numbers as in `smc.h` of smcFanControl; 6 writes and is not here.
+    enum Command: UInt8, CaseIterable {
+        case readKey = 5
+        case keyAtIndex = 8
+        case keyInfo = 9
+    }
 
     private let connection: io_connect_t
+    /// Size and type of a key never change, and asking for them again would double the cost of every read.
+    private var infos: [UInt32: (size: UInt32, type: UInt32)] = [:]
 
     init?() {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
@@ -93,14 +98,23 @@ final class AppleSMC {
 
     func read(_ key: String) -> SMCValue? {
         let code = SMCEncoding.fourCC(key)
-        guard let info = call(key: code, command: Self.keyInfoCommand, dataSize: 0),
-              let size = info.dataSize, let type = info.dataType, (1...32).contains(size)
-        else { return nil }
-        guard let output = call(key: code, command: Self.readKeyCommand, dataSize: size)
+        if infos[code] == nil, let info = call(key: code, command: .keyInfo, dataSize: 0),
+           let size = info.dataSize, let type = info.dataType, (1...32).contains(size) {
+            infos[code] = (size, type)
+        }
+        guard let (size, type) = infos[code] else { return nil }
+        guard let output = call(key: code, command: .readKey, dataSize: size)
         else { return nil }
         let end = Self.bytesOffset + Int(size)
         guard output.buffer.count >= end else { return nil }
         return SMCValue(type: type, bytes: Array(output.buffer[Self.bytesOffset..<end]))
+    }
+
+    /// The name of the key at a place in the SMC's list, which holds `#KEY` of them.
+    func key(at index: Int) -> String? {
+        guard let output = exchange(Self.request(key: 0, command: .keyAtIndex, dataSize: 0, index: UInt32(index))) else { return nil }
+        let code = Self.read(output, at: Self.keyOffset)
+        return String(bytes: (0..<4).map { UInt8(truncatingIfNeeded: code >> (8 * (3 - $0))) }, encoding: .ascii)
     }
 
     private struct Reply {
@@ -109,11 +123,23 @@ final class AppleSMC {
         var buffer: [UInt8]
     }
 
-    private func call(key: UInt32, command: UInt8, dataSize: UInt32) -> Reply? {
-        var input = [UInt8](repeating: 0, count: Self.totalSize)
-        Self.write(key, into: &input, at: Self.keyOffset)
-        Self.write(dataSize, into: &input, at: Self.dataSizeOffset)
-        input[Self.commandOffset] = command
+    static func request(key: UInt32, command: Command, dataSize: UInt32, index: UInt32 = 0) -> [UInt8] {
+        var input = [UInt8](repeating: 0, count: totalSize)
+        write(key, into: &input, at: keyOffset)
+        write(dataSize, into: &input, at: dataSizeOffset)
+        write(index, into: &input, at: indexOffset)
+        input[commandOffset] = command.rawValue
+        return input
+    }
+
+    private func call(key: UInt32, command: Command, dataSize: UInt32) -> Reply? {
+        guard let output = exchange(Self.request(key: key, command: command, dataSize: dataSize)) else { return nil }
+        let size = Self.read(output, at: Self.dataSizeOffset)
+        let type = Self.read(output, at: Self.dataTypeOffset)
+        return Reply(dataSize: size, dataType: type, buffer: output)
+    }
+
+    private func exchange(_ input: [UInt8]) -> [UInt8]? {
         var output = [UInt8](repeating: 0, count: Self.totalSize)
         var outputSize = Self.totalSize
         let result = input.withUnsafeBytes { inputBytes in
@@ -125,9 +151,7 @@ final class AppleSMC {
             }
         }
         guard result == KERN_SUCCESS, outputSize == Self.totalSize, output[Self.resultOffset] == 0 else { return nil }
-        let size = Self.read(output, at: Self.dataSizeOffset)
-        let type = Self.read(output, at: Self.dataTypeOffset)
-        return Reply(dataSize: size, dataType: type, buffer: output)
+        return output
     }
 
     private static func write(_ value: UInt32, into buffer: inout [UInt8], at offset: Int) {

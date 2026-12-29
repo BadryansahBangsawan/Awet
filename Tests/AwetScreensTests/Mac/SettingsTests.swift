@@ -105,7 +105,8 @@ struct SettingsActionTests {
     }
 
     @Test func onlyBuiltIslandPagesAreOffered() {
-        #expect(IslandPagesPage.shown(IslandPage.available) == [
+        #expect(IslandPagesPage.shown(IslandPage.available, coolerKnown: true).last == .cooler)
+        #expect(IslandPagesPage.shown(IslandPage.available, coolerKnown: false) == [
             .agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound,
             .clipboard, .notes, .camera, .capture, .files, .controls, .tools, .watch, .setups, .accessories,
         ])

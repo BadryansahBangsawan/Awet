@@ -43,6 +43,7 @@ struct OpenView: View {
         case .page(.watch): WatchPage(model: model)
         case .page(.setups): SetupsPage(model: model)
         case .page(.accessories): AccessoriesPage(model: model)
+        case .page(.cooler): CoolerIslandPage(model: model)
         case .page(.notifications): NotificationsPage(model: model)
         case .all: AllPage(model: model)
         }
@@ -158,6 +159,7 @@ extension IslandPage {
         case .watch: t("Pantau")
         case .setups: t("Setup")
         case .accessories: t("Aksesori")
+        case .cooler: t("Pendingin")
         }
     }
 }

@@ -74,6 +74,13 @@ public final class CompanionController {
         return true
     }
 
+    /// Says news of the cooler. False when nothing is there to say it.
+    public func tell(_ news: CoolerNews) -> Bool {
+        guard isAttended else { return false }
+        deliver([.cooler(news)])
+        return true
+    }
+
     /// Says that the battery gets nothing although the Mac is plugged in. False when nothing is there to say it.
     public func tellTapClosed(percent: Int) -> Bool {
         guard isAttended else { return false }
@@ -127,7 +134,7 @@ public final class CompanionController {
     private func observe() {
         withObservationTracking {
             _ = CompanionFacts(services)
-            _ = (services.setups.offers, services.setups.setups, services.storage.ejection)
+            _ = (services.setups.offers, services.setups.setups, services.storage.ejection, services.cooler.isKnown)
             let p = services.preferences
             _ = (p.placement, p.islandPages, p.mascotID, p.mascotSize)
             _ = (p.islandPresence, p.islandRest, p.islandOnAllScreens, p.islandTellsSongs, p.islandTellsVolume)
@@ -142,6 +149,7 @@ public final class CompanionController {
 
     private func apply() {
         let preferences = services.preferences
+        if services.cooler.isKnown { preferences.coolerFound() }
         let placement = preferences.placement
         setAgents(placement != .off && preferences.islandPages.contains(.agent))
         if placement == .both || placement == .island { openIsland() } else {

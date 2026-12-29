@@ -67,7 +67,8 @@ struct IslandBehaviourPage: View {
     }
 
     private var rest: some View {
-        row(t("Isinya pas ketutup"), preferences.islandRest == .live ? t("Timer, lagu, atau Melek terus") : t("Sisa jatah AI yang lagi dipakai")) {
+        let going = services.cooler.isKnown ? t("Timer, lagu, pendingin, atau Melek terus") : t("Timer, lagu, atau Melek terus")
+        return row(t("Isinya pas ketutup"), preferences.islandRest == .live ? going : t("Sisa jatah AI yang lagi dipakai")) {
             ChoiceBar(
                 [.init(IslandRest.agent, t("Jatah AI")), .init(.live, t("Yang lagi jalan"))],
                 selection: Binding(get: { preferences.islandRest }, set: { preferences.islandRest = $0 }))

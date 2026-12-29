@@ -195,7 +195,7 @@ struct GuardOffTests {
         #expect(lines.orders(in: Data("{\"number\": 3, \"outp\n\n".utf8) + good.prefix(20)).isEmpty)
         #expect(lines.orders(in: good.dropFirst(20)).isEmpty)
         #expect(lines.orders(in: Data("\nnonsense\n".utf8)) == [order])
-        #expect(lines.orders(in: Data(repeating: 65, count: 40_000)).isEmpty)
+        #expect(lines.orders(in: Data(repeating: 65, count: 70_000)).isEmpty)
         #expect(lines.orders(in: good + Data("\n".utf8)) == [order])
     }
 
