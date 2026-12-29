@@ -2,13 +2,10 @@ import AwetCore
 import Foundation
 
 enum AirMath {
-    /// The plate stays this far above the dew point.
-    static let margin = 2.0
-
     /// nil when the dew point cannot be true.
     static func lowestPlate(dewPointC: Double) -> Double? {
         guard dewPointC.isFinite, (-40...35).contains(dewPointC) else { return nil }
-        return min(max(dewPointC + margin, GuardTalk.coldestLimit), 35)
+        return CoolerAir.lowestPlate(dewPointC: dewPointC)
     }
 
     /// Magnus formula over water with b = 17.62 and c = 243.12 (Sonntag 1990, as in the WMO Guide to Instruments and
@@ -19,11 +16,7 @@ enum AirMath {
         return c * gamma / (b - gamma)
     }
 
-    /// A room with AC is taken as 25 degrees and 65 %.
-    static let airConditioned: CoolerAir = {
-        let dew = dewPoint(celsius: 25, humidity: 65).rounded()
-        return CoolerAir(source: .airConditioned, dewPointC: dew, roomC: 25, lowestPlateC: dew + margin)
-    }()
+    static let airConditioned = CoolerAir.airConditionedRoom
 }
 
 /// A place rounded to 0.1 degrees, about 11 km: all the weather service is told.

@@ -107,8 +107,24 @@ public struct CoolerAir: Sendable, Equatable {
         self.roomC = roomC
         self.lowestPlateC = lowestPlateC
     }
+    /// The plate stays this far above the dew point.
+    public static let plateMarginC = 2.0
+    /// The lowest plate is never told colder or warmer than this.
+    public static let plateLimitsC: ClosedRange<Double> = 10...35
     /// The dew point of the wettest air people live in, plus the margin.
-    public static let careful = CoolerAir(source: .unknown, dewPointC: nil, lowestPlateC: 29)
+    public static let carefulPlateC = 29.0
+    public static let careful = CoolerAir(source: .unknown, dewPointC: nil, lowestPlateC: carefulPlateC)
+
+    /// A room with AC is taken as 25 degrees and 65 %, which is a dew point of 18.
+    public static let acRoomC = 25.0
+    public static let acHumidity = 65.0
+    public static let acDewPointC = 18.0
+    public static let airConditionedRoom = CoolerAir(
+        source: .airConditioned, dewPointC: acDewPointC, roomC: acRoomC, lowestPlateC: lowestPlate(dewPointC: acDewPointC))
+
+    public static func lowestPlate(dewPointC: Double) -> Double {
+        min(max(dewPointC + plateMarginC, plateLimitsC.lowerBound), plateLimitsC.upperBound)
+    }
 }
 
 public struct CoolerRules: Codable, Sendable, Equatable {
