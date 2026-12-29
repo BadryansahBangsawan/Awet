@@ -10,8 +10,8 @@ protocol GuardRun: AnyObject {
 
 /// `awet-cooler` as a process. Everything about it happens on its own queue; what it says arrives on the main thread.
 final class GuardProgram: GuardRun, @unchecked Sendable {
-    /// The guard needs at most 20 seconds to turn the cooler off and quit.
-    private static let farewell: TimeInterval = 30
+    /// The guard tries for up to 5 minutes to reach a cooler that may still run.
+    private static let farewell: TimeInterval = 330
 
     private let queue = DispatchQueue(label: "com.awet.cooler.guard")
     private let process = Process()

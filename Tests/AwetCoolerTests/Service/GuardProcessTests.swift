@@ -143,8 +143,21 @@ struct GuardProcessTests {
         process.want(wish)
         #expect(guards.runs.count == 2 && !guards.order.letsGo)
         process.letGo()
-        pass(25)
-        #expect(guards.last.isClosed && !process.isRunning)
+        pass(1000)
+        #expect(!guards.last.isClosed && process.isLettingGo)
+    }
+
+    /// Reports that wait behind a stalled Awet are no silence.
+    @Test func aStallOfAwetIsNoSilenceOfTheGuard() {
+        process.want(wish)
+        pass(3)
+        time.now += 60
+        process.tick()
+        #expect(!guards.last.isKilled && guards.runs.count == 1)
+        pass(9, answers: false)
+        #expect(!guards.last.isKilled)
+        pass(1, answers: false)
+        #expect(guards.runs[0].isKilled)
     }
 
     @Test func stoppingOnlyEndsThePipe() {
@@ -278,6 +291,29 @@ struct GuardProgramTests {
         process.want(GuardOrder(number: 0, output: .level(2), lowestPlateC: 20))
         #expect(await wait { heard.reports.count == 2 })
         #expect(heard.reports.map(\.number) == [1, 2])
+        process.stop()
+    }
+
+    /// The main thread really stands still while the guard answers. Time runs twentyfold, so other tests hardly notice.
+    @Test func aBlockedMainThreadDoesNotCostAHealthyGuard() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let program = try write("while read -r order; do echo '\(try line(1_000_000))'; done")
+        let heard = heard, folder = folder
+        let start = ProcessInfo.processInfo.systemUptime
+        let process = GuardProcess(moment: { (ProcessInfo.processInfo.systemUptime - start) * 20 }) {
+            GuardProgram(program: program, folder: folder, onReport: $0, onEnd: $1)
+        }
+        var losses = 0
+        process.onLoss = { losses += 1 }
+        process.onReport = { heard.reports.append($0) }
+        process.want(GuardOrder(number: 0, output: .level(5), lowestPlateC: 20))
+        #expect(await wait { heard.reports.count == 1 })
+        process.want(GuardOrder(number: 0, output: .level(4), lowestPlateC: 20))
+        // First in the line after the stall, before the answer that comes meanwhile.
+        DispatchQueue.main.async { MainActor.assumeIsolated { process.tick() } }
+        Thread.sleep(forTimeInterval: 0.7)
+        #expect(await wait { heard.reports.count >= 2 })
+        #expect(losses == 0 && process.isRunning)
         process.stop()
     }
 

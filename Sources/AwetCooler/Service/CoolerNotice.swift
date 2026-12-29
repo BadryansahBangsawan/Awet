@@ -2,7 +2,7 @@ import Foundation
 
 /// What is worth telling the user although no page of the cooler is open.
 public enum CoolerNotice: Sendable, CaseIterable {
-    case dew, weakAdapter, guardFailed, chipUnreadable, noEffect
+    case outOfReach, dew, weakAdapter, guardFailed, chipUnreadable, noEffect
 }
 
 /// Each episode is told once, and the same kind not again for half an hour.
