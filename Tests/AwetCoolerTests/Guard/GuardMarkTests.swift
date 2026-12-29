@@ -22,7 +22,7 @@ struct GuardMarkTests {
         #expect(!rig.isMarked && !rig.report.mayRun)
         rig.say(.level(3))
         #expect(rig.isMarked && rig.report.mayRun)
-        let mark = try #require(rig.actions.firstIndex(of: .setMark)), start = try #require(rig.actions.firstIndex(of: .write(.level(3))))
+        let mark = try #require(rig.actions.firstIndex(of: .setMark(rig.id))), start = try #require(rig.actions.firstIndex(of: .write(.level(3))))
         #expect(mark < start)
         rig.run(10)
         rig.cooler.losesWrites = 2
@@ -32,7 +32,7 @@ struct GuardMarkTests {
         #expect(rig.isMarked)
         rig.run(5) { !rig.isMarked }
         #expect(!rig.isMarked && !rig.report.mayRun && rig.cooler.watts == 0)
-        #expect(rig.actions.filter { $0 == .setMark }.count == 1 && rig.actions.filter { $0 == .clearMark }.count == 1)
+        #expect(rig.marks.count == 1 && rig.actions.filter { $0 == .clearMark }.count == 1)
     }
 
     @Test func withoutTheMarkNothingStarts() {
@@ -43,7 +43,7 @@ struct GuardMarkTests {
         #expect(rig.commands.isEmpty)
         #expect(rig.report.holds == [.noEffect] && rig.report.output == .off && !rig.report.mayRun)
         // Not at every reading.
-        #expect((2...3).contains(rig.actions.filter { $0 == .setMark }.count))
+        #expect((2...3).contains(rig.marks.count))
         rig.canMark = true
         rig.run(12)
         #expect(rig.cooler.watts == 18 && rig.report.holds.isEmpty)
@@ -152,11 +152,82 @@ struct GuardMarkTests {
 
     /// Nothing to connect to: waiting five minutes would not help.
     @Test func aMarkWithoutAKnownCoolerEndsAtOnceAndStays() {
-        let rig = Rig(isMarked: true)
+        let rig = Rig(isMarked: true, markNames: false)
         rig.say(.off, letsGo: true, knows: false)
         #expect(rig.report.link == .notFound && rig.report.mayRun)
         rig.send(.awetGone)
         #expect(rig.actions.contains(.exit) && rig.isMarked)
+    }
+
+    // MARK: which cooler
+
+    /// Awet lost its settings, or said nothing at all before it ended.
+    @Test func theCoolerOfTheMarkIsTurnedOffWhateverTheOrdersName() {
+        for isAsked in [true, false] {
+            let rig = Rig(plate: 90, level: 5, isMarked: true)
+            #expect(rig.actions.contains(.open))
+            if isAsked { rig.say(.off, letsGo: true, knows: false) } else { rig.send(.awetGone) }
+            rig.run(10)
+            #expect(rig.cooler.watts == 0 && !rig.isMarked && rig.hasExited == !isAsked)
+        }
+    }
+
+    @Test func aMarkWithoutANameGetsOne() {
+        let rig = Rig(plate: 90, level: 5, isMarked: true, markNames: false)
+        // It will not go off, so the name has to be there for the next guard.
+        rig.cooler.ignoresCommands = true
+        rig.say(.off)
+        rig.run(4)
+        #expect(rig.isMarked && rig.markedCooler == rig.id && rig.marks.count == 1)
+    }
+
+    // MARK: unplugged
+
+    @Test func anUnpluggedCoolerIsNoLongerMissed() {
+        let rig = successor()
+        rig.run(12)
+        #expect(rig.report.holds == [.outOfReach])
+        rig.say(.level(5), unplugged: true)
+        #expect(!rig.report.mayRun && !rig.isMarked && rig.report.holds.isEmpty && rig.report.link == .reconnecting)
+        rig.run(60)
+        #expect(!rig.report.mayRun && rig.report.holds.isEmpty)
+        // It was not unplugged after all.
+        rig.isInReach = true
+        rig.run(2)
+        #expect(rig.report.mayRun && rig.isMarked && rig.cooler.watts > 0)
+        rig.loseLink()
+        rig.run(11)
+        #expect(rig.report.holds == [.outOfReach])
+    }
+
+    @Test func aCoolerWithALinkIsNotUnplugged() {
+        let rig = Rig.cooling(5, plate: 90)
+        rig.say(.level(5), unplugged: true)
+        #expect(rig.report.mayRun && rig.isMarked && !rig.actions.contains(.clearMark))
+    }
+
+    @Test func unpluggedWhileLettingGoEndsTheWait() {
+        let rig = successor()
+        rig.say(.off, letsGo: true)
+        rig.run(20)
+        #expect(rig.report.link == .reconnecting)
+        rig.say(.off, letsGo: true, unplugged: true)
+        #expect(rig.report.link == .idle && !rig.report.mayRun && !rig.isMarked && rig.report.holds.isEmpty)
+    }
+
+    /// Awet was started again while the old guard still looks for the cooler.
+    @Test func whileTheGuardBeforeLooksForItTheWarningStaysAndCanBeAnswered() {
+        let rig = Rig(isMarked: true, isAlone: false)
+        rig.core.isMarkedByOther = true
+        rig.say(.off, letsGo: true)
+        rig.run(9.8)
+        #expect(rig.report.mayRun && rig.report.holds.isEmpty)
+        rig.run(0.4)
+        #expect(rig.report.holds == [.outOfReach])
+        rig.say(.off, letsGo: true, unplugged: true)
+        #expect(rig.report.holds.isEmpty && !rig.report.mayRun && rig.isMarked)
+        rig.send(.alone(mayRun: true, cooler: rig.id))
+        #expect(rig.report.link == .idle && !rig.isMarked && !rig.actions.contains(.open))
     }
 
     // MARK: out of reach
@@ -193,12 +264,28 @@ struct GuardMarkTests {
 
     @Test func theFileIsWrittenAndTakenAway() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "awet-mark-\(UUID().uuidString)")
-        #expect(!GuardMark(folder: folder).set())
+        #expect(!GuardMark(folder: folder).set(UUID()))
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let mark = GuardMark(folder: folder)
-        #expect(!mark.isSet && mark.set() && mark.isSet && mark.set())
+        let id = UUID()
+        #expect(!mark.isSet && mark.set(id) && mark.isSet && mark.cooler == id)
+        #expect(mark.set(nil) && mark.isSet && mark.cooler == nil)
+        try Data("nonsense".utf8).write(to: folder.appending(path: "cooler.running"))
+        #expect(mark.isSet && mark.cooler == nil)
         mark.clear()
         #expect(!mark.isSet)
+    }
+
+    @Test func awetTakesTheMarkAwayOnlyWhileNoGuardRuns() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "awet-mark-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let mark = GuardMark(folder: folder), guardLock = try #require(GuardLock(folder: folder.path))
+        #expect(mark.set(UUID()) && guardLock.take())
+        #expect(!mark.clearIfNoGuardRuns() && mark.isSet)
+        guardLock.release()
+        #expect(mark.clearIfNoGuardRuns() && !mark.isSet)
+        // It does not keep the lock from the next guard.
+        #expect(try #require(GuardLock(folder: folder.path)).take())
     }
 }

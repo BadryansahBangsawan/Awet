@@ -185,6 +185,8 @@ public protocol CoolerService: AnyObject, Observable {
     /// Looks for a cooler for 15 seconds. Asks for the Bluetooth permission the first time.
     func search()
     func setMode(_ mode: CoolerMode)
+    /// The user pulled the plug of a cooler that is `.outOfReach`: it runs no more.
+    func confirmUnplugged()
     func setRules(_ rules: CoolerRules)
     /// nil lets Awet choose again. The current Wi-Fi when `wifi` is nil.
     func setAir(_ air: CoolerPlace.Air?, wifi: String?)

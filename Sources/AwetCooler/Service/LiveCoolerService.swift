@@ -25,7 +25,7 @@ public final class LiveCoolerService: CoolerService {
     /// The cooler was started and 0 W was not read since. Also true while nobody can reach it.
     public private(set) var mayRun = false
 
-    /// Told once per episode, and the same kind not again within half an hour.
+    /// Told once per episode. `NoticeGate` says when the same kind comes again.
     @ObservationIgnored public var onNotice: ((CoolerNotice) -> Void)?
 
     static let sampleEvery: TimeInterval = 10
@@ -42,6 +42,8 @@ public final class LiveCoolerService: CoolerService {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let keeper: GuardProcess
     @ObservationIgnored private let isMarked: () -> Bool
+    /// False while a guard runs that is not this service's.
+    @ObservationIgnored private let clearMark: () -> Bool
 
     @ObservationIgnored private var cooler: UUID?
     @ObservationIgnored private var ladder = Ladder()
@@ -69,14 +71,14 @@ public final class LiveCoolerService: CoolerService {
         let mark = GuardMark(folder: folder)
         self.init(
             chip: chip, air: AirWatch(defaults: defaults), surroundings: MacSurroundings(), power: power, defaults: defaults,
-            isMarked: { mark.isSet },
+            isMarked: { mark.isSet }, clearMark: { mark.clearIfNoGuardRuns() },
             launch: { GuardProgram(program: program, folder: folder, onReport: $0, onEnd: $1) })
     }
 
     init(
         chip: any ChipThermometer, air: any AirKeeping, surroundings: any CoolerSurroundings,
         power: @escaping @MainActor () -> CoolerPower, defaults: UserDefaults, isMarked: @escaping () -> Bool = { false },
-        launch: @escaping GuardProcess.Launch
+        clearMark: @escaping () -> Bool = { false }, launch: @escaping GuardProcess.Launch
     ) {
         thermometer = chip
         airKeeper = air
@@ -84,6 +86,7 @@ public final class LiveCoolerService: CoolerService {
         self.power = power
         self.defaults = defaults
         self.isMarked = isMarked
+        self.clearMark = clearMark
         keeper = GuardProcess(moment: { surroundings.moment }, isMarked: isMarked, launch: launch)
         let stored = Stored(defaults)
         (cooler, isKnown, mode, rules) = (stored.cooler, stored.cooler != nil, stored.mode, stored.rules)
@@ -143,6 +146,17 @@ public final class LiveCoolerService: CoolerService {
         step()
     }
 
+    public func confirmUnplugged() {
+        if !keeper.isRunning {
+            if clearMark() { return step() }
+            // The guard of an Awet before still looks for it. A new one waits for that, and then clears the mark.
+            hasLookedForIt = true
+            keeper.letGo(starting: order(.off))
+        }
+        keeper.tellUnplugged()
+        followTicking()
+    }
+
     public func setRules(_ rules: CoolerRules) {
         guard rules.isValid, let data = try? JSONEncoder().encode(rules) else { return }
         set(\.rules, rules)
@@ -184,7 +198,8 @@ public final class LiveCoolerService: CoolerService {
             keeper.want(order(decision.output))
         } else if keeper.isRunning {
             keeper.letGo()
-        } else if isKnown, mayRun, !hasLookedForIt {
+        } else if mayRun, !hasLookedForIt {
+            // Also a cooler this service forgot: the mark knows which.
             hasLookedForIt = true
             keeper.letGo(starting: order(.off))
         }
@@ -228,7 +243,8 @@ public final class LiveCoolerService: CoolerService {
             set(\.link, report.link)
         }
         let isConnected = report.link == .connected
-        if isConnected, let found = report.cooler, found != cooler {
+        // One that is only turned off may be from before the settings were lost: it is not taken into use.
+        if isConnected, !keeper.isLettingGo, let found = report.cooler, found != cooler {
             cooler = found
             defaults.set(found.uuidString, forKey: Stored.coolerKey)
             set(\.isKnown, true)

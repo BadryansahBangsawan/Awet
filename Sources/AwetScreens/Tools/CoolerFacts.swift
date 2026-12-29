@@ -71,10 +71,14 @@ enum CoolerFacts {
         var asksLocation = false
         /// Carries the button that looks for the cooler again.
         var asksSearch = false
+        /// Carries the button that says the plug is pulled.
+        var asksUnplugged = false
     }
 
     /// The one line under the readings.
     static func note(holds: [CoolerHold], air: CoolerAir, usesWeather: Bool, hasLocation: Bool, isLost: Bool = false) -> Note? {
+        // Before everything else: only the user can stop this one.
+        if holds.contains(.outOfReach) { return note(.outOfReach) }
         if isLost { return Note(text: t("Pendinginnya belum nyambung"), icon: .bluetoothSearching, asksSearch: true) }
         if usesWeather && !hasLocation && (holds.first ?? .dew) == .dew {
             return Note(text: t("Tanpa izin lokasi: batas %@", degrees(air.lowestPlateC)), icon: .mapPin, asksLocation: true)
@@ -84,7 +88,7 @@ enum CoolerFacts {
 
     private static func note(_ hold: CoolerHold) -> Note {
         switch hold {
-        case .outOfReach: Note(text: t("Nggak kejangkau, cabut dayanya kalau masih dingin"), icon: .triangleAlert)
+        case .outOfReach: Note(text: t("Nggak kejangkau, cabut dayanya"), icon: .triangleAlert, asksUnplugged: true)
         case .dew: Note(text: t("Ditahan biar nggak berembun"), icon: .droplets)
         case .weakAdapter: Note(text: t("Adaptornya lemah, pakai 45 W ke atas"), icon: .plugZap)
         case .chipUnreadable: Note(text: t("Suhu chip nggak kebaca, kipas aja"), icon: .cpu)

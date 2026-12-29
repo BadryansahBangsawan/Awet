@@ -37,6 +37,8 @@ final class GuardProcess {
     /// Reports about older orders are out of date.
     private var oldest = 0
     private var search: Int?
+    /// The one order that says "unplugged".
+    private var unplugged: Int?
     /// Since when a guard that lets go has had no link.
     private var unreachableSince: TimeInterval?
     private var lastTick: TimeInterval = 0
@@ -86,6 +88,13 @@ final class GuardProcess {
         unreachableSince = moment()
         oldest = number + 1
         if run != nil { post() } else { startIfNeeded() }
+    }
+
+    /// The user pulled the plug. The guard believes it only without a link.
+    func tellUnplugged() {
+        guard run != nil, !isPaused else { return }
+        unplugged = number + 1
+        post()
     }
 
     /// Does not wait: without the pipe the guard turns the cooler off by itself.
@@ -144,6 +153,7 @@ final class GuardProcess {
         number += 1
         order.number = number
         order.searches = search == number
+        order.isUnplugged = unplugged == number
         lastSent = moment()
         guard let line = try? JSONEncoder().encode(order) else { return }
         run.send(line)

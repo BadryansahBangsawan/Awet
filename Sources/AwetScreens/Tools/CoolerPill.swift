@@ -11,6 +11,7 @@ struct CoolerPill: View {
         let cooler = services.cooler
         if note.asksLocation { return (t("Izinkan"), { cooler.requestLocationPermission() }) }
         if note.asksSearch { return (t("Cari lagi"), { cooler.search() }) }
+        if note.asksUnplugged { return (t("Udah dicabut"), { cooler.confirmUnplugged() }) }
         return nil
     }
 

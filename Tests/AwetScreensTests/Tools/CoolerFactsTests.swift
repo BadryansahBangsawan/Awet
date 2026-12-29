@@ -51,6 +51,13 @@ struct CoolerFactsTests {
         #expect(Set(lines).count == 8)
     }
 
+    /// Lost and still running: the warning comes before "not connected".
+    @Test func aCoolerOutOfReachIsTheFirstThingToSay() {
+        let note = CoolerFacts.note(holds: [.outOfReach, .dew], air: .careful, usesWeather: true, hasLocation: false, isLost: true)
+        #expect(note?.text == "Nggak kejangkau, cabut dayanya" && note?.asksUnplugged == true)
+        #expect(CoolerFacts.note(holds: [], air: .careful, usesWeather: false, hasLocation: true, isLost: true)?.asksUnplugged == false)
+    }
+
     @Test func followingTheWeatherWithoutLocationSaysWhichLimitIsUsed() {
         let note = CoolerFacts.note(holds: [.dew], air: .careful, usesWeather: true, hasLocation: false)
         #expect(note?.text == "Tanpa izin lokasi: batas 29°" && note?.asksLocation == true)

@@ -18,7 +18,7 @@ extension CompanionController {
         "tools", "tools-color", "tools-plain", "tools-code", "tools-nothing",
         "watch", "watch-calm", "watch-empty", "watch-news", "accessories", "accessories-empty", "all", "all-pages", "mascot-bubble",
         "setups", "setups-many", "setups-empty", "mascot-setups", "mascot-offer",
-        "cooler", "cooler-off", "cooler-away", "cooler-unreadable", "closed-cooler", "news-cooler-dew", "news-cooler-guard",
+        "cooler", "cooler-off", "cooler-away", "cooler-unreached", "cooler-unreadable", "closed-cooler", "news-cooler-dew", "news-cooler-guard",
         "news-offer", "news-offer-close", "news-ssd", "news-ssd-trouble", "news-ejected", "mascot-ssd",
     ]
 
@@ -87,6 +87,7 @@ private struct SnapshotScene: View {
         switch name {
         case "cooler-off": (cooler.mode, cooler.link, cooler.reading, cooler.output) = (.off, .idle, nil, .off)
         case "cooler-away": (cooler.link, cooler.reading, cooler.output) = (.notFound, nil, .off)
+        case "cooler-unreached": (cooler.link, cooler.reading, cooler.output, cooler.holds) = (.reconnecting, nil, .off, [.outOfReach])
         case "cooler-unreadable": (cooler.chip, cooler.holds, cooler.output) = (nil, [.chipUnreadable], .fanOnly)
         case "closed-cooler":
             // Its own, so the demo's choice stays as it was.

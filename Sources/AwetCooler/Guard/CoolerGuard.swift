@@ -93,6 +93,7 @@ public final class CoolerGuard {
     }
 
     private func handle(_ event: GuardEvent) {
+        if !core.isAlone { core.isMarkedByOther = mark.isSet }
         var isMarked: Bool?
         for action in core.handle(event, at: GuardClock.now) {
             switch action {
@@ -102,7 +103,7 @@ public final class CoolerGuard {
             case .connect(let cooler): link.connect(cooler)
             case .disconnect: link.disconnect()
             case .write(let command): link.write(command)
-            case .setMark: isMarked = mark.set()
+            case .setMark(let cooler): isMarked = mark.set(cooler)
             case .clearMark: mark.clear()
             case .report(let report): send(report)
             case .allowSleep: power?.allowSleep()
@@ -126,7 +127,7 @@ public final class CoolerGuard {
         handle(.tick)
         DispatchQueue.global(qos: .userInitiated).async { [weak self, lock, queue] in
             lock.wait()
-            queue.async { self.map { $0.handle(.alone(mayRun: $0.mark.isSet)) } }
+            queue.async { self.map { $0.handle(.alone(mayRun: $0.mark.isSet, cooler: $0.mark.cooler)) } }
         }
     }
 

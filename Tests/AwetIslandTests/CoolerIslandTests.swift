@@ -14,6 +14,7 @@ final class CountingCooler: CoolerService {
     }
 
     var watchers = 0
+    var unplugged = 0
     var modes: [CoolerMode] = []
     var link: CoolerLink = .connected
     var isKnown = true
@@ -36,6 +37,7 @@ final class CountingCooler: CoolerService {
     }
     func search() {}
     func setMode(_ mode: CoolerMode) { modes.append(mode) }
+    func confirmUnplugged() { unplugged += 1 }
     func setRules(_ rules: CoolerRules) {}
     func setAir(_ air: CoolerPlace.Air?, wifi: String?) {}
     func requestLocationPermission() {}
@@ -103,6 +105,10 @@ struct CoolerIslandTests {
         #expect(note(.noPermission) == "Awet belum boleh pakai Bluetooth")
         #expect(note(.guardFailed) == "Pendinginnya nggak bisa diatur")
         #expect(note(.connected, .automatic, [.chipUnreadable]) == "Suhu chip nggak kebaca, kipas aja")
+        for (link, mode) in [(CoolerLink.reconnecting, CoolerMode.automatic), (.idle, .off), (.guardFailed, .silent)] {
+            #expect(note(link, mode, [.outOfReach]) == "Nggak kejangkau, cabut dayanya")
+            #expect(CoolerIslandFacts.note(link: link, mode: mode, holds: [.outOfReach])?.asksUnplugged == true)
+        }
     }
 
     @Test func degreesAreWholeAndAbsentIsADash() {

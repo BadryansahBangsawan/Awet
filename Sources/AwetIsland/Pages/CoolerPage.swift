@@ -7,12 +7,17 @@ enum CoolerIslandFacts {
     struct Note: Equatable {
         var icon: IconName
         var text: String
+        /// Carries the button that says the plug is pulled.
+        var asksUnplugged = false
     }
 
     static func degrees(_ value: Double?) -> String { value.map { "\(Int($0.rounded()))°" } ?? "–" }
 
     /// Why plate and dew point are not the thing to show. nil while the cooler does its work.
     static func note(link: CoolerLink, mode: CoolerMode, holds: [CoolerHold]) -> Note? {
+        if holds.contains(.outOfReach) {
+            return Note(icon: .triangleAlert, text: t("Nggak kejangkau, cabut dayanya"), asksUnplugged: true)
+        }
         if mode == .off { return Note(icon: .power, text: t("Pendinginnya dimatiin")) }
         return switch link {
         case .connected: holds.contains(.chipUnreadable) ? Note(icon: .cpu, text: t("Suhu chip nggak kebaca, kipas aja")) : nil
@@ -71,9 +76,18 @@ struct CoolerIslandPage: View {
                     HStack(spacing: 8) {
                         Icon(note.icon, size: 16).foregroundStyle(Ink.text2)
                         Text(note.text).font(.awet(13, .medium)).foregroundStyle(Ink.text2).lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if note.asksUnplugged {
+                            Button { cooler.confirmUnplugged() } label: {
+                                Text(t("Udah dicabut")).font(.awet(13, .semibold)).foregroundStyle(Ink.onWater).lineLimit(1).fixedSize()
+                                    .padding(.horizontal, 12).frame(height: 30)
+                                    .background(Capsule().fill(Ink.water))
+                            }
+                            .buttonStyle(PressStyle())
+                        }
                     }
-                    .frame(width: 240, alignment: .leading)
-                    .accessibilityElement(children: .combine)
+                    .frame(width: note.asksUnplugged ? 250 : 240, alignment: .leading)
+                    .accessibilityElement(children: note.asksUnplugged ? .contain : .combine)
                 } else {
                     HStack(spacing: 18) {
                         value(.snowflake, Ink.water, t("Pelat"), CoolerIslandFacts.degrees(cooler.reading.map { Double($0.plateC) }))

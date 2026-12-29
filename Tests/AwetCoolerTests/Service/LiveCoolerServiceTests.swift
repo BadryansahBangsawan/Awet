@@ -73,6 +73,8 @@ private final class Bench {
     var holds: [CoolerHold] = []
     var watts: Int?
     var mayRun = false, isMarked = false
+    /// Another guard holds the lock.
+    var isLocked = false
     /// Whether a cooler that is there obeys the last off.
     var answersOff = true
 
@@ -83,7 +85,13 @@ private final class Bench {
         if let mode { defaults.set(mode.rawValue, forKey: "cooler.mode") }
         service = LiveCoolerService(
             chip: chip, air: air, surroundings: mac, power: { [unowned self] in power }, defaults: defaults,
-            isMarked: { [unowned self] in isMarked }, launch: { [guards] in guards.launch($0, $1) })
+            isMarked: { [unowned self] in isMarked },
+            clearMark: { [unowned self] in
+                if isLocked { return false }
+                isMarked = false
+                return true
+            },
+            launch: { [guards] in guards.launch($0, $1) })
         service.onNotice = { [unowned self] in notices.append($0) }
         if starts { service.start() }
     }
@@ -248,9 +256,80 @@ struct LiveCoolerServiceTests {
         #expect(bench.guards.runs.count == 2)
     }
 
-    @Test func aMarkWithoutAKnownCoolerOnlyWarns() {
-        let bench = Bench(known: false, mode: .off, marked: true)
-        #expect(bench.guards.runs.isEmpty && bench.service.holds == [.outOfReach] && bench.notices == [.outOfReach])
+    /// The settings are gone, the mark is not: it is turned off, but not taken into use.
+    @Test func aCoolerThatWasForgottenIsStillTurnedOff() {
+        let bench = Bench(known: false, marked: true)
+        #expect(bench.service.mode == .automatic && bench.guards.runs.count == 1)
+        #expect(bench.guards.order.letsGo && bench.guards.order.cooler == nil)
+        bench.answersOff = false
+        bench.pass(3)
+        #expect(bench.service.link == .connected && bench.guards.order.letsGo && !bench.service.isKnown)
+        (bench.answersOff, bench.mayRun, bench.isMarked) = (true, false, false)
+        bench.pass(3)
+        #expect(bench.guards.last.isClosed && bench.guards.runs.count == 1 && !bench.service.isKnown)
+        #expect(bench.defaults.object(forKey: "cooler.id") == nil && !bench.mac.isTicking)
+    }
+
+    // MARK: unplugged
+
+    @Test func unpluggedReachesTheGuardInOneOrder() {
+        for mode in [CoolerMode.automatic, .off] {
+            let bench = Bench()
+            bench.pass(3)
+            (bench.link, bench.mayRun, bench.isMarked, bench.holds) = (.reconnecting, true, true, [.outOfReach])
+            bench.service.setMode(mode)
+            bench.pass(3)
+            #expect(bench.service.holds == [.outOfReach])
+            bench.service.confirmUnplugged()
+            #expect(bench.guards.order.isUnplugged && bench.guards.order.letsGo == (mode == .off) && bench.isMarked)
+            (bench.mayRun, bench.isMarked, bench.holds) = (false, false, [])
+            bench.pass(10)
+            #expect(bench.guards.last.orders.filter(\.isUnplugged).count == 1)
+            #expect(bench.service.holds.isEmpty && !bench.service.mayRun)
+            #expect(bench.guards.last.isClosed == (mode == .off) && bench.mac.isTicking == (mode != .off))
+            #expect(bench.service.link == (mode == .off ? .idle : .reconnecting) && bench.guards.runs.count == 1)
+        }
+    }
+
+    @Test func unpluggedWithoutAGuardClearsTheMark() {
+        let bench = Bench()
+        bench.isMarked = true
+        for _ in 0..<4 { bench.guards.last.end() }
+        #expect(bench.service.link == .guardFailed && bench.service.holds == [.outOfReach])
+        bench.service.confirmUnplugged()
+        #expect(!bench.isMarked && bench.service.holds.isEmpty && !bench.service.mayRun && bench.guards.runs.count == 4)
+    }
+
+    /// Ten minutes were over, and the guard still has its last five.
+    @Test func unpluggedWhileAnOldGuardHoldsTheLockIsLeftToANewOne() {
+        let bench = Bench(mode: .off, marked: true)
+        bench.link = .reconnecting
+        bench.pass(605)
+        #expect(bench.guards.last.isClosed && bench.service.holds == [.outOfReach])
+        bench.isLocked = true
+        bench.service.confirmUnplugged()
+        #expect(bench.isMarked && bench.guards.runs.count == 2 && bench.guards.order.isUnplugged && bench.guards.order.letsGo)
+        (bench.mayRun, bench.isMarked) = (false, false)
+        bench.pass(2)
+        #expect(bench.guards.last.isClosed && bench.service.holds.isEmpty && bench.service.link == .idle && !bench.mac.isTicking)
+    }
+
+    // MARK: the news that asks to pull the plug
+
+    @Test func aNewLossIsToldAgainAfterTwoMinutes() {
+        for notice in [CoolerNotice.outOfReach, .guardFailed] {
+            var gate = NoticeGate()
+            #expect(gate.fresh([notice], at: 0) == [notice])
+            #expect(gate.fresh([notice], at: 500) == [])
+            #expect(gate.fresh([], at: 501) == [])
+            #expect(gate.fresh([notice], at: 502) == [notice])
+            // Too soon after that, and it stays: told when the rest is over.
+            #expect(gate.fresh([], at: 510) == [] && gate.fresh([notice], at: 520) == [] && gate.fresh([notice], at: 621) == [])
+            #expect(gate.fresh([notice], at: 622) == [notice] && gate.fresh([notice], at: 900) == [])
+        }
+        var gate = NoticeGate()
+        #expect(gate.fresh([.dew], at: 0) == [.dew] && gate.fresh([], at: 1) == [] && gate.fresh([.dew], at: 1799) == [])
+        #expect(gate.fresh([.dew], at: 1900) == [] && gate.fresh([], at: 1901) == [] && gate.fresh([.dew], at: 1902) == [.dew])
     }
 
     @Test func aGuardThatFallsSilentWhileLettingGoIsReplacedOnlyWhenTheCoolerMayRun() {

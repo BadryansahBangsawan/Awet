@@ -32,6 +32,12 @@ struct SimulatedCooler {
         isTurning = level > 0
     }
 
+    /// As another guard left it.
+    init(plateC: Double, watts: Int, at time: TimeInterval) {
+        self.init(plateC: plateC, level: watts == 2 ? 1 : ([8, 14, 18, 25, 40].firstIndex(of: watts) ?? -1) + 1, at: time)
+        isFanOnly = watts == 2
+    }
+
     var watts: Int { isFanOnly ? 2 : level == 0 ? 0 : min([8, 14, 18, 25, 40][level - 1], mostWatts) }
 
     mutating func advance(to now: TimeInterval) {

@@ -15,4 +15,8 @@ struct GuardLock {
     func wait() {
         while flock(file, LOCK_EX) != 0, errno == EINTR {}
     }
+
+    /// False when a guard has it. Does not wait.
+    func take() -> Bool { flock(file, LOCK_EX | LOCK_NB) == 0 }
+    func release() { close(file) }
 }

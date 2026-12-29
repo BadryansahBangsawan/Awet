@@ -11,10 +11,11 @@ protocol GuardRun: AnyObject {
 /// `awet-cooler` as a process. Everything about it happens on its own queue; what it says arrives on the main thread.
 final class GuardProgram: GuardRun, @unchecked Sendable {
     /// The guard tries for up to 5 minutes to reach a cooler that may still run.
-    private static let farewell: TimeInterval = 330
+    static let farewell: TimeInterval = 330
 
     private let queue = DispatchQueue(label: "com.awet.cooler.guard")
     private let process = Process()
+    private let farewell: TimeInterval
     private let input = Pipe(), output = Pipe()
     private let onReport: @MainActor (GuardReport) -> Void
     private let onEnd: @MainActor () -> Void
@@ -24,8 +25,10 @@ final class GuardProgram: GuardRun, @unchecked Sendable {
     private var isOpen = false
 
     init(
-        program: URL, folder: URL, onReport: @escaping @MainActor (GuardReport) -> Void, onEnd: @escaping @MainActor () -> Void
+        program: URL, folder: URL, farewell: TimeInterval = GuardProgram.farewell, onReport: @escaping @MainActor (GuardReport) -> Void,
+        onEnd: @escaping @MainActor () -> Void
     ) {
+        self.farewell = farewell
         self.onReport = onReport
         self.onEnd = onEnd
         process.executableURL = program
@@ -55,7 +58,7 @@ final class GuardProgram: GuardRun, @unchecked Sendable {
 
     func close() {
         queue.async { self.closeInput() }
-        DispatchQueue.global().asyncAfter(deadline: .now() + Self.farewell) { self.killNow() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + farewell) { self.killNow() }
     }
 
     /// Not on the queue: a write to a guard that hangs may be holding it.

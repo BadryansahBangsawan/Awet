@@ -31,6 +31,7 @@ public final class DemoCooler: CoolerService {
     public func watch() -> AnyObject { NSObject() }
     public func search() { link = .searching }
     public func setMode(_ mode: CoolerMode) { self.mode = mode }
+    public func confirmUnplugged() { holds.removeAll { $0 == .outOfReach } }
     public func setRules(_ rules: CoolerRules) { self.rules = rules }
     public func setAir(_ air: CoolerPlace.Air?, wifi: String?) {
         guard let name = wifi ?? currentPlace?.wifi else {

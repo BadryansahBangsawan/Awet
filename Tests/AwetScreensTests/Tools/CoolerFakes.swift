@@ -9,6 +9,7 @@ final class CountingCooler: CoolerService {
     @ObservationIgnored private(set) var watchers = 0
     @ObservationIgnored private(set) var modes: [CoolerMode] = []
     @ObservationIgnored private(set) var searches = 0
+    @ObservationIgnored private(set) var unplugged = 0
     @ObservationIgnored private(set) var settingsOpened = 0
     @ObservationIgnored private(set) var airs: [CoolerPlace.Air?] = []
     @ObservationIgnored private(set) var airNames: [String?] = []
@@ -21,7 +22,7 @@ final class CountingCooler: CoolerService {
     var chip: ChipTemperature? { demo.chip }
     var reading: CoolerReading? { demo.reading }
     var output: CoolerOutput { demo.output }
-    var holds: [CoolerHold] { demo.holds }
+    var holds: [CoolerHold] { get { demo.holds } set { demo.holds = newValue } }
     var air: CoolerAir { demo.air }
     var outsideDewPointC: Double? { demo.outsideDewPointC }
     var currentPlace: CoolerPlace? { demo.currentPlace }
@@ -42,6 +43,10 @@ final class CountingCooler: CoolerService {
     func setMode(_ mode: CoolerMode) {
         modes.append(mode)
         demo.setMode(mode)
+    }
+    func confirmUnplugged() {
+        unplugged += 1
+        demo.confirmUnplugged()
     }
     func setRules(_ rules: CoolerRules) {
         ruled.append(rules)

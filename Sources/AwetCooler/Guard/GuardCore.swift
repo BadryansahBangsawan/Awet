@@ -7,8 +7,8 @@ enum GuardEvent: Sendable {
         /// macOS still asks for the permission, or Bluetooth restarts.
         case unsure
     }
-    /// No other guard is left. `mayRun` is the mark of the one before: it may have crashed while the cooler was on.
-    case alone(mayRun: Bool)
+    /// No other guard is left. `mayRun` is the mark of the one before: it may have crashed while this cooler was on.
+    case alone(mayRun: Bool, cooler: UUID? = nil)
     /// The answer to `.setMark`.
     case marked(Bool)
     case order(GuardOrder)
@@ -40,8 +40,9 @@ enum GuardAction: Equatable, Sendable {
     case connect(UUID)
     case disconnect
     case write(CoolerCommand)
-    /// Notes on the disk that the cooler may run. Nothing is started before `.marked(true)`.
-    case setMark, clearMark
+    /// Notes on the disk that this cooler may run. Nothing is started before `.marked(true)`.
+    case setMark(UUID?)
+    case clearMark
     case report(GuardReport)
     case allowSleep
     case exit
@@ -122,7 +123,11 @@ struct GuardCore {
     private var hasExited = false
 
     // The guard before
-    private var isAlone = false
+    private(set) var isAlone = false
+    /// While waiting for the guard before: whether its mark is there.
+    var isMarkedByOther = false
+    /// "Unplugged" was said while waiting for the guard before.
+    private var wasUnplugged = false
     private var lockEnds: TimeInterval?
 
     // What the cooler says
@@ -148,8 +153,10 @@ struct GuardCore {
     private var isOffChecked = false
     /// True from the first command that starts something until 0 W was read, over the end of a guard.
     private var mayRun = false
-    private enum Mark { case clear, asked, set }
-    private var mark = Mark.clear
+    private var isMarked = false
+    private var asksForMark = false
+    /// The cooler the mark is about. nil when the mark does not say.
+    private var markedCooler: UUID?
     /// The mark could not be written. Tried again then.
     private var markRetryAt: TimeInterval?
 
@@ -183,19 +190,21 @@ struct GuardCore {
 
     private mutating func take(_ event: GuardEvent, _ now: TimeInterval) {
         switch event {
-        case .alone(let isMarked):
+        case .alone(let isLeftOn, let cooler):
             isAlone = true
             lockEnds = nil
-            if isMarked {
-                mark = .set
-                mayRun = true
+            if isLeftOn {
+                isMarked = true
+                markedCooler = cooler
+                mayRun = !wasUnplugged
                 // Its last command may not show yet.
                 startedAt = now
                 unreachedSince = now
             }
             if isWanted { open() }
         case .marked(let isWritten):
-            mark = isWritten ? .set : .clear
+            asksForMark = false
+            if isWritten { (isMarked, markedCooler) = (true, cooler) }
             markRetryAt = isWritten ? nil : now + Self.markPause
         case .order(let new): take(new, now)
         case .radio(let state): take(state, now)
@@ -203,7 +212,7 @@ struct GuardCore {
             guard phase == .searching else { return }
             collectEnds = collectEnds ?? now + Self.collectTime
             // One that was left on comes before any other.
-            let weight = mayRun && id == coolerBefore ? Int.max : signal
+            let weight = mayRun && id == markedCooler ?? coolerBefore ? Int.max : signal
             if weight > nearest?.signal ?? .min { nearest = (id, weight) }
         case .missing:
             guard phase == .waiting else { return }
@@ -255,6 +264,7 @@ struct GuardCore {
         guard endedAt == nil else { return }
         order = new
         orderAt = now
+        if new.isUnplugged { forgetUnplugged() }
         guard !new.letsGo else {
             if phase == .searching {
                 if isAlone, !mayRun { coolerBefore = nil }
@@ -264,7 +274,7 @@ struct GuardCore {
         }
         if new.searches, phase != .ready, phase != .opening, phase != .closing {
             if phase == .waiting { actions.append(.disconnect) }
-            coolerBefore = cooler ?? new.cooler
+            coolerBefore = cooler ?? leftOn ?? new.cooler
             cooler = nil
             retryAt = nil
             phase = .searching
@@ -278,9 +288,22 @@ struct GuardCore {
         }
     }
 
-    /// Also to turn off a cooler that an earlier guard left on.
+    /// A cooler that answers has power, whatever the user says.
+    private mutating func forgetUnplugged() {
+        guard isAlone else {
+            wasUnplugged = true
+            return
+        }
+        if phase != .ready, phase != .opening { mayRun = false }
+    }
+
+    /// The one an earlier guard left on, when its mark says which.
+    private var leftOn: UUID? { mayRun ? markedCooler : nil }
+
+    /// Also to turn off a cooler that an earlier guard left on, even when Awet does not know it any more.
     private mutating func waitForKnownCooler() {
-        guard cooler == nil, phase == .idle, let order, let known = order.cooler, mayRun || !order.letsGo && endedAt == nil else { return }
+        guard cooler == nil, phase == .idle, let known = leftOn ?? order?.cooler, mayRun || order?.letsGo == false && endedAt == nil
+        else { return }
         cooler = known
         phase = .waiting
         shown = .reconnecting
@@ -423,8 +446,7 @@ struct GuardCore {
         guard case .level(let asked) = order.output else { return (fan, fan == .off ? [.dew] : []) }
         guard asked >= 1 else { return (.off, []) }
         let wanted = min(asked, 5)
-        var running = 0
-        if case .level(let level) = told { running = level }
+        var running = toldLevel
         // Before a start that did not work is repeated, the room is looked at again: the plate fell meanwhile.
         if running > 0, !isConfirmed, sends < 4, now - sentAt >= Self.levelPause { running = Self.nearest(reading.watts) ?? 0 }
         if isDewNear(now) || running == 0 && room < Self.dewReturn { return (fan, [.dew]) }
@@ -432,6 +454,9 @@ struct GuardCore {
         let level = min(wanted, max(safe, running))
         return (.level(level), level < wanted ? [.dew] : [])
     }
+
+    /// 0 for fan only, off and not known.
+    private var toldLevel: Int { if case .level(let level) = told { level } else { 0 } }
 
     /// Whether the plate is at the limit, or gets there soon if it goes on falling like this.
     private func isDewNear(_ now: TimeInterval) -> Bool {
@@ -461,10 +486,10 @@ struct GuardCore {
         if target != .fanOnly, target != .off { fanFails = false }
         if order?.output == .off { fanFails = false }
         if target == .fanOnly, fanFails { target = .off }
-        if target != .off, mark != .set {
+        if target != .off, !isMarked || markedCooler != cooler {
             // Without the mark the next guard would not know of a cooler that runs.
             askForMark(now)
-            if mark == .asked { return }
+            if asksForMark { return }
             target = .off
             why = [.noEffect]
         }
@@ -588,17 +613,18 @@ struct GuardCore {
     private mutating func write(_ command: CoolerCommand) { actions.append(.write(command)) }
 
     private mutating func askForMark(_ now: TimeInterval) {
-        guard mark == .clear, now >= markRetryAt ?? now else { return }
-        mark = .asked
-        actions.append(.setMark)
+        guard !asksForMark, now >= markRetryAt ?? now else { return }
+        asksForMark = true
+        actions.append(.setMark(cooler))
     }
 
     /// Also for a cooler that somebody else started. `mayRun` ends only with a checked 0 W.
     private mutating func settleMark(_ now: TimeInterval) {
         if mayRun {
-            askForMark(now)
-        } else if mark == .set {
-            mark = .clear
+            // The mark may be about another cooler, or say nothing: this one is on.
+            if !isMarked || markedCooler != cooler && reading?.watts ?? 0 > 0 { askForMark(now) }
+        } else if isMarked, !asksForMark {
+            (isMarked, markedCooler) = (false, nil)
             actions.append(.clearMark)
         }
     }
@@ -617,7 +643,13 @@ struct GuardCore {
     }
 
     /// From when on the user has to know that nobody steers a cooler that may run.
-    private var outOfReachAt: TimeInterval? { mayRun ? unreachedSince.map { $0 + Self.outOfReachAfter } : nil }
+    private var outOfReachAt: TimeInterval? {
+        // The guard before has its 5 minutes: with a link it would need only seconds.
+        guard isAlone else { return isLeftByOther ? lockEnds.map { $0 - Self.lockPatience + Self.outOfReachAfter } : nil }
+        return mayRun ? unreachedSince.map { $0 + Self.outOfReachAfter } : nil
+    }
+
+    private var isLeftByOther: Bool { !isAlone && isMarkedByOther && !wasUnplugged }
 
     private mutating func finish(_ now: TimeInterval) {
         if order?.letsGo == true, isSafe, endedAt == nil, shown != .idle || phase != .idle {
@@ -636,7 +668,7 @@ struct GuardCore {
         let isOutOfReach = now >= outOfReachAt ?? .infinity
         let report = GuardReport(
             number: order?.number ?? 0, link: link, cooler: cooler, reading: reading, output: output,
-            holds: (isOutOfReach ? [.outOfReach] : []) + holds, isOffChecked: isOffChecked, mayRun: mayRun)
+            holds: (isOutOfReach ? [.outOfReach] : []) + holds, isOffChecked: isOffChecked, mayRun: mayRun || isLeftByOther)
         if report != lastReport {
             lastReport = report
             actions.append(.report(report))

@@ -85,6 +85,19 @@ struct CoolerLiveTests {
         stage.window.close()
     }
 
+    /// On the page and on the empty screen.
+    @Test(arguments: [(CoolerLink.reconnecting, 488.0, 230.0), (.guardFailed, 414, 294)])
+    func aClickOnUdahDicabutTakesTheWarningAway(_ link: CoolerLink, _ x: Double, _ y: Double) async {
+        let stage = Stage()
+        stage.cooler.link = link
+        stage.cooler.holds = [.outOfReach]
+        await stage.until { stage.cooler.watchers == 1 }
+        await stage.rest()
+        await stage.click(x, y)
+        #expect(stage.cooler.unplugged == 1 && stage.cooler.holds.isEmpty)
+        stage.window.close()
+    }
+
     @Test func aWindowThatCannotBeSeenLetsGoOfTheCooler() async {
         let stage = Stage()
         await stage.until { stage.cooler.watchers == 1 }

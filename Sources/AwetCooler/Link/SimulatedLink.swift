@@ -3,7 +3,8 @@ import AwetCore
 import Foundation
 
 /// The simulated cooler in real time, for tests of the whole program. Writes "<watts> W" and the plate to a file when they change,
-/// seen from the cooler's side.
+/// seen from the cooler's side. A new guard finds the cooler as the last line of that file left it. While a file `<log>.away` exists
+/// it is out of reach, and goes on by itself.
 final class SimulatedLink: CoolerConnecting {
     var onEvent: ((GuardEvent) -> Void)?
     private let queue: DispatchQueue
@@ -11,14 +12,22 @@ final class SimulatedLink: CoolerConnecting {
     private var cooler: SimulatedCooler
     private let id = UUID()
     private var isConnected = false
+    private var isAwaited = false
+    private let away: String
+    private var isInReach: Bool { access(away, F_OK) != 0 }
     private var lastLine = ""
     private var timer: (any DispatchSourceTimer)?
 
     init?(queue: DispatchQueue, log path: String) {
-        guard FileManager.default.createFile(atPath: path, contents: nil), let log = FileHandle(forWritingAtPath: path) else { return nil }
+        let before = (try? String(contentsOfFile: path, encoding: .utf8))?.split(separator: "\n").last?.split(separator: " ")
+        guard FileManager.default.fileExists(atPath: path) || FileManager.default.createFile(atPath: path, contents: nil),
+            let log = FileHandle(forWritingAtPath: path), (try? log.seekToEnd()) != nil
+        else { return nil }
+        away = path + ".away"
         self.queue = queue
         self.log = log
-        cooler = SimulatedCooler(plateC: 35, at: GuardClock.now)
+        cooler = SimulatedCooler(
+            plateC: before?.last.flatMap { Double($0) } ?? 35, watts: before?.first.flatMap { Int($0) } ?? 0, at: GuardClock.now)
     }
 
     func open() {
@@ -34,13 +43,19 @@ final class SimulatedLink: CoolerConnecting {
     func stopSearch() {}
 
     func connect(_ cooler: UUID) {
-        isConnected = true
+        isAwaited = true
+        answerIfNear()
+    }
+
+    private func answerIfNear() {
+        guard isAwaited, isInReach else { return }
+        (isAwaited, isConnected) = (false, true)
         send(.connected)
         send(.ready)
     }
 
     func disconnect() {
-        isConnected = false
+        (isAwaited, isConnected) = (false, false)
         send(.lost)
     }
 
@@ -56,6 +71,11 @@ final class SimulatedLink: CoolerConnecting {
 
     private func note() {
         cooler.advance(to: GuardClock.now)
+        if isConnected, !isInReach {
+            isConnected = false
+            send(.lost)
+        }
+        answerIfNear()
         let line = "\(cooler.watts) W, plate \(Int(cooler.plateC))"
         guard line != lastLine else { return }
         lastLine = line

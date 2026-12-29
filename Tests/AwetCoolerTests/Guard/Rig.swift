@@ -13,7 +13,7 @@ extension GuardCore {
     /// As the program does it: the mark is written at once, and what follows belongs to the same moment.
     mutating func handleAndMark(_ event: GuardEvent, at now: TimeInterval) -> [GuardAction] {
         let actions = handle(event, at: now)
-        return actions.contains(.setMark) ? actions + handle(.marked(true), at: now) : actions
+        return actions.contains { if case .setMark = $0 { true } else { false } } ? actions + handle(.marked(true), at: now) : actions
     }
 }
 
@@ -30,6 +30,7 @@ final class Rig {
     var step: TimeInterval = 0.05
     /// The file on the disk. It outlives a guard.
     private(set) var isMarked: Bool
+    private(set) var markedCooler: UUID?
     var canMark = true
     private(set) var hasExited = false
     /// The guard is killed after so many more actions, in the middle of a turn.
@@ -46,10 +47,11 @@ final class Rig {
     /// Every plate temperature the cooler reported.
     private(set) var plates: [Int] = []
 
-    init(plate: Double = 35, level: Int = 0, isMarked: Bool = false, isAlone: Bool = true) {
+    init(plate: Double = 35, level: Int = 0, isMarked: Bool = false, markNames: Bool = true, isAlone: Bool = true) {
         cooler = SimulatedCooler(plateC: plate, level: level, at: 100)
         self.isMarked = isMarked
-        if isAlone { send(.alone(mayRun: isMarked)) }
+        if isMarked, markNames { markedCooler = id }
+        if isAlone { send(.alone(mayRun: isMarked, cooler: markedCooler)) }
     }
 
     /// The guard dies, and with it the connection. Awet starts another one.
@@ -58,7 +60,7 @@ final class Rig {
         core = GuardCore()
         (isLinked, waitsForLink) = (false, false)
         replies = []
-        if isAlone { send(.alone(mayRun: isMarked)) }
+        if isAlone { send(.alone(mayRun: isMarked, cooler: markedCooler)) }
         // The first thing Awet does with a new guard.
         if awetSpeaks, wish.number > 0 { repeatOrder() }
     }
@@ -67,16 +69,18 @@ final class Rig {
     var actions: [GuardAction] { log.map(\.action) }
     var writes: [CoolerCommand] { actions.compactMap { if case .write(let command) = $0 { command } else { nil } } }
     /// Without the questions for a reading.
+    var marks: [UUID?] { actions.compactMap { if case .setMark(let id) = $0 { .some(id) } else { nil } } }
     var commands: [CoolerCommand] { writes.filter { $0 != .askReading } }
     func forget() { log = [] }
     func time(of action: GuardAction) -> TimeInterval? { log.first { $0.action == action }?.at }
 
-    func say(_ output: CoolerOutput, limit: Double? = 20, light: Bool? = nil, searches: Bool = false, letsGo: Bool = false, knows: Bool = true) {
+    func say(_ output: CoolerOutput, limit: Double? = 20, light: Bool? = nil, searches: Bool = false, letsGo: Bool = false, knows: Bool = true, unplugged: Bool = false) {
         wish = GuardOrder(
-            number: wish.number + 1, output: output, lowestPlateC: limit, light: light, cooler: knows ? id : nil, searches: searches, letsGo: letsGo)
+            number: wish.number + 1, output: output, lowestPlateC: limit, light: light, cooler: knows ? id : nil, searches: searches, letsGo: letsGo,
+            isUnplugged: unplugged)
         lastSaid = now
         send(.order(wish))
-        wish.searches = false
+        (wish.searches, wish.isUnplugged) = (false, false)
     }
 
     func send(_ event: GuardEvent) {
@@ -88,10 +92,10 @@ final class Rig {
             }
             log.append((now, action))
             switch action {
-            case .setMark:
-                isMarked = canMark || isMarked
+            case .setMark(let id):
+                if canMark { (isMarked, markedCooler) = (true, id) }
                 written = canMark
-            case .clearMark: isMarked = false
+            case .clearMark: (isMarked, markedCooler) = (false, nil)
             case .open: replies.append((now, .radio(.on)))
             case .connect: waitsForLink = true
             case .disconnect:

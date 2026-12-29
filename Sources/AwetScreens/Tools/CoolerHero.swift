@@ -40,7 +40,7 @@ struct CoolerHero: View {
                 if let note { CoolerPill(note: note).padding(.top, 9) }
             }
             // With the button the line reaches under the laptop's edge; a little higher it clears it.
-            .offset(x: 84, y: note?.asksSearch == true ? 20 : 36)
+            .offset(x: 84, y: note?.asksSearch == true || note?.asksUnplugged == true ? 20 : 36)
         }
     }
 

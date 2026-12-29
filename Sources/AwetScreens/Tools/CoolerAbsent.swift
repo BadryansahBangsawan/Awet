@@ -57,9 +57,14 @@ struct CoolerAbsent: View {
             Icon(.triangleAlert, size: 18, color: .float)
             Text(t("Nggak kejangkau, cabut dayanya kalau masih dingin")).font(.awet(14)).foregroundStyle(Color.onTank)
                 .fixedSize(horizontal: false, vertical: true)
+            Button { services.cooler.confirmUnplugged() } label: {
+                Text(t("Udah dicabut")).font(.awet(13, .bold)).foregroundStyle(Color.onWater).lineLimit(1).fixedSize()
+                    .padding(.horizontal, 14).frame(height: 32)
+                    .background(Color.water, in: Capsule(style: .circular))
+            }
+            .buttonStyle(AwetPress(radius: 16))
         }
         .frame(width: 340, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 
     private var tips: some View {

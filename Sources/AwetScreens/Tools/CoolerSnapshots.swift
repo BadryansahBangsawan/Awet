@@ -36,6 +36,7 @@ enum CoolerSnapshots {
         }
         for (name, link) in [
             ("alat-lepas-bluetooth", CoolerLink.bluetoothOff), ("alat-lepas-izin", .noPermission), ("alat-lepas-hilang", .notFound), ("alat-lepas-gagal", .guardFailed),
+            ("alat-lepas-putus", .reconnecting),
         ] {
             add(name) { cooler, _ in
                 cooler.link = link
