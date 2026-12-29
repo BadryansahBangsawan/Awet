@@ -21,6 +21,8 @@ struct CoolerLiveTests {
         let cooler = CountingCooler()
         let mac = CountingMac()
         let navigator = Navigator()
+        /// The page's own, so a test can see which page is open and drafts never leak between tests.
+        let model = CoolerPageModel()
 
         init() {
             _ = NSApplication.shared
@@ -29,7 +31,12 @@ struct CoolerLiveTests {
             services.cooler = cooler
             services.system = mac
             services.preferences.onboardingDone = true
-            let host = NSHostingView(rootView: ShellView(services: services, navigator: navigator, reduceMotion: true))
+            let registry = RoomRegistry()
+            ToolsRooms.register(in: registry)
+            registry.add(.tools, id: "cooler", title: "Pendingin", icon: .fan) { [model] in CoolerPage(model: model) }
+            registry.add(.mac, id: "performance") { Color.clear }
+            let host = NSHostingView(
+                rootView: ShellView(services: services, registry: registry, navigator: navigator, reduceMotion: true))
             host.frame = CGRect(origin: .zero, size: Metrics.windowSize)
             host.safeAreaRegions = []
             window = KeyWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -121,6 +128,82 @@ struct CoolerLiveTests {
         await stage.rest()
         await stage.click(422, 246)
         #expect(stage.cooler.locationRequests == 1)
+        stage.window.close()
+    }
+
+    @Test func aLostCoolerCanStillBeSwitchedOff() async {
+        let stage = Stage()
+        stage.cooler.link = .reconnecting
+        await stage.rest()
+        await stage.click(487, 342)
+        #expect(stage.cooler.modes == [.off])
+        stage.window.close()
+    }
+
+    @Test func theRulesButtonOpensTheRulesAndBackReturns() async {
+        let stage = Stage()
+        await stage.rest()
+        await stage.click(561, 342)
+        #expect(stage.model.place == .rules)
+        await stage.click(126, 32)
+        #expect(stage.model.place == .home)
+        stage.window.close()
+    }
+
+    @Test func pakaiAturanIniSendsTheDraftAndNothingBefore() async {
+        let stage = Stage()
+        stage.model.open(.rules)
+        stage.model.edit(stage.cooler) { $0.steps = [52, 57, 64, 70, 75] }
+        await stage.rest()
+        #expect(stage.cooler.ruled.isEmpty)
+        await stage.click(186, 551)
+        #expect(stage.cooler.ruled.map(\.steps) == [[52, 57, 64, 70, 75]])
+        stage.window.close()
+    }
+
+    @Test func leavingAChangedDraftAsks() async {
+        let stage = Stage()
+        stage.model.open(.rules)
+        stage.model.edit(stage.cooler) { $0.light = false }
+        await stage.rest()
+        await stage.click(126, 32)
+        #expect(stage.model.asksDiscard && stage.model.place == .rules)
+        stage.window.close()
+    }
+
+    @Test func aDraftSurvivesAVisitToAnotherRoom() async {
+        let stage = Stage()
+        stage.model.open(.rules)
+        stage.model.edit(stage.cooler) { $0.light = false }
+        await stage.until { stage.cooler.watchers == 1 }
+        stage.navigator.open(.mac, page: "performance")
+        await stage.until { stage.cooler.watchers == 0 }
+        #expect(stage.model.place == .rules && stage.model.isChanged(stage.cooler))
+        stage.window.close()
+    }
+
+    @Test(arguments: [(CoolerPage.rulesRequest, CoolerPageModel.Place.rules), (CoolerPage.placesRequest, .places)])
+    func searchOpensThePageEvenWithoutACooler(_ request: String, _ place: CoolerPageModel.Place) async {
+        let stage = Stage()
+        stage.cooler.link = .guardFailed
+        await stage.rest()
+        stage.navigator.open(.tools, page: "cooler", request: request)
+        await stage.until { stage.model.place == place }
+        #expect(stage.model.place == place)
+        stage.window.close()
+    }
+
+    @Test func thePlaceMenuOpensAllPlacesAndACardChoosesItsAir() async {
+        let stage = Stage()
+        await stage.rest()
+        await stage.click(721, 342)
+        await stage.click(630, 516)
+        #expect(stage.model.place == .places)
+        // The card of "Kampus", then "Ikut cuaca" on the card over the page.
+        await stage.click(624, 420)
+        #expect(stage.model.openPlace == "Kampus")
+        await stage.click(404, 316)
+        #expect(stage.cooler.airs == [.weather] && stage.cooler.airNames == ["Kampus"])
         stage.window.close()
     }
 }

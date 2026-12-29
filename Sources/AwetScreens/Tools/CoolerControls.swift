@@ -19,13 +19,31 @@ struct CoolerModes: View {
 
     var body: some View {
         let cooler = services.cooler
+        CoolerSegments(
+            Self.modes.map { ($0.0, $0.1, name($0.0)) }, selection: cooler.mode, label: t("Mode pendingin")
+        ) { cooler.setMode($0) }
+    }
+}
+
+/// Words with icons in one capsule, one of them on.
+struct CoolerSegments<ID: Hashable>: View {
+    private let items: [(ID, IconName, String)]
+    private let selection: ID?
+    private let label: String
+    private let choose: (ID) -> Void
+
+    init(_ items: [(ID, IconName, String)], selection: ID?, label: String, choose: @escaping (ID) -> Void) {
+        (self.items, self.selection, self.label, self.choose) = (items, selection, label, choose)
+    }
+
+    var body: some View {
         HStack(spacing: 4) {
-            ForEach(Self.modes, id: \.0) { mode, icon in
-                let on = cooler.mode == mode
-                Button { cooler.setMode(mode) } label: {
+            ForEach(items, id: \.0) { id, icon, name in
+                let on = selection == id
+                Button { choose(id) } label: {
                     HStack(spacing: 8) {
                         Icon(icon, size: 16, color: on ? .primaryIcon : .ink)
-                        Text(name(mode)).font(.awet(13)).foregroundStyle(on ? Color.onPrimary : .ink).lineLimit(1).fixedSize()
+                        Text(name).font(.awet(13)).foregroundStyle(on ? Color.onPrimary : .ink).lineLimit(1).fixedSize()
                     }
                     .padding(.horizontal, 15)
                     .frame(height: 34)
@@ -39,7 +57,7 @@ struct CoolerModes: View {
         .frame(height: 40)
         .background(Color.card, in: Capsule(style: .circular))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(t("Mode pendingin"))
+        .accessibilityLabel(label)
     }
 }
 
@@ -67,12 +85,11 @@ struct CoolerPlaceButton: View {
     }
 }
 
-/// Ruang AC, Ikut cuaca, or let Awet choose, for the Wi-Fi the Mac is on.
+/// Ruang AC, Ikut cuaca, or let Awet choose, for the Wi-Fi the Mac is on; below them the page of all places.
 struct CoolerPlaceMenu: View {
     @Binding var isOpen: Bool
+    let showAll: () -> Void
     @Environment(\.services) private var services: AppServices
-
-    static let weatherSite = URL(string: "https://open-meteo.com/")
 
     var body: some View {
         let cooler = services.cooler
@@ -82,22 +99,19 @@ struct CoolerPlaceMenu: View {
             Text(place?.wifi ?? t("Nyambung Wi-Fi dulu biar bisa milih"))
                 .font(.awet(12, .medium)).foregroundStyle(Color.ink2).lineLimit(1).truncationMode(.middle)
                 .padding(.horizontal, 10).frame(height: 22)
-            row(.airVent, t("Ruang AC"), on: place != nil && chosen == .airConditioned, enabled: place != nil) {
-                choose(.airConditioned)
+            CoolerAirRows(chosen: chosen, isEnabled: place != nil) { air in
+                cooler.setAir(air, wifi: nil)
+                isOpen = false
             }
-            row(.cloudSun, t("Ikut cuaca"), on: place != nil && chosen == .weather, enabled: place != nil) { choose(.weather) }
-            row(.sparkles, t("Otomatis"), on: place != nil && chosen == nil, enabled: place != nil) { choose(nil) }
             if !cooler.hasLocationPermission {
-                row(.mapPin, t("Izinkan lokasi"), on: false, enabled: true) {
+                CoolerMenuRow(icon: .mapPin, name: t("Izinkan lokasi"), isOn: false) {
                     cooler.requestLocationPermission()
                     isOpen = false
                 }
             }
-            if CoolerFacts.usesWeather(place: place, air: cooler.air), let site = Self.weatherSite {
-                Link(destination: site) {
-                    Text(t("Data cuaca: Open-Meteo")).font(.awet(12, .medium)).underline().foregroundStyle(Color.waterText)
-                        .padding(.horizontal, 10).frame(height: 26)
-                }
+            CoolerMenuRow(icon: .arrowRight, name: t("Semua tempat"), isOn: false, action: showAll)
+            if CoolerFacts.usesWeather(place: place, air: cooler.air) {
+                CoolerWeatherSource().padding(.horizontal, 10).frame(height: 26)
             }
         }
         .padding(6)
@@ -109,26 +123,54 @@ struct CoolerPlaceMenu: View {
             Button("") { isOpen = false }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
         }
     }
+}
 
-    private func choose(_ air: CoolerPlace.Air?) {
-        services.cooler.setAir(air, wifi: nil)
-        isOpen = false
+/// The three choices of air. Without a Wi-Fi to choose for, none is on and none can be picked.
+struct CoolerAirRows: View {
+    let chosen: CoolerPlace.Air?
+    let isEnabled: Bool
+    let choose: (CoolerPlace.Air?) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            CoolerMenuRow(icon: .airVent, name: t("Ruang AC"), isOn: isEnabled && chosen == .airConditioned) { choose(.airConditioned) }
+            CoolerMenuRow(icon: .cloudSun, name: t("Ikut cuaca"), isOn: isEnabled && chosen == .weather) { choose(.weather) }
+            CoolerMenuRow(icon: .sparkles, name: t("Otomatis"), isOn: isEnabled && chosen == nil) { choose(nil) }
+        }
+        .disabled(!isEnabled)
     }
+}
 
-    private func row(_ icon: IconName, _ name: String, on: Bool, enabled: Bool, action: @escaping () -> Void) -> some View {
+private struct CoolerMenuRow: View {
+    let icon: IconName
+    let name: String
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
                 Icon(icon, size: 16, color: .ink)
                 Text(name).font(.awet(13)).foregroundStyle(Color.ink).lineLimit(1)
                 Spacer(minLength: 0)
-                if on { Icon(.check, size: 15, color: .ink) }
+                if isOn { Icon(.check, size: 15, color: .ink) }
             }
             .padding(.horizontal, 10)
             .frame(height: 32)
-            .background(on ? Color.inset : .clear, in: RoundedRectangle(cornerRadius: 10, style: .circular))
+            .background(isOn ? Color.inset : .clear, in: RoundedRectangle(cornerRadius: 10, style: .circular))
         }
         .buttonStyle(AwetPress(radius: 10, hoverScale: 1.01))
-        .disabled(!enabled)
-        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// The name and link the licence of the weather data asks for.
+struct CoolerWeatherSource: View {
+    var body: some View {
+        if let site = URL(string: "https://open-meteo.com/") {
+            Link(destination: site) {
+                Text(t("Data cuaca: Open-Meteo")).font(.awet(12, .medium)).underline().foregroundStyle(Color.waterText)
+            }
+        }
     }
 }
