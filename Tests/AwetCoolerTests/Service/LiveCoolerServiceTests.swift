@@ -72,14 +72,18 @@ private final class Bench {
     var link: CoolerLink? = .connected
     var holds: [CoolerHold] = []
     var watts: Int?
+    var mayRun = false, isMarked = false
+    /// Whether a cooler that is there obeys the last off.
+    var answersOff = true
 
-    init(known: Bool = true, mode: CoolerMode? = nil, defaults: Memory = Memory(), starts: Bool = true) {
+    init(known: Bool = true, mode: CoolerMode? = nil, defaults: Memory = Memory(), starts: Bool = true, marked: Bool = false) {
         self.defaults = defaults
+        (isMarked, mayRun) = (marked, marked)
         if known { defaults.set(id.uuidString, forKey: "cooler.id") }
         if let mode { defaults.set(mode.rawValue, forKey: "cooler.mode") }
         service = LiveCoolerService(
             chip: chip, air: air, surroundings: mac, power: { [unowned self] in power }, defaults: defaults,
-            launch: { [guards] in guards.launch($0, $1) })
+            isMarked: { [unowned self] in isMarked }, launch: { [guards] in guards.launch($0, $1) })
         service.onNotice = { [unowned self] in notices.append($0) }
         if starts { service.start() }
     }
@@ -97,12 +101,13 @@ private final class Bench {
         let order = guards.order
         let isHeld = !holds.isEmpty && order.output != .off
         let output = isHeld ? .fanOnly : order.output
-        let isThere = link == .connected && !order.letsGo
+        let isGone = order.letsGo && (link == .connected ? answersOff : !mayRun)
+        let isThere = link == .connected && !isGone
         run.report(GuardReport(
-            number: order.number, link: order.letsGo ? .idle : link, cooler: id,
+            number: order.number, link: isGone ? .idle : link, cooler: id,
             reading: isThere
                 ? CoolerReading(date: mac.date, plateC: 21, hotC: 40, rpm: 3400, watts: watts ?? output.expectedWatts) : nil,
-            output: isThere ? output : .off, holds: isThere ? holds : [], isOffChecked: order.letsGo))
+            output: isThere ? output : .off, holds: isThere || mayRun && !isGone ? holds : [], isOffChecked: isGone, mayRun: mayRun))
     }
 }
 
@@ -188,15 +193,101 @@ struct LiveCoolerServiceTests {
         #expect(bench.guards.order.letsGo && bench.guards.order.output == .off)
     }
 
-    @Test func aGuardThatNeverConfirmsIsLeftAnyway() {
+    @Test func offWhileTheLinkIsLostWaitsForTheCoolerAndNeverSaysOff() {
         let bench = Bench()
         bench.pass(3)
+        (bench.link, bench.mayRun, bench.isMarked, bench.holds) = (.reconnecting, true, true, [.outOfReach])
         bench.service.setMode(.off)
-        for _ in 0..<30 {
-            bench.guards.say(.connected)
-            bench.mac.second()
+        bench.pass(300)
+        #expect(bench.guards.order.letsGo && !bench.guards.last.isClosed && bench.guards.runs.count == 1)
+        #expect(bench.service.link == .reconnecting && bench.service.holds == [.outOfReach] && bench.service.mayRun)
+        bench.service.setMode(.off)
+        #expect(bench.guards.order.letsGo && bench.guards.runs.count == 1)
+        bench.link = .bluetoothOff
+        bench.pass(100)
+        #expect(bench.service.link == .bluetoothOff)
+        // Back, but not off yet: this is no time to give up either.
+        bench.answersOff = false
+        bench.link = .connected
+        bench.pass(700)
+        #expect(!bench.guards.last.isClosed && bench.service.link == .connected)
+        (bench.answersOff, bench.mayRun, bench.isMarked) = (true, false, false)
+        bench.pass(2)
+        #expect(bench.guards.last.isClosed && bench.service.link == .idle && bench.service.holds == [] && !bench.service.mayRun)
+        #expect(!bench.mac.isTicking && bench.guards.runs.count == 1)
+    }
+
+    @Test func afterTenMinutesWithoutALinkTheGuardIsLeftAndTheWarningStays() {
+        let bench = Bench()
+        bench.pass(3)
+        (bench.link, bench.mayRun, bench.isMarked, bench.holds) = (.reconnecting, true, true, [.outOfReach])
+        bench.service.setMode(.off)
+        bench.pass(590)
+        #expect(!bench.guards.last.isClosed)
+        bench.pass(15)
+        #expect(bench.guards.last.isClosed && bench.guards.runs.count == 1 && !bench.mac.isTicking)
+        #expect(bench.service.holds == [.outOfReach] && bench.service.mayRun && bench.service.mode == .off)
+        #expect(bench.notices == [.outOfReach])
+    }
+
+    @Test func aMarkFromBeforeStartsTheGuardOnlyToTurnTheCoolerOff() {
+        let bench = Bench(mode: .off, marked: true)
+        #expect(bench.guards.runs.count == 1 && bench.guards.order.letsGo && bench.guards.order.output == .off)
+        #expect(bench.guards.order.cooler == bench.id && bench.guards.last.orders.count == 1)
+        bench.link = .reconnecting
+        bench.pass(605)
+        #expect(bench.guards.last.isClosed && bench.guards.runs.count == 1 && bench.service.mode == .off)
+        #expect(bench.defaults.object(forKey: "cooler.mode") as? String == "off")
+        // Pressed again: one more try, and this time it is there.
+        bench.service.setMode(.off)
+        #expect(bench.guards.runs.count == 2 && bench.guards.order.letsGo)
+        (bench.link, bench.mayRun, bench.isMarked) = (.connected, false, false)
+        bench.pass(2)
+        #expect(bench.guards.last.isClosed && bench.service.link == .idle && bench.service.holds == [])
+        bench.pass(5)
+        #expect(bench.guards.runs.count == 2)
+    }
+
+    @Test func aMarkWithoutAKnownCoolerOnlyWarns() {
+        let bench = Bench(known: false, mode: .off, marked: true)
+        #expect(bench.guards.runs.isEmpty && bench.service.holds == [.outOfReach] && bench.notices == [.outOfReach])
+    }
+
+    @Test func aGuardThatFallsSilentWhileLettingGoIsReplacedOnlyWhenTheCoolerMayRun() {
+        for isMarked in [false, true] {
+            let bench = Bench()
+            bench.pass(3)
+            bench.service.setMode(.off)
+            (bench.link, bench.isMarked) = (nil, isMarked)
+            bench.pass(12)
+            #expect(bench.guards.runs[0].isKilled)
+            #expect(bench.guards.runs.count == (isMarked ? 2 : 1) && bench.guards.order.letsGo)
+            #expect(bench.service.link == (isMarked ? .reconnecting : .idle))
         }
-        #expect(bench.guards.last.isClosed && bench.service.link == .idle && !bench.mac.isTicking)
+    }
+
+    @Test func outOfReachIsTheWeightiestAndToldOnceInEveryMode() {
+        let bench = Bench()
+        bench.chip.set(nil)
+        bench.pass(12)
+        (bench.link, bench.mayRun, bench.holds) = (.bluetoothOff, true, [.noEffect, .outOfReach])
+        bench.pass(60)
+        #expect(bench.service.holds == [.outOfReach, .noEffect, .chipUnreadable])
+        bench.holds = [.outOfReach]
+        bench.service.setMode(.off)
+        bench.pass(5)
+        #expect(bench.service.holds == [.outOfReach])
+        #expect(bench.notices == [.chipUnreadable, .outOfReach])
+    }
+
+    @Test func aFailedGuardWarnsOnlyWhenTheCoolerMayRun() {
+        for isMarked in [false, true] {
+            let bench = Bench()
+            bench.isMarked = isMarked
+            for _ in 0..<4 { bench.guards.last.end() }
+            #expect(bench.service.link == .guardFailed && bench.service.holds == (isMarked ? [.outOfReach] : []))
+            #expect(bench.notices == [.guardFailed])
+        }
     }
 
     @Test func quittingGoesOffAtOnce() {

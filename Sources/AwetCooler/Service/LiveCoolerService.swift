@@ -22,6 +22,9 @@ public final class LiveCoolerService: CoolerService {
     public private(set) var rules = CoolerRules()
     public private(set) var history: [CoolerSample] = []
 
+    /// The cooler was started and 0 W was not read since. Also true while nobody can reach it.
+    public private(set) var mayRun = false
+
     /// Told once per episode, and the same kind not again within half an hour.
     @ObservationIgnored public var onNotice: ((CoolerNotice) -> Void)?
 
@@ -29,7 +32,7 @@ public final class LiveCoolerService: CoolerService {
     static let remembered: TimeInterval = 3600
     /// Weightiest first.
     private static let weight: [CoolerHold] = [
-        .tooHot, .dew, .noEffect, .chipUnreadable, .weakAdapter, .onBattery, .night, .drying,
+        .outOfReach, .tooHot, .dew, .noEffect, .chipUnreadable, .weakAdapter, .onBattery, .night, .drying,
     ]
 
     @ObservationIgnored private let power: @MainActor () -> CoolerPower
@@ -38,6 +41,7 @@ public final class LiveCoolerService: CoolerService {
     @ObservationIgnored private let surroundings: any CoolerSurroundings
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let keeper: GuardProcess
+    @ObservationIgnored private let isMarked: () -> Bool
 
     @ObservationIgnored private var cooler: UUID?
     @ObservationIgnored private var ladder = Ladder()
@@ -46,6 +50,8 @@ public final class LiveCoolerService: CoolerService {
     @ObservationIgnored private var guardHolds: [CoolerHold] = []
     /// The answer to a search stays on the screen after the guard has gone.
     @ObservationIgnored private var answer: CoolerLink?
+    /// A cooler left running is looked for once per start and per "off", not for ever.
+    @ObservationIgnored private var hasLookedForIt = false
     @ObservationIgnored private var watchers = 0
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var isTicking = false
@@ -55,26 +61,30 @@ public final class LiveCoolerService: CoolerService {
 
     private enum Sleep { case awake, asleep, wakingInTheDark }
 
-    /// `program` is the guard, `folder` holds its lock file.
+    /// `program` is the guard, `folder` holds its lock file and its mark.
     public convenience init(
         program: URL, folder: URL, chip: any ChipThermometer, power: @escaping @MainActor () -> CoolerPower,
         defaults: UserDefaults = .standard
     ) {
+        let mark = GuardMark(folder: folder)
         self.init(
             chip: chip, air: AirWatch(defaults: defaults), surroundings: MacSurroundings(), power: power, defaults: defaults,
+            isMarked: { mark.isSet },
             launch: { GuardProgram(program: program, folder: folder, onReport: $0, onEnd: $1) })
     }
 
     init(
         chip: any ChipThermometer, air: any AirKeeping, surroundings: any CoolerSurroundings,
-        power: @escaping @MainActor () -> CoolerPower, defaults: UserDefaults, launch: @escaping GuardProcess.Launch
+        power: @escaping @MainActor () -> CoolerPower, defaults: UserDefaults, isMarked: @escaping () -> Bool = { false },
+        launch: @escaping GuardProcess.Launch
     ) {
         thermometer = chip
         airKeeper = air
         self.surroundings = surroundings
         self.power = power
         self.defaults = defaults
-        keeper = GuardProcess(moment: { surroundings.moment }, launch: launch)
+        self.isMarked = isMarked
+        keeper = GuardProcess(moment: { surroundings.moment }, isMarked: isMarked, launch: launch)
         let stored = Stored(defaults)
         (cooler, isKnown, mode, rules) = (stored.cooler, stored.cooler != nil, stored.mode, stored.rules)
         readAir()
@@ -90,6 +100,7 @@ public final class LiveCoolerService: CoolerService {
 
     public func start() {
         isStarted = true
+        hasLookedForIt = false
         step()
     }
 
@@ -126,6 +137,7 @@ public final class LiveCoolerService: CoolerService {
         answer = nil
         if mode == .off {
             keeper.forgetFailure()
+            hasLookedForIt = false
             if !keeper.isRunning { set(\.link, .idle) }
         }
         step()
@@ -167,8 +179,16 @@ public final class LiveCoolerService: CoolerService {
         guard isStarted, sleep == .awake else { return }
         let decision = decide()
         let isWanted = keeper.isSearching || isKnown && (mode != .off || decision.output != .off)
-        if isWanted { keeper.want(order(decision.output)) } else { keeper.letGo() }
-        let all = keeper.isRunning ? Set(guardHolds + decision.holds) : []
+        if !keeper.isRunning { set(\.mayRun, isMarked()) }
+        if isWanted {
+            keeper.want(order(decision.output))
+        } else if keeper.isRunning {
+            keeper.letGo()
+        } else if isKnown, mayRun, !hasLookedForIt {
+            hasLookedForIt = true
+            keeper.letGo(starting: order(.off))
+        }
+        let all = keeper.isRunning ? Set(guardHolds + decision.holds) : mayRun ? [.outOfReach] : []
         set(\.holds, Self.weight.filter(all.contains))
         airKeeper.isNeeded = link == .connected && mode != .off
         tellNews()
@@ -182,7 +202,8 @@ public final class LiveCoolerService: CoolerService {
 
     private func tellNews() {
         var news = Set<CoolerNotice>()
-        if link == .guardFailed { news.insert(.guardFailed) }
+        // A failed guard says the same: unplug it.
+        if link == .guardFailed { news.insert(.guardFailed) } else if holds.contains(.outOfReach) { news.insert(.outOfReach) }
         if link == .connected {
             for hold in holds {
                 switch hold {
@@ -214,6 +235,7 @@ public final class LiveCoolerService: CoolerService {
         }
         showReading(isConnected ? report.reading : nil)
         set(\.output, report.output)
+        set(\.mayRun, report.mayRun)
         guardHolds = report.holds
         if isConnected, report.holds.isEmpty, let watts = report.reading?.watts {
             adapter.look(report.output, watts: watts, at: surroundings.moment)
@@ -230,6 +252,8 @@ public final class LiveCoolerService: CoolerService {
         if keeper.hasFailed {
             set(\.output, .off)
             set(\.link, .guardFailed)
+        } else if !keeper.isRunning {
+            showNoGuard()
         } else if link == .connected {
             set(\.link, .reconnecting)
         }
@@ -237,11 +261,13 @@ public final class LiveCoolerService: CoolerService {
     }
 
     private func showNoGuard() {
+        hasLookedForIt = true
         adapter.forget()
         guardHolds = []
         showReading(nil)
         set(\.output, .off)
-        set(\.holds, [])
+        set(\.mayRun, isMarked())
+        set(\.holds, mayRun ? [.outOfReach] : [])
         set(\.link, answer ?? .idle)
         airKeeper.isNeeded = false
     }
@@ -293,7 +319,7 @@ public final class LiveCoolerService: CoolerService {
         readChip()
         let wasRunning = keeper.isRunning
         keeper.tick()
-        // It never said that it let go, and its pipe was closed.
+        // The cooler could not be reached for so long that letting go was given up.
         if wasRunning, !keeper.isRunning, !keeper.hasFailed { showNoGuard() }
         step()
         remember()

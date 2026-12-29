@@ -20,9 +20,10 @@ extension AwetRemoval {
             stopCooler: {
                 services.cooler.stopForRemoval()
                 let lock = files.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Awet/cooler.lock")
-                // The guard needs at most 20 s to turn the cooler off and end.
-                _ = await GuardEnd.wait(lock: lock, atMost: 25)
+                // With a link the guard needs at most 20 s to turn the cooler off and end.
+                return await GuardEnd.wait(lock: lock, atMost: 25)
             },
+            resumeCooler: { (services.cooler as? LiveCoolerService)?.start() },
             stopWork: stopWork,
             home: files.homeDirectoryForCurrentUser,
             app: Bundle.main.bundleURL,

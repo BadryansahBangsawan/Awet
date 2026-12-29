@@ -34,6 +34,15 @@ enum CoolerSnapshots {
                 cooler.reading = nil
             }
         }
+        for (name, link) in [
+            ("alat-lepas-bluetooth", CoolerLink.bluetoothOff), ("alat-lepas-izin", .noPermission), ("alat-lepas-hilang", .notFound), ("alat-lepas-gagal", .guardFailed),
+        ] {
+            add(name) { cooler, _ in
+                cooler.link = link
+                cooler.reading = nil
+                cooler.holds = [.outOfReach]
+            }
+        }
         add("alat-mati") { cooler, _ in
             cooler.link = .idle
             cooler.mode = .off

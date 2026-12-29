@@ -143,8 +143,21 @@ struct GuardProcessTests {
         process.want(wish)
         #expect(guards.runs.count == 2 && !guards.order.letsGo)
         process.letGo()
-        pass(25)
-        #expect(guards.last.isClosed && !process.isRunning)
+        pass(1000)
+        #expect(!guards.last.isClosed && process.isLettingGo)
+    }
+
+    /// Reports that wait behind a stalled Awet are no silence.
+    @Test func aStallOfAwetIsNoSilenceOfTheGuard() {
+        process.want(wish)
+        pass(3)
+        time.now += 60
+        process.tick()
+        #expect(!guards.last.isKilled && guards.runs.count == 1)
+        pass(9, answers: false)
+        #expect(!guards.last.isKilled)
+        pass(1, answers: false)
+        #expect(guards.runs[0].isKilled)
     }
 
     @Test func stoppingOnlyEndsThePipe() {

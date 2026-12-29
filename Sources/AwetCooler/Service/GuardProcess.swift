@@ -10,8 +10,10 @@ final class GuardProcess {
 
     static let restarts = 3
     static let restartWindow: TimeInterval = 300
-    /// After this the pipe is closed although the guard did not say that it let go.
-    static let farewell: TimeInterval = 25
+    /// How long letting go waits for a cooler that cannot be reached.
+    static let farewell: TimeInterval = 600
+    /// Awet itself stood still for longer than this: the guard's words may still be waiting to be heard.
+    static let stall: TimeInterval = 3
 
     var onReport: ((GuardReport) -> Void)?
     /// It ended by itself and was started again, or could not be.
@@ -21,10 +23,12 @@ final class GuardProcess {
     /// Until the guard found a cooler or gave a reason why not.
     var isSearching: Bool { search != nil }
     var isRunning: Bool { wish != nil }
-    var isLettingGo: Bool { farewellSince != nil }
+    private(set) var isLettingGo = false
 
     private let launch: Launch
     private let moment: () -> TimeInterval
+    /// Whether the cooler may be running, by the mark on disk.
+    private let isMarked: () -> Bool
     private var run: (any GuardRun)?
     /// Tells a late word of an earlier run from the present one.
     private var runNumber = 0
@@ -33,21 +37,24 @@ final class GuardProcess {
     /// Reports about older orders are out of date.
     private var oldest = 0
     private var search: Int?
-    private var farewellSince: TimeInterval?
+    /// Since when a guard that lets go has had no link.
+    private var unreachableSince: TimeInterval?
+    private var lastTick: TimeInterval = 0
     private var lastSent: TimeInterval = 0
     private var lastHeard: TimeInterval = 0
     private var losses: [TimeInterval] = []
     private var isPaused = false
 
-    init(moment: @escaping () -> TimeInterval, launch: @escaping Launch) {
+    init(moment: @escaping () -> TimeInterval, isMarked: @escaping () -> Bool = { false }, launch: @escaping Launch) {
         self.moment = moment
+        self.isMarked = isMarked
         self.launch = launch
     }
 
     /// Starts the guard when it is not there. Numbers are given here.
     func want(_ order: GuardOrder) {
         guard !hasFailed, !isPaused else { return }
-        farewellSince = nil
+        isLettingGo = false
         if wish != order {
             wish = order
             if run != nil { return post() }
@@ -58,7 +65,7 @@ final class GuardProcess {
     /// Also tries again after the guard failed.
     func lookAround(_ order: GuardOrder) {
         forgetFailure()
-        farewellSince = nil
+        isLettingGo = false
         wish = order
         search = number + 1
         oldest = number + 1
@@ -70,21 +77,22 @@ final class GuardProcess {
         losses = []
     }
 
-    /// Off, checked, the connection given up, and then the guard ends.
-    func letGo() {
-        guard var order = wish, farewellSince == nil, !isPaused else { return }
+    /// Off, checked, the connection given up, and then the guard ends. With an order a guard is started for it.
+    func letGo(starting order: GuardOrder? = nil) {
+        guard !hasFailed, !isPaused, !isLettingGo, var order = wish ?? order else { return }
         (order.output, order.letsGo) = (.off, true)
         wish = order
-        farewellSince = moment()
+        isLettingGo = true
+        unreachableSince = moment()
         oldest = number + 1
-        post()
+        if run != nil { post() } else { startIfNeeded() }
     }
 
     /// Does not wait: without the pipe the guard turns the cooler off by itself.
     func stop() {
         run?.close()
         forgetRun()
-        (wish, search, farewellSince, isPaused) = (nil, nil, nil, false)
+        (wish, search, isLettingGo, isPaused) = (nil, nil, false, false)
     }
 
     /// The last word before sleep.
@@ -100,7 +108,7 @@ final class GuardProcess {
     func resume() {
         guard isPaused else { return }
         isPaused = false
-        lastHeard = moment()
+        (lastHeard, lastTick, unreachableSince) = (moment(), moment(), nil)
         guard run != nil else { return startIfNeeded() }
         if search != nil { search = number + 1 }
         post()
@@ -109,7 +117,9 @@ final class GuardProcess {
     func tick() {
         guard run != nil, !isPaused else { return }
         let now = moment()
-        if let farewellSince, now - farewellSince >= Self.farewell { return stop() }
+        if now - lastTick > Self.stall { lastHeard = now }
+        lastTick = now
+        if isLettingGo, let unreachableSince, now - unreachableSince >= Self.farewell { return stop() }
         if now - lastHeard >= GuardTalk.patience {
             run?.kill()
             return lost()
@@ -121,7 +131,7 @@ final class GuardProcess {
         guard run == nil, wish != nil else { return }
         runNumber += 1
         let mine = runNumber
-        lastHeard = moment()
+        (lastHeard, lastTick) = (moment(), moment())
         oldest = number + 1
         // A search that was not answered yet starts again with the new guard.
         if search != nil { search = number + 1 }
@@ -143,6 +153,7 @@ final class GuardProcess {
         guard sender == runNumber, run != nil else { return }
         lastHeard = moment()
         guard report.number >= oldest else { return }
+        unreachableSince = report.link == .connected ? nil : unreachableSince ?? lastHeard
         if search != nil, [.connected, .notFound, .noPermission, .bluetoothOff].contains(report.link) { search = nil }
         let isGone = isLettingGo && report.link == .idle
         if isGone { stop() }
@@ -158,11 +169,17 @@ final class GuardProcess {
         forgetRun()
         // Asleep: it starts again on waking.
         guard !isPaused else { return }
+        // Nothing is left that another guard would have to turn off.
+        if isLettingGo, !isMarked() {
+            stop()
+            onLoss?()
+            return
+        }
         let now = moment()
         losses.removeAll { now - $0 >= Self.restartWindow }
         if losses.count >= Self.restarts {
             hasFailed = true
-            (wish, search, farewellSince) = (nil, nil, nil)
+            (wish, search, isLettingGo) = (nil, nil, false)
         } else {
             losses.append(now)
             startIfNeeded()

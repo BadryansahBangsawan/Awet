@@ -86,14 +86,14 @@ enum Composition {
         }
     }
 
-    /// The cooler's news goes the same one way. A failed guard is the exception: the cooler may still be cold, so it always
-    /// reaches macOS notifications too, whatever is switched off.
+    /// The cooler's news goes the same one way. A failed guard and a cooler out of reach are the exception: it may
+    /// still be cold, so they always reach macOS notifications too, whatever is switched off.
     static func followCooler(
         _ services: AppServices, sender: any NoticeSender, switches: StorageNoticeSwitches = StorageNoticeSwitches(),
         companion: @escaping @MainActor (CoolerNews) -> Bool
     ) {
         (services.cooler as? LiveCoolerService)?.onNotice = { notice in
-            let news = CoolerNews(notice), always = notice == .guardFailed
+            let news = CoolerNews(notice), always = notice == .guardFailed || notice == .outOfReach
             guard always || switches.isCoolerOn else { return }
             let said = companion(news)
             guard always || !said && services.preferences.notifications else { return }
