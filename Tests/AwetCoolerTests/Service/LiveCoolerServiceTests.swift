@@ -270,9 +270,10 @@ struct LiveCoolerServiceTests {
         let bench = Bench()
         bench.chip.set(nil)
         bench.pass(12)
-        (bench.link, bench.mayRun, bench.holds) = (.bluetoothOff, true, [.outOfReach])
+        (bench.link, bench.mayRun, bench.holds) = (.bluetoothOff, true, [.noEffect, .outOfReach])
         bench.pass(60)
-        #expect(bench.service.holds.first == .outOfReach && bench.service.holds.contains(.chipUnreadable))
+        #expect(bench.service.holds == [.outOfReach, .noEffect, .chipUnreadable])
+        bench.holds = [.outOfReach]
         bench.service.setMode(.off)
         bench.pass(5)
         #expect(bench.service.holds == [.outOfReach])
