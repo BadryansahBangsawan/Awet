@@ -97,6 +97,9 @@ public final class LiveSystemService: SystemService {
     @ObservationIgnored private var activeVitals = Set<UUID>()
     @ObservationIgnored private var timer: VitalsTimerHandle?
     @ObservationIgnored private var cpuBaseline: CPUCounters?
+    @ObservationIgnored private var chip: ChipTemperature?
+    @ObservationIgnored private var isReadingChip = false
+    private let chipQueue = DispatchQueue(label: "com.awet.chip", qos: .utility)
 
     static let vitalsInterval: TimeInterval = 2
 
@@ -140,7 +143,24 @@ public final class LiveSystemService: SystemService {
         cpuBaseline = nil
     }
 
+    private func readChip() {
+        guard !isReadingChip else { return }
+        isReadingChip = true
+        let read = dependencies.probe.chip
+        chipQueue.async { [weak self] in
+            let chip = read()
+            Task { @MainActor [weak self] in self?.took(chip) }
+        }
+    }
+
+    private func took(_ reading: ChipTemperature?) {
+        isReadingChip = false
+        chip = reading
+        if !activeVitals.isEmpty { vitals?.chip = reading }
+    }
+
     private func sampleVitals() {
+        readChip()
         let counters = dependencies.probe.cpuCounters()
         var share = vitals?.cpu
         if let counters {
@@ -158,7 +178,8 @@ public final class LiveSystemService: SystemService {
             memoryUsedBytes: memory.used,
             memoryTotalBytes: memory.total,
             temperatureC: smc.temperature,
-            systemWatts: smc.watts
+            systemWatts: smc.watts,
+            chip: chip
         )
     }
 

@@ -40,11 +40,8 @@ enum SMCEncoding {
 }
 
 enum SMCHardware {
-    static let temperatureKeys = [
-        "TB0T",
-        "Tp01", "Tp05", "Tp09", "Tp0D", "Tp0f", "Tp0j",
-        "Tp0T", "Tp1T", "Tp2T", "Tp3T", "Tp4T", "Tp5T", "Tp6T", "Tp7T", "Tp8T", "Tp9T"
-    ]
+    /// The battery's own sensor. The chip has its own reader, `LiveChipThermometer`.
+    static let temperatureKeys = ["TB0T"]
 
     static func read() -> (temperature: Double?, watts: Double?) {
         guard let smc = AppleSMC() else { return (nil, nil) }
