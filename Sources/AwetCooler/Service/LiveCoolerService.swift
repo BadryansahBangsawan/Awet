@@ -338,7 +338,7 @@ public final class LiveCoolerService: CoolerService {
         if same != reading { self.reading = new }
     }
 
-    /// A screen is drawn again after every assignment, also of an equal value.
+    /// Not every compiler leaves out the redraw for an equal value.
     private func set<Value: Equatable>(_ path: ReferenceWritableKeyPath<LiveCoolerService, Value>, _ value: Value) {
         if self[keyPath: path] != value { self[keyPath: path] = value }
     }
