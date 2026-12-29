@@ -67,3 +67,15 @@ final class VitalsFeed: PageFeed {
     func start() { token = token ?? system.startVitals() }
     func stop() { token = nil }
 }
+
+/// Holds the cooler's token: the chip is read while the page is on screen, also with the cooler off.
+@MainActor
+final class CoolerFeed: PageFeed {
+    private let cooler: any CoolerService
+    private var token: AnyObject?
+    var isListening: Bool { token != nil }
+
+    init(cooler: any CoolerService) { self.cooler = cooler }
+    func start() { token = token ?? cooler.watch() }
+    func stop() { token = nil }
+}
