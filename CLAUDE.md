@@ -17,7 +17,8 @@ scripts/tests/update-e2e.sh      # a release and a real update against a stand-i
 ```
 
 `scripts/env.sh` keeps build output in `~/Library/Caches/awet-build/<worktree>`; the repository lies on an external disk. After removing an enum
-case or changing a stored type, a test run can crash (exit 139) on old objects: delete that folder and build again.
+case or changing a stored type, a test run can crash (exit 139) or loop for ever, writing gigabytes, on old objects: delete that folder and build again.
+A debug `awet-cooler <folder> --simulated <log>` steers a simulated cooler that goes on from its log; it is out of reach while `<log>.away` exists.
 
 ## Where things are
 
@@ -27,6 +28,7 @@ case or changing a stored type, a test run can crash (exit 139) on old objects: 
 | `AwetBattery`, `AwetHelper` | reading, hold engine, history; the root daemon `com.awet.helper`, the only thing that writes charge keys |
 | `AwetEngine` | scanning, cleaning, duplicates, space map, uninstalling, app updates |
 | `AwetMonitor`, `AwetStorage`, `AwetSetups`, `AwetAgents` | the Mac's vitals; SSD health and writes; work setups; Claude Code and Codex |
+| `AwetCooler`, `AwetCoolerGuard` | the FunCooler: air and places, the ladder, the service; `awet-cooler`, the program that holds the connection and every safety rule (`GuardCore`) |
 | `AwetUI`, `AwetScreens`, `AwetIsland` | parts, rooms of the window, notch island and mascot |
 | `AwetApp` | `Composition.swift` joins real services and screens; menu bar, updates, notifications, removal |
 
@@ -48,6 +50,8 @@ Screens know only the protocols of `AwetCore`. Decisions: `docs/adr/`. Specs wit
 
 ## Never
 
+- Connect to the real cooler, or loosen a rule in `GuardCore`, without the owner at the Mac: it lies against the Mac, and a plate under the dew point
+  makes water. `docs/specs/alat.md` has the commands that may be sent.
 - Write an SMC key, install the helper or run it as root without the owner at the Mac (`docs/hardware-test.md`).
 - Change or replace the signing certificate or the Sparkle key: installed copies would refuse every update. Never print or commit them.
 - Test against real apps, real Library folders or the owner's windows. Fixtures and `--demo` only.

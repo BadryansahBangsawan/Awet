@@ -4,6 +4,10 @@ What changed for the people who use Awet.
 
 ## Not released yet
 
+- **Tools:** a new room for the Black Shark FunCooler 6 Max. It follows the temperature of the chip, stays above the dew point so the Mac does not get
+  wet, and is turned off when Awet quits, crashes or the Mac sleeps. Your own steps, quiet nights, and a place per Wi-Fi: a room with AC, or the
+  weather. For the weather your area, rounded to about 11 km, goes to Open-Meteo. Awet tells you to unplug a cooler it cannot reach.
+- **Temperature:** Ringkas and the island show the chip's. What they called the Mac's temperature was the battery's.
 - **Island, always on:** let it stay over full-screen apps, or hide until the pointer comes. Pin it to keep it open. Open it from any app
   with a shortcut, and show it on every screen.
 - **Closed island:** choose between your AI quota and what goes on now: the timer, the song or a Mac kept awake.
