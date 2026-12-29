@@ -1,4 +1,3 @@
 import AwetCooler
-import Foundation
 
-exit(0)
+CoolerGuard.run()
