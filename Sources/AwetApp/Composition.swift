@@ -4,6 +4,7 @@ import AwetBattery
 import AwetCooler
 import AwetCore
 import AwetEngine
+import AwetIsland
 import AwetMonitor
 import AwetScreens
 import AwetSetups
@@ -32,7 +33,7 @@ enum Composition {
             updater: LiveUpdater(),
             setups: LiveSetupService(mode: SetupMacMode(battery: battery, preferences: preferences)),
             saver: LiveSaverService(folder: folder),
-            cooler: LiveCoolerService(program: coolerGuard(), folder: folder, chip: UnknownChip()) {
+            cooler: LiveCoolerService(program: coolerGuard(), folder: folder, chip: LiveChipThermometer()) {
                 let reading = battery.status?.reading
                 return CoolerPower(batteryC: reading?.temperatureC, hasCharger: reading?.adapterConnected ?? true)
             },
@@ -85,6 +86,21 @@ enum Composition {
         }
     }
 
+    /// The cooler's news goes the same one way. A failed guard is the exception: the cooler may still be cold, so it always
+    /// reaches macOS notifications too, whatever is switched off.
+    static func followCooler(
+        _ services: AppServices, sender: any NoticeSender, switches: StorageNoticeSwitches = StorageNoticeSwitches(),
+        companion: @escaping @MainActor (CoolerNews) -> Bool
+    ) {
+        (services.cooler as? LiveCoolerService)?.onNotice = { notice in
+            let news = CoolerNews(notice), always = notice == .guardFailed
+            guard always || switches.isCoolerOn else { return }
+            let said = companion(news)
+            guard always || !said && services.preferences.notifications else { return }
+            sender.send(Notice(kind: .cooler, title: t("Pendingin"), body: news.body, subject: news.id))
+        }
+    }
+
     /// What Setelan asks of the app itself. A demo never touches the real login item, and only a real Awet.app can
     /// remove itself. The island's monitor and agent readers are started by the pages that show them.
     static func settingsHooks(_ services: AppServices, demo: Bool, stopWork: @escaping () -> Void) -> any SettingsHooks {
@@ -116,9 +132,4 @@ private final class DemoSettingsHooks: SettingsHooks {
     func removeAwet() {}
     func revealAwet() {}
     func problemReport() async -> String? { "Awet demo" }
-}
-
-/// No sensor is read: the cooler never goes beyond its fan by itself.
-private struct UnknownChip: ChipThermometer {
-    func read() -> ChipTemperature? { nil }
 }

@@ -5,7 +5,7 @@ import Testing
 
 /// The Mac, the weather service and the clock, all by hand.
 @MainActor
-private final class FakeWorld: AirSurroundings {
+final class FakeWorld: AirSurroundings {
     var wifi: String? = "Rumah"
     var permission = AirPermission.allowed
     var onNetworkChange: (() -> Void)?
@@ -98,7 +98,8 @@ struct AirWatchTests {
         #expect(watch.air == CoolerAir(source: .weather, dewPointC: 25, lowestPlateC: 27))
         #expect(watch.outsideDewPointC == 25)
         #expect(world.requests.count == 1)
-        #expect(changes == 1)
+        // One for the network joining the places, one for the weather.
+        #expect(changes == 2)
     }
 
     @Test func asksAgainAfterAnHourAndTellsOnlyRealChanges() {
@@ -313,7 +314,24 @@ struct AirWatchTests {
         watch.setAir(nil, wifi: nil)
         #expect(watch.currentPlace == CoolerPlace(wifi: "Rumah", air: .weather))
         #expect(watch.air == .careful)
-        #expect(world.make().places.first == CoolerPlace(wifi: "Rumah", air: .weather))
+        #expect(world.make().places.map(\.wifi) == ["Kampus"])
+        watch.isNeeded = true
+        watch.setAir(.airConditioned, wifi: nil)
+        watch.setAir(nil, wifi: nil)
+        #expect(world.make().places.last == CoolerPlace(wifi: "Rumah", air: .weather))
+    }
+
+    @Test func aNameIsStoredOnlyWhenChosenOrWhileNeeded() {
+        let world = FakeWorld()
+        let watch = world.make()
+        world.join("Kafe")
+        #expect(watch.currentPlace == CoolerPlace(wifi: "Kafe", air: .weather))
+        #expect(watch.places.isEmpty)
+        #expect(world.defaults.data(forKey: AirWatch.placesKey) == nil)
+        #expect((world.locations, world.requests.count) == (0, 0))
+        watch.isNeeded = true
+        #expect(watch.places == [CoolerPlace(wifi: "Kafe", air: .weather)])
+        #expect(world.make().places.map(\.wifi) == ["Kafe"])
     }
 
     @Test func withoutANameTheChoiceHoldsUntilTheNetworkChanges() {
@@ -380,6 +398,7 @@ struct AirWatchTests {
     @Test func atMostFiftyPlacesTheLongestUnusedGoesFirst() {
         let world = FakeWorld()
         let watch = world.make()
+        watch.isNeeded = true
         for number in 1...49 {
             world.advance(60)
             world.join("Wifi \(number)")

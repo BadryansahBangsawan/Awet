@@ -7,12 +7,16 @@ import Observation
 @Observable
 final class IslandModel {
     /// Pages that exist. A page that is not built is absent everywhere instead of being an empty page.
-    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard, .notes, .camera, .capture, .files, .tools, .watch, .setups, .accessories]
+    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard, .notes, .camera, .capture, .files, .tools, .watch, .setups, .accessories, .cooler]
 
     let services: AppServices
     let models: PageModels
     let keys = PageKeys()
     private let vitals: VitalsFeed
+    private let coolerFeed: CoolerFeed
+    /// The whole degree of the chip while the cooler cools. Its own, so that the closed island is not drawn again for a
+    /// change nobody would see.
+    private(set) var coolingDegrees: Int?
     /// Pictures and tests show a page without starting its reader.
     private let isLive: Bool
     /// A fixed choice of pages for pictures, instead of the user's own.
@@ -62,19 +66,35 @@ final class IslandModel {
         self.only = only
         self.isLive = isLive
         vitals = VitalsFeed(system: services.system)
+        coolerFeed = CoolerFeed(cooler: services.cooler)
         facts = CompanionFacts(services)
         deliver = { [weak self] in self?.announce($0) }
         self.models.watch.onNews = { [weak self] in self?.deliver([.watched($0)]) }
         timer.onDone = { [weak self] in self?.deliver([.timerDone(minutes: $0)]) }
         self.models.music.onSong = { [weak self] in if self?.services.preferences.islandTellsSongs == true { self?.glance(.song($0)) } }
         self.models.sound.onVolume = { [weak self] in if self?.services.preferences.islandTellsVolume == true { self?.glance(.volume($0)) } }
+        followCooler()
+    }
+
+    private func followCooler() {
+        let degrees = withObservationTracking {
+            let cooler = services.cooler
+            guard cooler.link == .connected, case .level = cooler.output else { return Int?.none }
+            return cooler.chip?.hottestC.map { Int($0.rounded()) }
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.followCooler() }
+        }
+        if coolingDegrees != degrees { coolingDegrees = degrees }
     }
 
     var timer: TimerModel { models.timer }
     var music: MusicModel { models.music }
     var log: NewsLog { models.log }
 
-    var pages: [IslandPage] { Self.built.filter((only ?? services.preferences.islandPages).contains) }
+    var pages: [IslandPage] {
+        let offered = IslandPage.offered(coolerKnown: services.cooler.isKnown)
+        return Self.built.filter { (only ?? services.preferences.islandPages).contains($0) && offered.contains($0) }
+    }
     var look: IslandLook { .of(stage, notch: notch.notch, isReal: notch.isReal, pages: pages) }
 
     func show(sheet: SpriteSheet?) { self.sheet = sheet }
@@ -141,10 +161,17 @@ final class IslandModel {
         guard services.preferences.islandRest == .live else { return nil }
         if timer.isActive { return .timer }
         if pages.contains(.music), let song = music.playing { return .song(song) }
+        if pages.contains(.cooler), let coolingDegrees { return .cooling(coolingDegrees) }
         return models.control.awake == nil ? nil : .awake
     }
 
-    func feed(_ page: IslandPage) -> (any PageFeed)? { page == .monitor ? vitals : models.feed(page) }
+    func feed(_ page: IslandPage) -> (any PageFeed)? {
+        switch page {
+        case .monitor: vitals
+        case .cooler: coolerFeed
+        default: models.feed(page)
+        }
+    }
 
     /// Ends what a page may leave running in the background once the page is switched off.
     private func unload() {
@@ -325,6 +352,7 @@ final class IslandModel {
         let page: IslandPage
         switch news {
         case .ssd, .ejected: return leave(for: "mac:ssd")
+        case .cooler: return leave(for: "tools")
         case .offer(let offer, _): return leave(for: offer.request)
         case .needsYou, .finished, .quotaLow, .cutoffFailed, .tapClosed, .timerDone, .watched, .song, .volume: page = news.page ?? .agent
         }
@@ -342,7 +370,7 @@ final class IslandModel {
         switch news {
         case .needsYou(let session), .finished(let session, _):
             openAgent(session)
-        case .quotaLow, .cutoffFailed, .tapClosed, .timerDone, .watched, .ssd, .ejected, .offer, .song, .volume: follow(news)
+        case .quotaLow, .cutoffFailed, .tapClosed, .timerDone, .watched, .ssd, .ejected, .offer, .song, .volume, .cooler: follow(news)
         }
     }
 

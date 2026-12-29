@@ -144,6 +144,7 @@ struct ClosedBar: View {
         case .timer: t("Timer jalan")
         case .song(let track): "\(track.title), \(track.artist)"
         case .awake: t("Mac tetap melek")
+        case .cooling(let degrees): t("Pendingin jalan, chip %@", "\(degrees)°")
         }
     }
 
@@ -155,11 +156,13 @@ struct ClosedBar: View {
             case .song(let track):
                 if track.app == .spotify { BrandMark.spotify.view(18) } else { Icon(.music, size: 17) }
             case .awake: IslandVessel(.laptop, size: 18, level: 1)
+            case .cooling: Icon(.fan, size: 17).foregroundStyle(Ink.water)
             }
             Spacer(minLength: camera.width)
             switch activity {
             case .timer: Ticking(model: model, every: 15) { Text(Self.minutes(model.timer.left(at: $0))) }
             case .song: SongBars()
+            case .cooling(let degrees): Text(verbatim: "\(degrees)°").contentTransition(.numericText())
             case .awake:
                 let control = model.models.control
                 if control.ends == nil { Icon(.infinity, size: 17) } else {

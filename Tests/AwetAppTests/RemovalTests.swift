@@ -25,6 +25,7 @@ private final class FakeMac {
             },
             opensAtLogin: { self.login },
             removeLoginItem: { self.steps.append("login") },
+            stopCooler: { self.steps.append("cooler") },
             stopWork: { self.steps.append("stop") },
             home: home,
             app: URL(fileURLWithPath: "/fake/Awet.app"),
@@ -46,7 +47,7 @@ struct RemovalTests {
         let mac = FakeMac()
         try await mac.removal.run()
         #expect(mac.steps == [
-            "helper", "login", "stop", "delete Library/Caches/com.awet.app", "trash /fake/home/Library/Application Support/Awet",
+            "helper", "login", "cooler", "stop", "delete Library/Caches/com.awet.app", "trash /fake/home/Library/Application Support/Awet",
             "settings", "permissions", "trash /fake/Awet.app", "quit",
         ])
     }
@@ -63,7 +64,7 @@ struct RemovalTests {
         mac.installed = false
         mac.login = false
         try await mac.removal.run()
-        #expect(mac.steps.first == "stop")
+        #expect(mac.steps.first == "cooler")
     }
 
     @Test func aFileThatCannotGoKeepsTheApp() async {
@@ -71,6 +72,33 @@ struct RemovalTests {
         mac.failing = "Library/Caches/com.awet.app"
         await #expect(throws: SettingsHookError.self) { try await mac.removal.run() }
         #expect(!mac.steps.contains("trash /fake/Awet.app") && !mac.steps.contains("quit"))
+    }
+}
+
+struct GuardEndTests {
+    private func lockFile() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("awet-lock-\(UUID().uuidString)") }
+
+    @Test func aGuardThatNeverRanIsGone() async {
+        #expect(await GuardEnd.wait(lock: lockFile(), atMost: 0))
+    }
+
+    @Test func itWaitsForTheGuardToLetGoOfItsLock() async throws {
+        let url = lockFile()
+        let guardFile = open(url.path, O_CREAT | O_RDWR, 0o600)
+        defer { close(guardFile); try? FileManager.default.removeItem(at: url) }
+        #expect(flock(guardFile, LOCK_EX) == 0)
+        let started = Date()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { flock(guardFile, LOCK_UN) }
+        #expect(await GuardEnd.wait(lock: url, atMost: 5))
+        #expect(Date().timeIntervalSince(started) >= 0.3)
+    }
+
+    @Test func aGuardThatHangsIsNotWaitedForForever() async throws {
+        let url = lockFile()
+        let guardFile = open(url.path, O_CREAT | O_RDWR, 0o600)
+        defer { close(guardFile); try? FileManager.default.removeItem(at: url) }
+        #expect(flock(guardFile, LOCK_EX) == 0)
+        #expect(await GuardEnd.wait(lock: url, atMost: 0.3) == false)
     }
 }
 

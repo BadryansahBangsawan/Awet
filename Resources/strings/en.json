@@ -1628,6 +1628,17 @@
   "Kipas": "Fan",
   "rpm": "rpm",
   "Dingin %@": "Cooling %@",
+  "Udara lembap, dinginnya saya tahan": "Humid air, holding the cooling back",
+  "Adaptor lemah, dinginnya saya turunin": "Weak adapter, cooling turned down",
+  "Pendinginnya nggak nurut": "The cooler does not obey",
+  "Cabut-colok dayanya.": "Unplug its power and plug it in again.",
+  "Pendingin nggak bisa saya atur": "I cannot control the cooler",
+  "Cabut dayanya kalau masih dingin.": "Unplug its power if it is still cold.",
+  "Pendingin jalan, chip %@": "Cooler running, chip %@",
+  "Buka Alat": "Open Tools",
+  "Pendinginnya dimatiin": "The cooler is switched off",
+  "Titik embun": "Dew point",
+  "Timer, lagu, pendingin, atau Melek terus": "Timer, song, cooler, or Keep awake",
   "Aturan pendingin": "Cooler rules",
   "Tempat pendingin": "Cooler places",
   "Aturan": "Rules",
@@ -1662,5 +1673,6 @@
   "Belum ada Wi-Fi yang diingat": "No Wi-Fi remembered yet",
   "Semua tempat": "All places",
   "Buang aturan yang belum dipakai?": "Discard the unused rules?",
-  "Mulai %@": "From %@"
+  "Mulai %@": "From %@",
+  "Lagi nyambungin pendinginnya": "Connecting to the cooler"
 }
