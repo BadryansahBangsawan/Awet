@@ -32,7 +32,7 @@ enum Composition {
             updater: LiveUpdater(),
             setups: LiveSetupService(mode: SetupMacMode(battery: battery, preferences: preferences)),
             saver: LiveSaverService(folder: folder),
-            cooler: LiveCoolerService(program: coolerGuard(), folder: folder, chip: UnknownChip()) {
+            cooler: LiveCoolerService(program: coolerGuard(), folder: folder, chip: LiveChipThermometer()) {
                 let reading = battery.status?.reading
                 return CoolerPower(batteryC: reading?.temperatureC, hasCharger: reading?.adapterConnected ?? true)
             },
@@ -116,9 +116,4 @@ private final class DemoSettingsHooks: SettingsHooks {
     func removeAwet() {}
     func revealAwet() {}
     func problemReport() async -> String? { "Awet demo" }
-}
-
-/// No sensor is read: the cooler never goes beyond its fan by itself.
-private struct UnknownChip: ChipThermometer {
-    func read() -> ChipTemperature? { nil }
 }

@@ -61,7 +61,7 @@ public final class LiveCoolerService: CoolerService {
         defaults: UserDefaults = .standard
     ) {
         self.init(
-            chip: chip, air: CarefulAir(), surroundings: MacSurroundings(), power: power, defaults: defaults,
+            chip: chip, air: AirWatch(defaults: defaults), surroundings: MacSurroundings(), power: power, defaults: defaults,
             launch: { GuardProgram(program: program, folder: folder, onReport: $0, onEnd: $1) })
     }
 

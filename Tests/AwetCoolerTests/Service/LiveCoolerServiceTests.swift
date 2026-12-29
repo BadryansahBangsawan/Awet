@@ -431,3 +431,44 @@ struct MacSurroundingsTests {
         #expect(mac.moment > 0)
     }
 }
+
+/// The service with the real `AirWatch`, on a Mac, a weather service and a clock made by hand.
+@MainActor
+struct LiveCoolerAirTests {
+    private func service(_ world: FakeWorld, known: Bool, guards: FakeGuards, mac: FakeSurroundings) -> LiveCoolerService {
+        let defaults = Memory()
+        if known { defaults.set(UUID().uuidString, forKey: "cooler.id") }
+        let service = LiveCoolerService(
+            chip: FakeChip(), air: world.make(), surroundings: mac, power: { CoolerPower(batteryC: 30, hasCharger: true) },
+            defaults: defaults, launch: { guards.launch($0, $1) })
+        service.start()
+        return service
+    }
+
+    @Test func withoutACoolerNothingIsCollected() {
+        let world = FakeWorld(), mac = FakeSurroundings()
+        let service = service(world, known: false, guards: FakeGuards(), mac: mac)
+        let token = service.watch()
+        for _ in 0..<5 { mac.second() }
+        world.join("Kampus")
+        #expect(service.currentPlace == CoolerPlace(wifi: "Kampus", air: .weather))
+        #expect(service.places.isEmpty)
+        #expect(world.defaults.data(forKey: AirWatch.placesKey) == nil)
+        #expect(world.defaults.data(forKey: AirWatch.weatherKey) == nil)
+        #expect((world.locations, world.requests.count) == (0, 0))
+        withExtendedLifetime(token) {}
+    }
+
+    @Test func leavingTheAirConditionedRoomTellsTheGuardAtOnce() throws {
+        let world = FakeWorld(), guards = FakeGuards(), mac = FakeSurroundings()
+        let service = service(world, known: true, guards: guards, mac: mac)
+        service.setAir(.airConditioned, wifi: nil)
+        try #require(guards.runs.last).report(GuardReport(number: guards.order.number, link: .connected))
+        #expect(world.requests.count == 1)
+        #expect(guards.order.lowestPlateC == 20)
+        world.holds = true
+        world.join("Kafe")
+        #expect(guards.order.lowestPlateC == 29)
+        #expect(service.air == .careful)
+    }
+}
