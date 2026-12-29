@@ -19,21 +19,57 @@ private final class FakeMac {
     var ignores = false
     /// Time stands still, so a question stays open until it is skipped.
     var isFrozen = false
-    private(set) var questions: [MacPermission] = []
-    private(set) var settings: [MacPermission] = []
+    /// The next reading of this permission waits for `letGo`.
+    var holdsStateOf: MacPermission?
+    /// A question of macOS stays open until `letGo`, like the real one until the user answers.
+    var holdsQuestions = false
+    private(set) var questions: [MacPermission] = [] { didSet { heard?() } }
+    private(set) var settings: [MacPermission] = [] { didSet { heard?() } }
+    private var held: CheckedContinuation<Void, Never>? { didSet { heard?() } }
+    var isHolding: Bool { held != nil }
+    private var heard: (() -> Void)?
     private(set) var automated: [String] = []
     private(set) var seconds = 0
     let asked = AskedPermissions(MemoryDefaults())
 
+    private func hold() async { await withCheckedContinuation { held = $0 } }
+
+    func letGo() {
+        let waiting = held
+        held = nil
+        waiting?.resume()
+    }
+
+    /// Waits for what the service does next, however busy the Mac is. The limit only ends a test that would hang.
+    func wait(_ what: String, until done: @escaping () -> Bool) async {
+        guard !done() else { return }
+        let (events, event) = AsyncStream<Void>.makeStream()
+        heard = { if done() { event.finish() } }
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(30))
+            guard !Task.isCancelled else { return }
+            Issue.record("Waited 30 s and it never happened: \(what)")
+            event.finish()
+        }
+        for await _ in events {}
+        limit.cancel()
+        heard = nil
+    }
+
     func service() -> LivePermissionService {
         LivePermissionService(mac: .init(
             state: { [self] in
+                if holdsStateOf == $0 {
+                    holdsStateOf = nil
+                    await hold()
+                }
                 if given.contains($0) { return .granted }
                 return [.disk, .accessibility, .screen].contains($0) ? nil : answered[$0] ?? .notAsked
             },
             freshlyAllowed: { [self] in fresh.contains($0) },
             question: { [self] permission in
                 questions.append(permission)
+                if holdsQuestions { await hold() }
                 while ignores, !Task.isCancelled { await Task.yield() }
             },
             openSettings: { [self] in settings.append($0) },
@@ -61,10 +97,6 @@ private final class FakeMac {
 struct PermissionTests {
     private let mac = FakeMac()
 
-    private func until(_ done: () -> Bool) async {
-        for _ in 0..<5000 where !done() { await Task.yield() }
-    }
-
     @Test func readsEveryState() async {
         mac.given = [.accessibility, .camera]
         mac.answered[.calendar] = .denied
@@ -81,11 +113,14 @@ struct PermissionTests {
     @Test(arguments: [MacPermission.notifications, .calendar, .camera, .location])
     func aQuestionEndsWithItsAnswer(_ permission: MacPermission) async {
         mac.isFrozen = true
+        mac.holdsQuestions = true
         let service = mac.service()
         mac.answered[permission] = .notAsked
         let ask = Task { await service.ask(permission) }
-        await until { mac.questions == [permission] }
+        await mac.wait("the question is open") { mac.isHolding }
+        #expect(mac.questions == [permission] && service.asking == permission)
         mac.answered[permission] = .denied
+        mac.letGo()
         await ask.value
         #expect(service.states[permission] == .denied && service.asking == nil && mac.settings.isEmpty)
     }
@@ -130,7 +165,7 @@ struct PermissionTests {
         mac.isFrozen = true
         let service = mac.service()
         let ask = Task { await service.ask(.disk) }
-        await until { mac.settings == [.disk] }
+        await mac.wait("System Settings opens") { mac.settings == [.disk] }
         #expect(service.asking == .disk)
         service.skip()
         await ask.value
@@ -138,10 +173,14 @@ struct PermissionTests {
     }
 
     @Test func aSkipRightAfterTheClickCounts() async {
+        // Held at its first reading, before it can go on to System Settings.
+        mac.holdsStateOf = .disk
         let service = mac.service()
         let ask = Task { await service.ask(.disk) }
-        await until { service.asking == .disk }
+        await mac.wait("the first reading") { mac.isHolding }
+        #expect(service.asking == .disk)
         service.skip()
+        mac.letGo()
         await ask.value
         #expect(mac.settings.isEmpty && mac.seconds == 0)
     }
@@ -150,11 +189,11 @@ struct PermissionTests {
         mac.isFrozen = true
         let service = mac.service()
         let first = Task { await service.ask(.disk) }
-        await until { mac.settings == [.disk] }
+        await mac.wait("the first opens System Settings") { mac.settings == [.disk] }
         let again = Task { await service.ask(.disk) }
-        await until { mac.settings.count == 2 }
+        await mac.wait("the second opens it again") { mac.settings.count == 2 }
         let other = Task { await service.ask(.accessibility) }
-        await until { service.asking == .accessibility }
+        await mac.wait("the question of the third") { mac.questions == [.accessibility] }
         await first.value
         await again.value
         #expect(service.asking == .accessibility)

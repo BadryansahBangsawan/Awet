@@ -15,7 +15,9 @@ struct PermissionsModelTests {
     }
 
     private func until(_ done: () -> Bool) async {
-        for _ in 0..<2000 where !done() { await Task.yield() }
+        // In real time: a count of yields says nothing on a busy Mac.
+        let limit = ContinuousClock.now + .seconds(30)
+        while !done(), ContinuousClock.now < limit { await Task.yield() }
     }
 
     @Test func oneButtonAsksForEverythingWithDiskLast() async {
