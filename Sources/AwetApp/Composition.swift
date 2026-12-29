@@ -4,6 +4,7 @@ import AwetBattery
 import AwetCooler
 import AwetCore
 import AwetEngine
+import AwetIsland
 import AwetMonitor
 import AwetScreens
 import AwetSetups
@@ -82,6 +83,21 @@ enum Composition {
         services.storage.onNotice = { notice in
             guard switches.isOn(notice.kind), !companion(notice), services.preferences.notifications else { return }
             sender.send(Notice(kind: NoticeKind(notice.kind), title: notice.title, body: notice.body))
+        }
+    }
+
+    /// The cooler's news goes the same one way. A failed guard is the exception: the cooler may still be cold, so it always
+    /// reaches macOS notifications too, whatever is switched off.
+    static func followCooler(
+        _ services: AppServices, sender: any NoticeSender, switches: StorageNoticeSwitches = StorageNoticeSwitches(),
+        companion: @escaping @MainActor (CoolerNews) -> Bool
+    ) {
+        (services.cooler as? LiveCoolerService)?.onNotice = { notice in
+            let news = CoolerNews(notice), always = notice == .guardFailed
+            guard always || switches.isCoolerOn else { return }
+            let said = companion(news)
+            guard always || !said && services.preferences.notifications else { return }
+            sender.send(Notice(kind: .cooler, title: t("Pendingin"), body: news.body, subject: news.id))
         }
     }
 

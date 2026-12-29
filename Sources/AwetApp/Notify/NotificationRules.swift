@@ -4,7 +4,7 @@ import Foundation
 
 enum NoticeKind: String, CaseIterable, Sendable {
     case cutoffFailed, tapClosed, helperLost, helperOutdated, limitReached, chargedToFull, heatPaused, conflict, update, diskFull
-    case ssdBudget, ssdWriting, ssdSpace, ssdKeptMounted, ssdRemount, setupOffer, setupClose, setupTrouble, weeklyClean
+    case ssdBudget, ssdWriting, ssdSpace, ssdKeptMounted, ssdRemount, setupOffer, setupClose, setupTrouble, weeklyClean, cooler
 
     init(_ storage: StorageNotice.Kind) {
         self = switch storage {
@@ -25,6 +25,7 @@ enum NoticeKind: String, CaseIterable, Sendable {
         case .diskFull, .weeklyClean: (.cleanup, "clean")
         case .ssdBudget, .ssdWriting, .ssdSpace, .ssdKeptMounted, .ssdRemount: (.mac, "ssd")
         case .setupOffer, .setupClose, .setupTrouble: (.setup, nil)
+        case .cooler: (.tools, "cooler")
         }
     }
 
