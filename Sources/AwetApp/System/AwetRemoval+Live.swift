@@ -1,3 +1,4 @@
+import AwetCooler
 import AwetCore
 import Foundation
 import ServiceManagement
@@ -16,6 +17,12 @@ extension AwetRemoval {
             },
             opensAtLogin: { SMAppService.mainApp.status == .enabled },
             removeLoginItem: { try SMAppService.mainApp.unregister() },
+            stopCooler: {
+                services.cooler.stopForRemoval()
+                let lock = files.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Awet/cooler.lock")
+                // The guard needs at most 20 s to turn the cooler off and end.
+                _ = await GuardEnd.wait(lock: lock, atMost: 25)
+            },
             stopWork: stopWork,
             home: files.homeDirectoryForCurrentUser,
             app: Bundle.main.bundleURL,
@@ -39,4 +46,8 @@ extension AwetRemoval {
             // Not `terminate`: AppKit would save window state and the island its note into what was just removed.
             quit: { exit(0) })
     }
+}
+
+extension CoolerService {
+    fileprivate func stopForRemoval() { (self as? LiveCoolerService)?.stop() }
 }

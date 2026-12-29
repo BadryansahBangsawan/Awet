@@ -10,6 +10,8 @@ struct AwetRemoval {
     var removeHelper: () async -> String?
     var opensAtLogin: () -> Bool
     var removeLoginItem: () throws -> Void
+    /// Stops the cooler's service and waits until its guard is gone, so the cooler is off before its files go.
+    var stopCooler: () async -> Void
     /// Ends what would write files again after they are gone.
     var stopWork: () -> Void
     var home: URL
@@ -35,6 +37,7 @@ struct AwetRemoval {
             if helperIsInstalled() { throw SettingsHookError(t("Pembantu baterai belum kecabut. Coba lagi.")) }
         }
         if opensAtLogin() { try removeLoginItem() }
+        await stopCooler()
         stopWork()
         for path in Self.ownFiles { try remove(path, with: delete) }
         for path in Self.keptFiles { try remove(path, with: trash) }
