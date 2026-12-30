@@ -288,4 +288,16 @@ struct GuardMarkTests {
         // It does not keep the lock from the next guard.
         #expect(try #require(GuardLock(folder: folder.path)).take())
     }
+
+    /// A program that Awet starts at the same moment has a copy of every open file until it runs.
+    @Test func aLetGoLockIsFreeWhileSomebodyHasACopy() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "awet-mark-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = try #require(GuardLock(folder: folder.path))
+        #expect(first.take())
+        let copy = dup(first.file)
+        defer { close(copy) }
+        first.release()
+        #expect(try #require(GuardLock(folder: folder.path)).take())
+    }
 }

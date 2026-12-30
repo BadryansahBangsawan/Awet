@@ -2,7 +2,7 @@ import Foundation
 
 /// Only one guard talks to the cooler. macOS frees the lock when its holder ends, however that happens.
 struct GuardLock {
-    private let file: Int32
+    let file: Int32
 
     /// nil when the folder cannot be used.
     init?(folder: String) {
@@ -18,5 +18,9 @@ struct GuardLock {
 
     /// False when a guard has it. Does not wait.
     func take() -> Bool { flock(file, LOCK_EX | LOCK_NB) == 0 }
-    func release() { close(file) }
+    /// Closing alone leaves the lock with a program that is being started just now and still has a copy of the file.
+    func release() {
+        flock(file, LOCK_UN)
+        close(file)
+    }
 }
