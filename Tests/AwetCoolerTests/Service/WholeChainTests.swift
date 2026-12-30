@@ -176,8 +176,15 @@ struct WholeChainTests {
         var reports: [GuardReport] = [], ended: [Date] = []
         let run = GuardProgram(
             program: folder.appending(path: "guard.sh"), folder: folder, farewell: 6, onReport: { reports.append($0) }, onEnd: { ended.append(Date()) })
-        run.send(try JSONEncoder().encode(GuardOrder(number: 1, output: .level(3), lowestPlateC: 10, searches: true)))
-        #expect(await wait(20) { watts == 18 })
+        run.send(try JSONEncoder().encode(GuardOrder(number: 1, output: .level(1), lowestPlateC: 10, searches: true)))
+        // Said again like Awet does, but not from the main thread: after 10 seconds without a word the guard turns the cooler off.
+        let again = try JSONEncoder().encode(GuardOrder(number: 2, output: .level(1), lowestPlateC: 10))
+        let voice = DispatchSource.makeTimerSource(queue: .global(qos: .userInitiated))
+        voice.schedule(deadline: .now() + 1, repeating: 1)
+        voice.setEventHandler { run.send(again) }
+        voice.resume()
+        defer { voice.cancel() }
+        #expect(await wait(20) { watts == 8 })
         let away = folder.appending(path: "cooler.log.away")
         try Data().write(to: away)
         #expect(await wait(5) { reports.last?.link == .reconnecting })
@@ -187,7 +194,7 @@ struct WholeChainTests {
         if comesBack { DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 1) { try? FileManager.default.removeItem(at: away) } }
         #expect(await wait(15) { !ended.isEmpty })
         #expect(try ended.count == 1 && #require(ended.first).timeIntervalSince(closed) >= (comesBack ? 1 : 6))
-        #expect(watts == (comesBack ? 0 : 18) && mark.isSet == !comesBack)
+        #expect(watts == (comesBack ? 0 : 8) && mark.isSet == !comesBack)
     }
 
     @Test func fromTheSearchToTheEnd() async throws {
