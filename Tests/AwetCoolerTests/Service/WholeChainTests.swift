@@ -62,16 +62,16 @@ struct WholeChainTests {
 
     private func isGone(_ id: pid_t) -> Bool { kill(id, 0) == -1 && errno == ESRCH }
 
+    /// Counts looks, 20 a second, not the clock: while drawing tests hold the main thread the guard goes on, but nobody here hears it.
     private func wait(_ seconds: TimeInterval, _ done: () -> Bool) async -> Bool {
-        let end = Date().addingTimeInterval(seconds)
-        while !done(), Date() < end {
+        for _ in 0..<Int(seconds * 20) where !done() {
             try? await Task.sleep(for: .milliseconds(50))
             mac.tick?()
         }
         return done()
     }
 
-    private func service(_ heard: @escaping () -> Void = {}) throws -> LiveCoolerService {
+    private func service(defaults: UserDefaults = Memory(), _ heard: @escaping () -> Void = {}) throws -> LiveCoolerService {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let built = Bundle(for: BundleMarker.self).bundleURL.deletingLastPathComponent().appending(path: "awet-cooler")
         let program = folder.appending(path: "guard.sh")
@@ -80,7 +80,7 @@ struct WholeChainTests {
 
         let folder = folder, mark = GuardMark(folder: folder)
         return LiveCoolerService(
-            chip: Chip(), air: air, surroundings: mac, power: { CoolerPower(batteryC: 30, hasCharger: true) }, defaults: Memory(), isMarked: { mark.isSet },
+            chip: Chip(), air: air, surroundings: mac, power: { CoolerPower(batteryC: 30, hasCharger: true) }, defaults: defaults, isMarked: { mark.isSet },
             clearMark: { mark.clearIfNoGuardRuns() },
             launch: { onReport, onEnd in
                 GuardProgram(program: program, folder: folder, onReport: { heard(); onReport($0) }, onEnd: onEnd)
@@ -120,7 +120,7 @@ struct WholeChainTests {
         #expect(await wait(3) { isGone(first) })
         #expect((watts ?? 0) >= 8 && mark.isSet)
         #expect(await wait(20) { watts == 0 && !mark.isSet })
-        #expect(await wait(5) { service.link == .idle && service.holds.isEmpty })
+        #expect(await wait(5) { service.link == .connected && service.output == .off && service.holds.isEmpty })
         #expect(guardID != first)
     }
 
@@ -134,8 +134,26 @@ struct WholeChainTests {
         #expect(await wait(20) { service.holds == [.outOfReach] })
         #expect(service.link == .reconnecting && service.mayRun && mark.isSet && (watts ?? 0) >= 8)
         try FileManager.default.removeItem(at: away)
-        #expect(await wait(15) { service.link == .idle })
-        #expect(watts == 0 && !mark.isSet && service.holds.isEmpty)
+        #expect(await wait(15) { service.link == .connected && watts == 0 && !mark.isSet && service.holds.isEmpty })
+    }
+
+    /// It starts by itself as soon as it gets power, and nobody but Awet is there to stop it.
+    @Test func aCoolerPluggedInWhileOffIsTurnedOff() async throws {
+        defer { cleanUp() }
+        let defaults = Memory()
+        defaults.set(UUID().uuidString, forKey: "cooler.id")
+        defaults.set("off", forKey: "cooler.mode")
+        let service = try service(defaults: defaults)
+        let away = folder.appending(path: "cooler.log.away")
+        try Data().write(to: away)
+        try Data("18 W, plate 10\n".utf8).write(to: folder.appending(path: "cooler.log"))
+        service.start()
+        #expect(await wait(5) { service.link == .reconnecting })
+        #expect(watts == 18 && service.holds.isEmpty)
+        try FileManager.default.removeItem(at: away)
+        #expect(await wait(10) { service.link == .connected && watts == 0 && !mark.isSet },
+            "link \(service.link), log \((try? String(contentsOf: folder.appending(path: "cooler.log"), encoding: .utf8)) ?? "-"), marked \(mark.isSet), holds \(service.holds), reading \(String(describing: service.reading))")
+        #expect(service.mode == .off && service.output == .off)
     }
 
     @Test func unpluggedMakesItQuiet() async throws {
@@ -146,8 +164,8 @@ struct WholeChainTests {
         off(service)
         #expect(await wait(20) { service.holds == [.outOfReach] })
         service.confirmUnplugged()
-        #expect(await wait(5) { service.link == .idle && isGone(guardID) })
-        #expect(service.holds.isEmpty && !mark.isSet && mac.tick == nil)
+        #expect(await wait(5) { service.holds.isEmpty && !mark.isSet })
+        #expect(service.link == .reconnecting && !isGone(guardID))
     }
 
     /// With the real guard: how long Awet lets it try after the pipe closed.
@@ -196,17 +214,15 @@ struct WholeChainTests {
             let before = heard
             _ = await wait(3) { heard > before }
         }
-        #expect(await wait(6) { service.link == .idle })
-        #expect(watts == 0)
-        #expect(await wait(3) { isGone(first) })
-        #expect(mac.tick == nil)
+        #expect(await wait(6) { service.output == .off && watts == 0 && !mark.isSet })
+        #expect(service.link == .connected && !isGone(first))
 
         air.air = CoolerAir(source: .airConditioned, dewPointC: 18, lowestPlateC: 20)
         service.setMode(.maximum)
-        #expect(await wait(8) { guardID != first && (watts ?? 0) >= 8 })
-        let second = try #require(guardID)
+        #expect(await wait(8) { (watts ?? 0) >= 8 })
+        #expect(guardID == first)
         service.stop()
-        #expect(await wait(6) { watts == 0 && isGone(second) })
+        #expect(await wait(6) { watts == 0 && isGone(first) })
         #expect(service.link == .idle)
     }
 }

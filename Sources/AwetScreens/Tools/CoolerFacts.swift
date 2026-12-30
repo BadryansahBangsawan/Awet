@@ -8,7 +8,7 @@ enum CoolerFacts {
     enum Screen: Equatable { case page, notFound, searching, bluetoothOff, noPermission, guardFailed }
 
     static func screen(link: CoolerLink, isKnown: Bool, mode: CoolerMode) -> Screen {
-        // Switched off on purpose: the guard let go, and that is not a problem.
+        // Switched off on purpose: nothing has to be connected.
         if mode == .off && isKnown { return .page }
         return switch link {
         case .connected: .page
@@ -75,11 +75,18 @@ enum CoolerFacts {
         var asksUnplugged = false
     }
 
-    /// The one line under the readings.
-    static func note(holds: [CoolerHold], air: CoolerAir, usesWeather: Bool, hasLocation: Bool, isLost: Bool = false) -> Note? {
+    /// The one line under the readings. `waitsOff` is the link of a cooler that is switched off and not connected.
+    static func note(holds: [CoolerHold], air: CoolerAir, usesWeather: Bool, hasLocation: Bool, isLost: Bool = false, waitsOff: CoolerLink? = nil) -> Note? {
         // Before everything else: only the user can stop this one.
         if holds.contains(.outOfReach) { return note(.outOfReach) }
         if isLost { return Note(text: t("Pendinginnya belum nyambung"), icon: .bluetoothSearching, asksSearch: true) }
+        // It starts by itself as soon as it gets power, and only a connected Awet turns it off.
+        if let waitsOff {
+            return switch waitsOff {
+            case .bluetoothOff, .noPermission, .guardFailed: Note(text: t("Jangan dicolok dulu, Awet nggak bisa jaga"), icon: .triangleAlert)
+            default: Note(text: t("Buka Awet dulu, baru colok dayanya"), icon: .plugZap)
+            }
+        }
         if usesWeather && !hasLocation && (holds.first ?? .dew) == .dew {
             return Note(text: t("Tanpa izin lokasi: batas %@", degrees(air.lowestPlateC)), icon: .mapPin, asksLocation: true)
         }

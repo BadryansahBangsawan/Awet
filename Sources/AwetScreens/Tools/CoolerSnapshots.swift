@@ -95,6 +95,12 @@ enum CoolerSnapshots {
             cooler.output = .off
             cooler.history = []
         }
+        add("alat-mati-bluetooth") { cooler, _ in
+            cooler.link = .bluetoothOff
+            cooler.mode = .off
+            cooler.reading = nil
+            cooler.output = .off
+        }
         add("alat-tanpa-suhu") { cooler, system in
             cooler.chip = nil
             cooler.holds = [.chipUnreadable]

@@ -70,7 +70,7 @@ struct CoolerAbsent: View {
     private var tips: some View {
         HStack(alignment: .top, spacing: 12) {
             tip(.plugZap, t("Adaptor 45 W ke atas"), t("Kurang dari itu, dinginnya lemah"))
-            tip(.power, t("Nyalain pendinginnya"), t("Tahan tombolnya sampai lampu nyala"))
+            tip(.power, t("Colok pas Awet kebuka"), t("Dia nyala sendiri begitu dicolok"))
             tip(.smartphone, t("Tutup app di HP"), t("Dia cuma bisa nyambung ke satu alat"))
         }
         .padding(.top, 24)

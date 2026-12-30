@@ -119,7 +119,9 @@ public final class LiveCoolerService: CoolerService {
 
     public func watch() -> AnyObject {
         watchers += 1
+        let wasTicking = isTicking
         followTicking()
+        if wasTicking, chip == nil { readChip() }
         return CoolerWatch { [weak self] in
             self?.watchers -= 1
             self?.followTicking()
@@ -193,7 +195,8 @@ public final class LiveCoolerService: CoolerService {
         defer { followTicking() }
         guard isStarted, sleep == .awake else { return }
         let decision = decide()
-        let isWanted = keeper.isSearching || isKnown && (mode != .off || decision.output != .off)
+        // Also when off: the cooler starts by itself as soon as it gets power, and then only the guard can stop it.
+        let isWanted = keeper.isSearching || isKnown
         if !keeper.isRunning { set(\.mayRun, isMarked()) }
         if isWanted {
             keeper.want(order(decision.output))
@@ -344,6 +347,8 @@ public final class LiveCoolerService: CoolerService {
 
     private func readChip() {
         guard !isReading, sleep == .awake else { return }
+        // Switched off, the heat only matters to someone who looks.
+        guard mode != .off || watchers > 0 else { return set(\.chip, nil) }
         isReading = true
         surroundings.read(thermometer) { [weak self] in self?.learn($0) }
     }

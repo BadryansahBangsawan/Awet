@@ -12,12 +12,13 @@ struct CoolerHero: View {
         let chip = cooler.chip
         let reading = cooler.reading
         let isLive = cooler.link == .connected
+        let waitsOff = cooler.mode == .off && !isLive
         let watts = services.system.vitals?.systemWatts
         let note = CoolerFacts.note(
             holds: cooler.holds, air: cooler.air,
             usesWeather: CoolerFacts.usesWeather(place: cooler.currentPlace, air: cooler.air), hasLocation: cooler.hasLocationPermission,
             // Switched off on purpose is not lost.
-            isLost: cooler.mode != .off && !isLive)
+            isLost: cooler.mode != .off && !isLive, waitsOff: waitsOff ? cooler.link : nil)
         CoolerCard(size: size, isConnected: isLive, fanTurns: (reading?.rpm ?? 0) > 0) {
             ChipScale(height: size.height, chip: CoolerFacts.hottest(chip), limit: CoolerFacts.limit(cooler.rules))
             VStack(alignment: .leading, spacing: 0) {
@@ -39,8 +40,8 @@ struct CoolerHero: View {
                 .frame(height: 20)
                 if let note { CoolerPill(note: note).padding(.top, 9) }
             }
-            // With the button the line reaches under the laptop's edge; a little higher it clears it.
-            .offset(x: 84, y: note?.asksSearch == true || note?.asksUnplugged == true ? 20 : 36)
+            // With the button, or the long line of a cooler that is off, the line reaches under the laptop's edge; a little higher it clears it.
+            .offset(x: 84, y: note?.asksSearch == true || note?.asksUnplugged == true || waitsOff && note != nil ? 20 : 36)
         }
     }
 

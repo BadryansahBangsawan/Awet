@@ -58,6 +58,17 @@ struct CoolerFactsTests {
         #expect(CoolerFacts.note(holds: [], air: .careful, usesWeather: false, hasLocation: true, isLost: true)?.asksUnplugged == false)
     }
 
+    /// It starts by itself when it gets power, so a cooler that is off and away gets a word about that.
+    @Test func switchedOffAndNotConnectedSaysWhenToPlugItIn() {
+        func text(_ link: CoolerLink, _ holds: [CoolerHold] = []) -> String? {
+            CoolerFacts.note(holds: holds, air: .careful, usesWeather: true, hasLocation: false, waitsOff: link)?.text
+        }
+        #expect(text(.reconnecting) == "Buka Awet dulu, baru colok dayanya")
+        #expect(text(.bluetoothOff) == "Jangan dicolok dulu, Awet nggak bisa jaga")
+        #expect(text(.guardFailed) == text(.bluetoothOff) && text(.noPermission) == text(.bluetoothOff))
+        #expect(text(.reconnecting, [.outOfReach]) == "Nggak kejangkau, cabut dayanya")
+    }
+
     @Test func followingTheWeatherWithoutLocationSaysWhichLimitIsUsed() {
         let note = CoolerFacts.note(holds: [.dew], air: .careful, usesWeather: true, hasLocation: false)
         #expect(note?.text == "Tanpa izin lokasi: batas 29°" && note?.asksLocation == true)

@@ -49,7 +49,9 @@ No humidity comes from it. It takes one connection: while Shark Arsenal is open 
 - Automatic: fan only below 50°, then 8 W from 50°, 14 from 57°, 18 from 64°, 25 from 70°, 40 from 75°. Up at once, down only after 30 s below
   the step minus 3°. "Senyap" is the same ladder up to level 2. "Maksimal" is level 5. All of them obey the dew limit.
   Night makes Automatic quiet, not "Maksimal". With a closed lid it cools only when an external display is on.
-- "Mati" turns off, checks 0 W and lets go of the connection, so the phone app can have it and nothing is read any more.
+- The cooler starts by itself as soon as it gets power (owner, 2026-12-30; the first reading was 18 W with the plate at 10°). So "Mati" turns off,
+  checks 0 W and **keeps** the connection, or waits for the cooler, to turn it off when it is plugged in. The phone app cannot have it while Awet
+  runs: the owner does not use that any more. With Awet closed, Bluetooth off or the Mac asleep nothing can stop it, and the page says so.
 - No search runs by itself: a cooler that was found once is waited for by its identifier, which costs nothing. "Cari lagi" searches 15 s.
 - The light is a plain switch, not "Ikut suhu chip" as drawn: the 6 Max only knows on and off.
 
@@ -69,7 +71,8 @@ No humidity comes from it. It takes one connection: while Shark Arsenal is open 
 - [x] Mac asleep: the guard holds sleep back until 0 W, at most 10 s; after waking it stays off until Awet asks again
 - [x] After the work, "Mati" included: two minutes of fan only, so the plate dries
 - [x] `awet-cooler` is in the app, signed, links system libraries only; Bluetooth text in Indonesian and English
-- [x] Nothing runs while the cooler is off or let go
+- [x] No guard runs without a known cooler; with "Mati" it only waits, and the chip is not read unless someone looks
+- [ ] **With the owner:** plugged in while the mode is "Mati", it goes off by itself
 - [ ] CPU of Awet measured while cooling (the guard alone: 0.05 s in 60 s, without Bluetooth's own share)
 - [ ] **With the owner:** the real cooler finds, follows levels 1 to 5, turns off after Awet is killed, and after sleep
 - [ ] **With the owner:** plate against the Mac under load, the fall per second is measured and the margin of 2° checked
