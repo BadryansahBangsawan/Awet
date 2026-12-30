@@ -173,18 +173,20 @@ struct WholeChainTests {
         #expect(GuardProgram.farewell > GuardCore.farewell + GuardCore.exitPatience && GuardCore.lockPatience > GuardProgram.farewell)
         defer { cleanUp() }
         _ = try service()
-        var reports: [GuardReport] = [], ends = 0
+        var reports: [GuardReport] = [], ended: [Date] = []
         let run = GuardProgram(
-            program: folder.appending(path: "guard.sh"), folder: folder, farewell: 6, onReport: { reports.append($0) }, onEnd: { ends += 1 })
+            program: folder.appending(path: "guard.sh"), folder: folder, farewell: 6, onReport: { reports.append($0) }, onEnd: { ended.append(Date()) })
         run.send(try JSONEncoder().encode(GuardOrder(number: 1, output: .level(3), lowestPlateC: 10, searches: true)))
         #expect(await wait(20) { watts == 18 })
         let away = folder.appending(path: "cooler.log.away")
         try Data().write(to: away)
         #expect(await wait(5) { reports.last?.link == .reconnecting })
+        let closed = Date()
         run.close()
-        #expect(!(await wait(2) { ends > 0 }))
-        if comesBack { try FileManager.default.removeItem(at: away) }
-        #expect(await wait(15) { ends == 1 })
+        // By the clock, as the 6 seconds are: looks on the main thread take longer on a busy Mac.
+        if comesBack { DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 1) { try? FileManager.default.removeItem(at: away) } }
+        #expect(await wait(15) { !ended.isEmpty })
+        #expect(try ended.count == 1 && #require(ended.first).timeIntervalSince(closed) >= (comesBack ? 1 : 6))
         #expect(watts == (comesBack ? 0 : 18) && mark.isSet == !comesBack)
     }
 
