@@ -11,6 +11,8 @@ private final class Chip: ChipThermometer {
 @MainActor
 private final class Surroundings: CoolerSurroundings {
     var skipped: TimeInterval = 0
+    /// Whether the two minutes of fan that dry the plate go on, for tests that do not wait for them.
+    var isDrying: (() -> Bool)?
     var moment: TimeInterval { ProcessInfo.processInfo.systemUptime + skipped }
     /// Noon, so no night makes it quiet.
     let date = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 12)) ?? Date()
@@ -56,6 +58,13 @@ struct WholeChainTests {
             .flatMap { $0.split(separator: " ").first }.flatMap { Int($0) }
     }
 
+    /// On, at a level or at its fan alone: the simulated plate is at the dew limit after seconds, maybe before anybody looks.
+    private var runs: Bool { (watts ?? 0) > 0 }
+    private var hasCooled: Bool {
+        ((try? String(contentsOf: folder.appending(path: "cooler.log"), encoding: .utf8)) ?? "").split(separator: "\n")
+            .contains { ($0.split(separator: " ").first.flatMap { Int($0) } ?? 0) >= 8 }
+    }
+
     private var guardID: pid_t? {
         (try? String(contentsOf: folder.appending(path: "id"), encoding: .utf8)).flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
@@ -66,12 +75,13 @@ struct WholeChainTests {
     private func wait(_ seconds: TimeInterval, _ done: () -> Bool) async -> Bool {
         for _ in 0..<Int(seconds * 20) where !done() {
             try? await Task.sleep(for: .milliseconds(50))
+            if mac.isDrying?() == true { mac.skipped += 125 }
             mac.tick?()
         }
         return done()
     }
 
-    private func service(defaults: UserDefaults = Memory(), _ heard: @escaping () -> Void = {}) throws -> LiveCoolerService {
+    private func service(defaults: UserDefaults = Memory()) throws -> LiveCoolerService {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let built = Bundle(for: BundleMarker.self).bundleURL.deletingLastPathComponent().appending(path: "awet-cooler")
         let program = folder.appending(path: "guard.sh")
@@ -83,7 +93,7 @@ struct WholeChainTests {
             chip: Chip(), air: air, surroundings: mac, power: { CoolerPower(batteryC: 30, hasCharger: true) }, defaults: defaults, isMarked: { mark.isSet },
             clearMark: { mark.clearIfNoGuardRuns() },
             launch: { onReport, onEnd in
-                GuardProgram(program: program, folder: folder, onReport: { heard(); onReport($0) }, onEnd: onEnd)
+                GuardProgram(program: program, folder: folder, onReport: onReport, onEnd: onEnd)
             })
     }
 
@@ -92,15 +102,16 @@ struct WholeChainTests {
         let service = try service()
         service.start()
         service.search()
-        #expect(await wait(20) { service.link == .connected && (watts ?? 0) >= 8 })
+        #expect(await wait(20) { service.link == .connected && hasCooled && runs })
         #expect(mark.isSet)
         return service
     }
 
-    /// "Mati", with the two minutes of fan that dry the plate behind it.
+    /// "Mati". The two minutes of fan that dry the plate are skipped each time they start: on a busy Mac a report from before "Mati" is
+    /// heard after it, says that the cooler still cooled, and they rightly start again.
     private func off(_ service: LiveCoolerService) {
         service.setMode(.off)
-        mac.skipped += 125
+        mac.isDrying = { [weak service] in service?.holds.contains(.drying) == true }
     }
 
     private var mark: GuardMark { GuardMark(folder: folder) }
@@ -118,7 +129,7 @@ struct WholeChainTests {
         kill(first, SIGKILL)
         off(service)
         #expect(await wait(3) { isGone(first) })
-        #expect((watts ?? 0) >= 8 && mark.isSet)
+        #expect(runs && mark.isSet)
         #expect(await wait(20) { watts == 0 && !mark.isSet })
         #expect(await wait(5) { service.link == .connected && service.output == .off && service.holds.isEmpty })
         #expect(guardID != first)
@@ -132,7 +143,7 @@ struct WholeChainTests {
         #expect(await wait(5) { service.link == .reconnecting })
         off(service)
         #expect(await wait(20) { service.holds == [.outOfReach] })
-        #expect(service.link == .reconnecting && service.mayRun && mark.isSet && (watts ?? 0) >= 8)
+        #expect(service.link == .reconnecting && service.mayRun && mark.isSet && runs)
         try FileManager.default.removeItem(at: away)
         #expect(await wait(15) { service.link == .connected && watts == 0 && !mark.isSet && service.holds.isEmpty })
     }
@@ -199,36 +210,30 @@ struct WholeChainTests {
 
     @Test func fromTheSearchToTheEnd() async throws {
         defer { cleanUp() }
-        var heard = 0
-        let service = try service { heard += 1 }
+        let service = try service()
         service.start()
         #expect(guardID == nil && !service.isKnown)
 
         service.search()
         // Two of these seconds collect the coolers nearby.
         #expect(await wait(10) { service.link == .connected && service.isKnown })
-        #expect(await wait(6) { (watts ?? 0) >= 8 })
-        #expect(await wait(3) { if case .level = service.output { (service.reading?.watts ?? 0) >= 8 } else { false } })
+        #expect(await wait(6) { hasCooled })
+        #expect(await wait(3) { service.output != .off && (service.reading?.watts ?? 0) > 0 })
 
         air.air = .careful
         #expect(await wait(8) { service.output == .fanOnly && watts == 2 })
         #expect(await wait(2) { service.holds.contains(.dew) })
 
-        // Two minutes of fan dry the plate first. The clock jumps, with an answer of the guard between the jumps.
+        // The fan dries the plate first.
         let first = try #require(guardID)
-        service.setMode(.off)
+        off(service)
         #expect(watts != 0)
-        for _ in 0..<20 where service.output == .fanOnly {
-            mac.skipped += 8
-            let before = heard
-            _ = await wait(3) { heard > before }
-        }
-        #expect(await wait(6) { service.output == .off && watts == 0 && !mark.isSet })
+        #expect(await wait(10) { service.output == .off && watts == 0 && !mark.isSet })
         #expect(service.link == .connected && !isGone(first))
 
         air.air = CoolerAir(source: .airConditioned, dewPointC: 18, lowestPlateC: 20)
         service.setMode(.maximum)
-        #expect(await wait(8) { (watts ?? 0) >= 8 })
+        #expect(await wait(8) { runs })
         #expect(guardID == first)
         service.stop()
         #expect(await wait(6) { watts == 0 && isGone(first) })
