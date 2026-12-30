@@ -73,7 +73,8 @@ No humidity comes from it. It takes one connection: while Shark Arsenal is open 
 - [x] `awet-cooler` is in the app, signed, links system libraries only; Bluetooth text in Indonesian and English
 - [x] No guard runs without a known cooler; with "Mati" it only waits, and the chip is not read unless someone looks
 - [ ] **With the owner:** plugged in while the mode is "Mati", it goes off by itself
-- [ ] CPU of Awet measured while cooling (the guard alone: 0.05 s in 60 s, without Bluetooth's own share)
+- [ ] CPU of Awet measured while cooling. Measured (debug build, real chip sensors, simulated cooler): 0.06 s in 60 s for the service, 0.04 s for the
+  guard. Still open: the island drawing the temperature, and Bluetooth's own share
 - [ ] **With the owner:** the real cooler finds, follows levels 1 to 5, turns off after Awet is killed, and after sleep
 - [ ] **With the owner:** plate against the Mac under load, the fall per second is measured and the margin of 2° checked
 
