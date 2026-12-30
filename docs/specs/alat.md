@@ -77,10 +77,14 @@ No humidity comes from it. It takes one connection: while Shark Arsenal is open 
 - [x] After the work, "Mati" included: two minutes of fan only, so the plate dries
 - [x] `awet-cooler` is in the app, signed, links system libraries only; Bluetooth text in Indonesian and English
 - [x] No guard runs without a known cooler; with "Mati" it only waits, and the chip is not read unless someone looks
-- [ ] **With the owner:** plugged in while the mode is "Mati", it goes off by itself
+- [x] Plugged in while the mode is "Mati", it goes off by itself. On the real cooler the guard reconnected 4.5 s after a lost link, and found one that had
+  started by itself at 8 W with the plate at 14°: 0 W read 2.8 s after connecting
 - [ ] CPU of Awet measured while cooling. Measured (debug build, real chip sensors, simulated cooler): 0.06 s in 60 s for the service, 0.04 s for the
   guard. Still open: the island drawing the temperature, and Bluetooth's own share
-- [ ] **With the owner:** the real cooler finds, follows levels 1 to 5, turns off after Awet is killed, and after sleep
+- [x] The real cooler is found and turned off after the program that started the guard is killed with SIGKILL, from fan only and from level 1
+- [ ] With the real cooler: the Mac going to sleep. Not tried, the owner has no time for it. What speaks for it: the rule is tested with a simulated cooler,
+  the numbers of the system messages match Apple's header, and 15 real switch-offs took 1.7 s at most, of the 10 s that sleep is held back
+- [ ] With the real cooler: levels 2 to 5 for longer. At a limit of 20° the dew rule stops them after seconds
 - [x] Plate against the Mac under load: the fall per second is measured (2° at levels 1 to 3, 3° at level 5), and off shows in the next reading. With the
   guard and "Maksimal": level 1 ran 171 s in a row at 21° or more, chip under load, then 0 W read. The owner saw a dry plate after the first tests
 
