@@ -14,6 +14,8 @@ struct SimulatedCooler {
     var isSilent = false
     /// Hears a question, but no command works any more.
     var ignoresCommands = false
+    /// Level 1 on a Mac as recorded on 2026-12-30: quick at first, then slower and slower towards this plate. nil: the steady fall.
+    var levelOneSettlesAt: Double?
     /// The most its power supply gives.
     var mostWatts = 40
     /// Everything that reached it.
@@ -52,6 +54,10 @@ struct SimulatedCooler {
     private mutating func warm(until now: TimeInterval) {
         let seconds = max(0, now - time)
         time = max(time, now)
+        if let levelOneSettlesAt, watts == 8 {
+            plateC = levelOneSettlesAt + (plateC - levelOneSettlesAt) * exp(-seconds / 4)
+            return
+        }
         plateC = max(-30, plateC + seconds * (watts > 2 ? -Double(watts) / 20 : plateC < 40 ? 0.5 : 0))
     }
 

@@ -37,7 +37,12 @@ No humidity comes from it. It takes one connection: while Shark Arsenal is open 
   accepts less than 10°. It looks at every reading (one a second) and at how fast the plate falls, and changes to fan only before the limit is reached.
   A higher level needs more room above the limit, 0.25° per watt: 3° for level 1, 10° for level 5. After the limit took a level back it climbs one
   level per 30 s, and for 10 minutes not to the level that was too much. A cooler that stands still within 2° of the limit stays off, because the fan
-  only starts through level 1. All of it assumes a fall of 2° a second at 40 W: to be measured on the Mac.
+  only starts through level 1.
+- **Level 1 has a gentler dew rule** (measured on the Mac with the owner, 2026-12-30, limit 20°). The plate drops up to 5° in the first second, then at
+  most 2° a second, and on a warm Mac it settles at 21 to 22°. Looking 4.2 s ahead took that start for a fall that goes on and stopped level 1 after one
+  second, every time. It now looks 1.6 s ahead, at the last two seconds and at no more than 2° a second, and stops at the limit itself. If two writes in a
+  row get lost the plate may dip 1° under the limit, still 1° above the dew point; none of 1516 questions got lost. Levels 2 to 5 fell 2 to 3° a second
+  straight to the limit and keep the strict rule, so at 20° the cooler mostly works at level 1.
 - Lowest plate = dew point + 2°. Dew point: a room with AC is taken as 25° and 65 % = 18°, so 20°. "Ikut cuaca" uses Open-Meteo. Data older
   than 3 hours, no internet or no permission: 29°.
 - A place belongs to a Wi-Fi name. New Wi-Fi, a hotspot and no Wi-Fi follow the weather, the careful choice; one tap changes it for good.
@@ -76,7 +81,8 @@ No humidity comes from it. It takes one connection: while Shark Arsenal is open 
 - [ ] CPU of Awet measured while cooling. Measured (debug build, real chip sensors, simulated cooler): 0.06 s in 60 s for the service, 0.04 s for the
   guard. Still open: the island drawing the temperature, and Bluetooth's own share
 - [ ] **With the owner:** the real cooler finds, follows levels 1 to 5, turns off after Awet is killed, and after sleep
-- [ ] **With the owner:** plate against the Mac under load, the fall per second is measured and the margin of 2° checked
+- [x] Plate against the Mac under load: the fall per second is measured (2° at levels 1 to 3, 3° at level 5), and off shows in the next reading. With the
+  guard and "Maksimal": level 1 ran 171 s in a row at 21° or more, chip under load, then 0 W read. The owner saw a dry plate after the first tests
 
 ## Milestone 2: automatic mode and screens
 - [x] The ladder with its fast up and slow down, "Senyap", "Maksimal", "Mati"; battery from 35° counts too; quiet at night; what happens without the charger

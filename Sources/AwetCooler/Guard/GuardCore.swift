@@ -76,6 +76,12 @@ struct GuardCore {
     static let foresight: TimeInterval = 4.2
     /// Over which readings the fall is measured.
     static let fallWindow: TimeInterval = 3.5
+    /// Level 1 as recorded on the owner's Mac (2026-12-30): the plate drops up to 5 degrees in the first second, then falls 2 a second at most,
+    /// slower and slower, and settles. Off showed in the very next reading, and none of 1516 questions got lost. So it is looked ahead only
+    /// to the next reading and the cooler's answer, over the last two seconds, and never at more than that fall.
+    static let gentleForesight: TimeInterval = 1.6
+    static let gentleWindow: TimeInterval = 2.3
+    static let gentleFall: Double = 2
     /// Cooling starts only this far above the limit.
     static let dewReturn: Double = 3
     /// Going through level 1 to the fan cools for a second or two.
@@ -479,12 +485,18 @@ struct GuardCore {
     /// Whether the plate is at the limit, or gets there soon if it goes on falling like this.
     private func isDewNear(_ now: TimeInterval) -> Bool {
         guard let last = plates.last, let first = plates.first else { return true }
+        // A missing answer: the plate went on falling meanwhile.
+        let missed = now - last.at > 1.5 ? now - last.at : 0
+        if toldLevel == 1 {
+            // One degree may only be rounding.
+            let before = plates.first { $0.at < last.at && last.at - $0.at <= Self.gentleWindow && $0.plate - last.plate >= 2 }
+            let fall = before.map { min(($0.plate - last.plate + 0.5) / (last.at - $0.at), Self.gentleFall) } ?? 0
+            return last.plate - (fall * Self.gentleForesight + Self.gentleFall * missed) <= limit
+        }
         // Whole degrees hide a part of the fall: half a degree is added. The steepest stretch counts, because an average lags behind a
         // sudden fall, but one degree in a short time may only be rounding.
         let fall = plates.filter { $0.at < last.at && $0.plate - last.plate >= ($0.at == first.at ? 1 : 2) }
             .map { ($0.plate - last.plate + 0.5) / (last.at - $0.at) }.max() ?? 0
-        // A missing answer: the plate went on falling meanwhile.
-        let missed = now - last.at > 1.5 ? now - last.at : 0
         return last.plate - fall * (Self.foresight + missed) <= limit
     }
 

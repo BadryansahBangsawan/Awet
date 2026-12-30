@@ -137,6 +137,60 @@ struct GuardDewTests {
         #expect(lastCommands([30, 30, 30, 26], watts: 40).contains(.write(.fanOnly(true))))
     }
 
+    /// The cooler on the owner's Mac on 2026-12-30, limit 20: plates a second apart, the first at 0 W. The reading after which the guard stops it.
+    private func stop(_ level: Int, _ plates: [Int]) -> Int? {
+        var core = GuardCore.alone()
+        let id = UUID()
+        _ = core.handle(.order(GuardOrder(number: 1, output: .level(level), lowestPlateC: 20, cooler: id)), at: 0)
+        _ = core.handle(.radio(.on), at: 0)
+        _ = core.handle(.ready, at: 0)
+        for (second, plate) in plates.enumerated() {
+            let now = 2 + Double(second), watts = second == 0 ? 0 : CoolerOutput.watts[level - 1]
+            _ = core.handle(.order(GuardOrder(number: 2 + second, output: .level(level), lowestPlateC: 20, cooler: id)), at: now)
+            let reading = CoolerReading(date: Date(), plateC: plate, hotC: 35, rpm: second == 0 ? 0 : 3200, watts: watts)
+            if core.handleAndMark(.reading(reading), at: now).contains(.write(.fanOnly(true))) { return second }
+        }
+        return nil
+    }
+
+    /// The plate drops 4 or 5 degrees in the first second and then settles above the limit. That start is no reason to stop.
+    @Test(arguments: [
+        [31, 26, 24, 24, 24, 23, 23, 23, 23, 23, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 21, 21, 21, 21, 21, 21],
+        [31, 27, 25, 24, 24, 24, 24, 23, 23, 23, 23, 23, 23, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 21, 21],
+        [31, 29, 26, 25, 24, 24, 24, 24, 24, 23, 23, 23, 23, 23, 23, 23, 23, 23, 23, 23, 23, 22, 22, 22, 22, 22, 22],
+    ])
+    func levelOneGoesOnWhereThePlateSettles(_ plates: [Int]) {
+        #expect(stop(1, plates) == nil)
+    }
+
+    /// On a Mac that is not warm yet level 1 reaches the limit, and the higher levels fall straight through it.
+    @Test func aRecordedFallToTheLimitIsStopped() throws {
+        let cold = [30, 30, 28, 27, 25, 24, 23, 22, 22, 21, 21, 20]
+        #expect(try cold[#require(stop(1, cold))] >= 20)
+        for (level, plates) in [(2, [31, 31, 30, 28, 26, 24, 22, 20]), (3, [30, 30, 29, 27, 25, 23, 21, 19]), (5, [30, 29, 28, 26, 23])] {
+            #expect(try plates[#require(stop(level, plates))] >= 26, "level \(level)")
+        }
+    }
+
+    /// The limit is the dew point + 2: also with lost writes the plate itself stays above the dew point.
+    @Test(arguments: [18.0, 19, 20, 21], [0, 1, 2]) func levelOneStaysDryAsRecorded(_ settles: Double, _ lost: Int) {
+        for plate in [23.0, 25, 28, 31, 40] {
+            for start in stride(from: 0.0, to: 20, by: 0.4) {
+                let rig = Rig(plate: plate)
+                rig.cooler.levelOneSettlesAt = settles
+                rig.say(.level(1), limit: 20)
+                rig.run(start)
+                rig.cooler.losesWrites = lost
+                var lowest = plate
+                for _ in 0..<100 {
+                    rig.run(0.2)
+                    lowest = min(lowest, rig.cooler.plateC)
+                }
+                #expect(lowest >= (lost == 0 ? 19 : 18), "from \(plate), settles at \(settles), lost at \(start)")
+            }
+        }
+    }
+
     /// Up again a level at a time, half a minute apart. Down at once.
     @Test func afterTheLimitItClimbsSlowly() {
         let rig = Rig.cooling(5, plate: 45)
@@ -222,7 +276,8 @@ struct GuardDewTests {
         #expect(use.watts >= 0.45 * min(40, wattsPerDegree * (45 - limit)))
     }
 
-    /// The plate itself, not only what was read, when two writes in a row are lost at any moment.
+    /// The plate itself, not only what was read, when two writes in a row are lost at any moment. Level 1 may dip a degree under the limit
+    /// then, which is still a degree above the dew point. The higher levels never pass the limit.
     @Test(.serialized, arguments: [0.5, 1], 1...5) func twoLostWritesInARowAreStillDry(_ delay: TimeInterval, _ level: Int) {
         for plate in [22.0, 25, 28, 31, 34, 45] {
             for start in stride(from: 0.0, to: 24, by: 0.5) {
@@ -231,12 +286,13 @@ struct GuardDewTests {
                 rig.say(.level(level), limit: 20)
                 rig.run(start)
                 rig.cooler.losesWrites = 2
-                var lowest = plate
+                var lowest = plate, lowestAbove1 = plate
                 for _ in 0..<75 {
                     rig.run(0.2)
                     lowest = min(lowest, rig.cooler.plateC)
+                    if rig.cooler.watts > 8 { lowestAbove1 = min(lowestAbove1, rig.cooler.plateC) }
                 }
-                #expect(lowest >= 20, "from \(plate), lost at \(start)")
+                #expect(lowest >= 19 && lowestAbove1 >= 20, "from \(plate), lost at \(start)")
             }
         }
     }
