@@ -97,11 +97,11 @@ struct GuardCore {
     /// brought it there. Going up and down all the time wears the Peltier and is heard. Down is never delayed.
     static let dewMemory: TimeInterval = 600
     static let climbPause: TimeInterval = 30
-    /// Level 1 itself comes back sooner when the plate is this far above the limit again. On the owner's Mac (2026-12-31, limit 26) the plate
-    /// was back in 6 seconds; with 30 it cooled only a fifth of the time and swung between 28 and 38 degrees. Now it is half of the time and
-    /// 28 to 35: more starts, but smaller swings. What stops it is the same.
+    /// Level 1 itself comes back sooner when the plate is this far above the limit again. Under a hot chip (recorded 2026-12-31, limit 26) that
+    /// takes some 4 seconds; with 30 it cooled only a fifth of the time and swung between 28 and 38 degrees. The first second of level 1 takes
+    /// up to 6 degrees, so 5 was too little: on an idle Mac it started six times a minute for one second. What stops it is the same.
     static let gentlePause: TimeInterval = 4.8
-    static let gentleReturn: Double = 5
+    static let gentleReturn: Double = 8
     static let hurriedPause: TimeInterval = 0.8
     static let turningRpm = 1000
     static let coolingWatts = 5

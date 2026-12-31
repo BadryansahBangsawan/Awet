@@ -2,6 +2,11 @@
 
 What changed for the people who use Awet.
 
+## 1.1.2
+
+- **FunCooler:** on a Mac that is already cool it no longer switches on and off every few seconds. That came with 1.1.1. Under load it cools as much as
+  in 1.1.1.
+
 ## 1.1.1
 
 - **FunCooler:** cools much more of the time in humid air. After the dew guard stopped it, it waited half a minute every time; now it goes on as soon as

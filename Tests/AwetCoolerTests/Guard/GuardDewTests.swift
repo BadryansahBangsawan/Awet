@@ -311,6 +311,25 @@ struct GuardDewTests {
         #expect(starts <= 70 && lowest >= air.limit)
     }
 
+    /// "Maksimal" on an idle Mac in a room with AC, recorded with 1.1.1 on 2027-01-01: chip 42 degrees, plate back at 25 after 5 seconds, and
+    /// the first second of level 1 took it to the limit again. Six starts a minute, one second each, for nothing.
+    @Test func onACoolMacItDoesNotFlutter() {
+        let rig = Rig(plate: 25)
+        rig.cooler.macSettlesAt = 27
+        rig.cooler.delay = 0.9
+        rig.say(.level(5), limit: 20)
+        rig.run(60)
+        var starts = 0, wasCooling = rig.cooler.watts > 2, lowest = 99.0
+        for _ in 0..<3000 {
+            rig.run(0.2)
+            let isCooling = rig.cooler.watts > 2
+            starts += isCooling && !wasCooling ? 1 : 0
+            wasCooling = isCooling
+            lowest = min(lowest, rig.cooler.plateC)
+        }
+        #expect((1...21).contains(starts) && lowest >= 19, "\(starts) starts in ten minutes, lowest \(lowest)")
+    }
+
     /// The reason and its button must not blink while level 1 comes and goes every few seconds. Once it holds, the reason goes.
     @Test func theReasonStaysWhileLevelOneComesAndGoes() {
         let rig = Rig(plate: 36)
