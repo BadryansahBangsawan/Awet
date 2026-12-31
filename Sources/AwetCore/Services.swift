@@ -15,6 +15,7 @@ public struct AppServices {
     public var updater: any UpdaterService
     public var setups: any SetupService
     public var saver: any SaverService
+    public var cooler: any CoolerService
     public var permissions: any PermissionService
     public var preferences: Preferences
 
@@ -22,7 +23,7 @@ public struct AppServices {
         battery: any BatteryService, cleanup: any CleanupService, duplicates: any DuplicateService,
         spaceMap: any SpaceMapService, apps: any AppsService, system: any SystemService, agents: any AgentService,
         storage: any StorageService, updater: any UpdaterService, setups: any SetupService, saver: any SaverService,
-        permissions: any PermissionService, preferences: Preferences
+        cooler: any CoolerService, permissions: any PermissionService, preferences: Preferences
     ) {
         self.battery = battery
         self.cleanup = cleanup
@@ -35,6 +36,7 @@ public struct AppServices {
         self.updater = updater
         self.setups = setups
         self.saver = saver
+        self.cooler = cooler
         self.permissions = permissions
         self.preferences = preferences
     }
@@ -53,12 +55,14 @@ public protocol UpdaterService: AnyObject, Observable {
 
 public enum IslandPage: String, Codable, Sendable, CaseIterable, Identifiable {
     case agent, monitor, battery, cleaning, music, notifications, calendar, timer, downloads, sound
-    case clipboard, notes, camera, capture, files, controls, tools, watch, setups, accessories
+    case clipboard, notes, camera, capture, files, controls, tools, watch, setups, accessories, cooler
     public var id: String { rawValue }
     public static let initial: Set<IslandPage> = [
         .agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .setups,
         .accessories,
     ]
+    /// The pages that exist for this user: the cooler's only once a cooler is known.
+    public static func offered(coolerKnown: Bool) -> [IslandPage] { allCases.filter { $0 != .cooler || coolerKnown } }
 }
 
 /// When the closed island can be seen.
@@ -136,5 +140,12 @@ public final class Preferences {
         notifications = defaults.object(forKey: "notifications") as? Bool ?? true
         sounds = defaults.bool(forKey: "sounds")
         onboardingDone = defaults.bool(forKey: "onboarding.done")
+    }
+
+    /// The cooler's page is switched on by itself once, when a cooler is first known. After that it follows the user's choice.
+    public func coolerFound() {
+        guard !defaults.bool(forKey: "island.pages.cooler") else { return }
+        defaults.set(true, forKey: "island.pages.cooler")
+        islandPages.insert(.cooler)
     }
 }

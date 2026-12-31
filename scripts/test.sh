@@ -45,8 +45,11 @@ else
   # thread: the drawing tests of "rest" keep it busy for seconds.
   group setups --filter 'AwetSetupsTests|AwetAgentsTests' &
   turn
+  # The real guard of the cooler, in real time: it turns off after 10 seconds without a word from the main thread.
+  group cooler --filter AwetCoolerTests &
+  turn
   group rest --skip AwetEngineTests --skip AwetScreensTests --skip AwetBatteryTests --skip AwetSetupsTests \
-    --skip AwetAgentsTests --skip "$LIVE" &
+    --skip AwetAgentsTests --skip AwetCoolerTests --skip "$LIVE" &
   turn
   wait
   # Last and alone: the live tests click and type in real windows while animations play. Beside a busy Mac their clicks

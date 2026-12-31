@@ -13,8 +13,10 @@ struct MonitorPage: View {
                     let memory = share(vitals.memoryUsedBytes, vitals.memoryTotalBytes)
                     item(.memoryStick, memory, Self.memory(vitals), t("Memori"), hot: memory > 0.92)
                     if let gpu = vitals.gpu { item(.gauge, gpu, Words.percent(gpu), t("GPU"), hot: gpu > 0.95) }
-                    if let heat = vitals.temperatureC {
-                        item(.thermometer, (heat - 15) / 80, Fmt.celsius(heat), t("Suhu"), hot: heat > 90)
+                    if let heat = vitals.chip?.hottestC {
+                        thermometer(heat, t("Suhu chip"))
+                    } else if let heat = vitals.temperatureC {
+                        thermometer(heat, t("Suhu baterai"))
                     }
                     let disk = model.services.cleanup.disk
                     let used = 1 - share(disk.freeBytes, disk.totalBytes)
@@ -28,6 +30,10 @@ struct MonitorPage: View {
         }
         .frame(height: 150)
         .offset(y: 12)
+    }
+
+    private func thermometer(_ celsius: Double, _ label: String) -> some View {
+        item(.thermometer, (celsius - 15) / 80, Fmt.celsius(celsius), label, hot: celsius > 90)
     }
 
     private func item(_ kind: VesselKind, _ level: Double, _ value: String, _ label: String, hot: Bool) -> some View {

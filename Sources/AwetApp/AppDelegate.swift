@@ -112,6 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         notices = watcher
         watcher.start()
         Composition.followStorage(services, sender: sender) { [weak self] in self?.companion?.tell($0) == true }
+        Composition.followCooler(services, sender: sender) { [weak self] in self?.companion?.tell($0) == true }
     }
 
     private func openNotice(_ kind: NoticeKind, subject: String?) {
@@ -251,6 +252,7 @@ struct CompanionTarget: Equatable {
             case .cleanup?: "clean"
             case .apps?: "installed"
             case .mac?: "performance"
+            case .tools?: "cooler"
             case .settings?: "main"
             case .summary?, .setup?, nil: nil
             }

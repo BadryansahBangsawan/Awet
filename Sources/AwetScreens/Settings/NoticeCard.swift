@@ -2,9 +2,10 @@ import AwetCore
 import AwetUI
 import SwiftUI
 
-/// What Awet may interrupt for: the master switch and one per SSD notification.
+/// What Awet may interrupt for: the master switch, one per SSD notification and one for a known cooler.
 struct NoticeCard: View {
     let preferences: Preferences
+    var showsCooler = false
     let done: () -> Void
     private let switches = StorageNoticeSwitches()
     /// UserDefaults is not observed; this redraws after a change.
@@ -29,6 +30,16 @@ struct NoticeCard: View {
                 .opacity(preferences.notifications ? 1 : 0.45)
             }
             .id(changes)
+            if showsCooler {
+                row(t("Pendingin"), isOn: switches.isCoolerOn) {
+                    switches.setCooler($0)
+                    changes += 1
+                }
+                .disabled(!preferences.notifications)
+                .opacity(preferences.notifications ? 1 : 0.45)
+                // The same way of redrawing as the rows above.
+                .id(changes)
+            }
             PillButton(t("Selesai"), icon: .check, width: .infinity, height: 44, action: done)
         }
     }

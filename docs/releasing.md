@@ -9,7 +9,9 @@ public and keep its name.
 1. `scripts/make-certificate.sh` makes the certificate "Awet Signing" and a backup. Keep the backup in a second place. All
    versions must be signed with it: macOS keeps permissions, and the battery helper trusts the app, by this certificate.
 2. The Sparkle key: `generate_keys --account awet` (in Sparkle's `bin` folder below the build folder). The private key stays in
-   the login keychain; the public one goes into `Packaging/SPARKLE_PUBLIC_KEY`. Export a backup too.
+   the login keychain; the public one is in `Packaging/SPARKLE_PUBLIC_KEY`. Made on 2026-12-31: never make another one, or no installed
+   copy can update again. Its backup lies beside the one of the certificate, in `~/Library/Application Support/Awet-signing/`, encrypted
+   with the same password (keychain item "Awet Signing backup"). Keep both files and that password in a second place too.
 3. `gh auth login`, with an account that may write to this repository.
 
 A version that goes out without the public key could never be updated, so the script refuses to make one.
@@ -23,7 +25,17 @@ A version that goes out without the public key could never be updated, so the sc
 2. `scripts/release.sh <version> --dry-run` runs every test, builds, signs and packs, and uploads nothing.
 3. `scripts/release.sh <version>` does the same, uploads everything as a draft, reads it back and compares it, and then publishes.
    Nobody sees a draft, so nobody is offered a half-uploaded version. GitHub makes the tag `v<version>`.
-4. Open an older Awet and let it update itself.
+4. Open an older Awet and let it update itself. 1.0.0 cannot: it was built without a feed and has to be replaced by hand.
+
+`sign_update` asks once for the key in the keychain: "Always Allow". Where nobody can click, or on a new Mac, take the key from the backup
+into a file that you delete afterwards, and pass it as `AWET_ED_KEY_FILE`:
+
+```sh
+export P="$(security find-generic-password -a awet -s "Awet Signing backup" -w)"
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:P -in Awet-Sparkle-key-backup.enc -out <file>
+```
+
+On a new Mac `generate_keys --account awet -f <file>` puts it back into the keychain.
 
 First launch on another Mac needs "Open Anyway" (there is no Developer ID); the disk image holds a note that explains it.
 

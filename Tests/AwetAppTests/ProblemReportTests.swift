@@ -36,6 +36,25 @@ struct ProblemReportTests {
         for name in names where name.count > 4 && name != "macOS" { #expect(!text.contains(name), "\(name)") }
     }
 
+    @Test func theCoolerIsInItWithoutWifiNamesOrIdentifiers() async throws {
+        let cooler = DemoCooler()
+        cooler.holds = [.dew]
+        let services = Demo.services(cooler: cooler)
+        let text = await ProblemReport(services: services, crashFolder: try folder()).text()
+        #expect(text.contains("cooler: known, link connected, mode automatic, guard failed false"))
+        #expect(text.contains("cooler reading: plate 20, hot 41, 3900 rpm, 14 W, output level 2, holds dew"))
+        #expect(text.contains("cooler air: air conditioned, lowest plate 20"))
+        #expect(!cooler.places.isEmpty)
+        for place in cooler.places { #expect(!text.contains(place.wifi), "\(place.wifi)") }
+        #expect(text.contains("cooler may run: false"))
+        cooler.link = .guardFailed
+        cooler.holds = [.outOfReach]
+        cooler.reading = nil
+        let failed = await ProblemReport(services: services, crashFolder: try folder()).text()
+        #expect(failed.contains("cooler may run: true"))
+        #expect(failed.contains("guard failed true") && failed.contains("cooler reading: none"))
+    }
+
     @Test func theLastCrashesSayWhyAndWhereWithoutPaths() throws {
         let folder = try folder()
         for day in 10...14 {

@@ -88,6 +88,16 @@ struct RailVessel: View, Animatable {
             let screen = Path(roundedRect: CGRect(x: 6.9, y: 5.4, width: 20.2, height: 14.7), cornerRadius: 2.7, style: .circular)
             c.append(Ink(path: screen, color: .onTank, line: 2.82))
             c.append(Ink(path: Path(roundedRect: CGRect(x: 2, y: 24, width: 30, height: 3), cornerRadius: 1.5, style: .circular), color: .onTank))
+        case .tools:
+            let lean = slosh * 3
+            var water = Path()
+            water.move(to: CGPoint(x: 7, y: 15 - lean))
+            water.addLine(to: CGPoint(x: 27, y: 15 + lean))
+            water.addArc(center: CGPoint(x: 17, y: 15), radius: 10, startAngle: .zero, endAngle: .degrees(180), clockwise: false)
+            water.closeSubpath()
+            c.append(Ink(path: water, color: .water))
+            c.append(Ink(path: Path(ellipseIn: CGRect(x: 13.4, y: 11.4, width: 7.2, height: 7.2)), color: .float))
+            c.append(Ink(path: Path(ellipseIn: CGRect(x: 5.5, y: 3.5, width: 23, height: 23)), color: .onTank, line: 2.8))
         case .settings:
             c.append(Ink(path: Path(roundedRect: CGRect(x: 11, y: 3, width: 2.5, height: 24), cornerRadius: 1.2, style: .circular), color: .onTank))
             c.append(Ink(path: Path(roundedRect: CGRect(x: 21, y: 3, width: 2.5, height: 24), cornerRadius: 1.2, style: .circular), color: .onTank))

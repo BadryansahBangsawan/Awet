@@ -104,8 +104,8 @@ enum SSDSnapshots {
         }
         add("ssd-besar", size: CGSize(width: 1280, height: 900), .healthy, drawn)
         add("ssd-riwayat-besar", request: "ssd.history", size: CGSize(width: 1280, height: 900))
-        registry.snapshot("ssd-notifikasi", size: CGSize(width: 312, height: 450)) {
-            AwetRoot { NoticeCard(preferences: Demo.services().preferences) {}.padding(18).background(Color.card) }
+        registry.snapshot("ssd-notifikasi", size: CGSize(width: 312, height: 490)) {
+            AwetRoot { NoticeCard(preferences: Demo.services().preferences, showsCooler: true) {}.padding(18).background(Color.card) }
         }
     }
 }

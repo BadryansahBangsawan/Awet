@@ -14,7 +14,7 @@ struct Rail: View {
 
     static func y(of room: Room, height: CGFloat) -> CGFloat {
         guard room != .settings, let i = Room.allCases.firstIndex(of: room) else { return height - 72 }
-        return 52 + 70 * CGFloat(i)
+        return 50 + 62 * CGFloat(i)
     }
 
     var body: some View {

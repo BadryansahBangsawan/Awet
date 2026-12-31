@@ -1,0 +1,3 @@
+import AwetCooler
+
+CoolerGuard.run()

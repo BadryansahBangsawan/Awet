@@ -22,6 +22,7 @@ public final class RoomRegistry {
         AppsRooms.register(in: registry)
         SetupRooms.register(in: registry)
         MacRooms.register(in: registry)
+        ToolsRooms.register(in: registry)
         SettingsRooms.register(in: registry)
         SearchRoom.register(in: registry)
         WelcomeRoom.register(in: registry)

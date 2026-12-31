@@ -2,14 +2,28 @@
 
 What changed for the people who use Awet.
 
-## Not released yet
+## 1.1.0
 
+The first version on GitHub. It holds everything listed under 1.0.0 in `CHANGELOG.md`, and:
+
+- **Tools:** a new room for the Black Shark FunCooler 6 Max. It follows the temperature of the chip, stays above the dew point so the Mac does not get
+  wet, and is turned off when Awet quits, crashes or the Mac sleeps. Your own steps, quiet nights, and a place per Wi-Fi: a room with AC, or the
+  weather. For the weather your area, rounded to about 11 km, goes to Open-Meteo. Awet tells you to unplug a cooler it cannot reach.
+  The cooler starts by itself when it is plugged in: while Awet runs it stays connected, also when switched off, so the phone app cannot find it.
+- **Temperature:** Ringkas and the island show the chip's. What they called the Mac's temperature was the battery's.
 - **Island, always on:** let it stay over full-screen apps, or hide until the pointer comes. Pin it to keep it open. Open it from any app
   with a shortcut, and show it on every screen.
 - **Closed island:** choose between your AI quota and what goes on now: the timer, the song or a Mac kept awake.
 - **Music:** shuffle, repeat and lyrics. Lyrics are off at first, because they send the title, artist and length of the song to lrclib.net.
 - **Accessories:** the battery of your Bluetooth devices.
 - **Short notices** when a new song starts or the volume changes, if you want them.
+
+Still being tested, so keep an eye on them:
+
+- **The charging limit** passed its tests with a simulated battery. The long test on a real Mac is not done yet. If the battery goes past your
+  limit, unplug the charger: that always stops it.
+- **The FunCooler** was tested on one MacBook Air M4, not yet through a real sleep of the Mac. Unplug the cooler when you do not use it.
+- Awet has no Apple Developer ID. The first time, macOS asks you to confirm it under System Settings > Privacy & Security ("Open Anyway").
 
 ## 1.0.0
 
