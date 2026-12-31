@@ -73,10 +73,12 @@ enum CoolerFacts {
         var asksSearch = false
         /// Carries the button that says the plug is pulled.
         var asksUnplugged = false
+        /// Carries the button that says there is AC here.
+        var asksAC = false
     }
 
     /// The one line under the readings. `waitsOff` is the link of a cooler that is switched off and not connected.
-    static func note(holds: [CoolerHold], air: CoolerAir, usesWeather: Bool, hasLocation: Bool, isLost: Bool = false, waitsOff: CoolerLink? = nil) -> Note? {
+    static func note(holds: [CoolerHold], air: CoolerAir, usesWeather: Bool, hasLocation: Bool, mayBeInAC: Bool = false, isLost: Bool = false, waitsOff: CoolerLink? = nil) -> Note? {
         // Before everything else: only the user can stop this one.
         if holds.contains(.outOfReach) { return note(.outOfReach) }
         if isLost { return Note(text: t("Pendinginnya belum nyambung"), icon: .bluetoothSearching, asksSearch: true) }
@@ -90,7 +92,9 @@ enum CoolerFacts {
         if usesWeather && !hasLocation && (holds.first ?? .dew) == .dew {
             return Note(text: t("Tanpa izin lokasi: batas %@", degrees(air.lowestPlateC)), icon: .mapPin, asksLocation: true)
         }
-        return holds.first.map(note)
+        var note = holds.first.map(note)
+        note?.asksAC = mayBeInAC
+        return note
     }
 
     private static func note(_ hold: CoolerHold) -> Note {

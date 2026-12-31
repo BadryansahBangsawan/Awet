@@ -596,6 +596,24 @@ struct LiveCoolerServiceTests {
         bench.pass(1)
         #expect(changes.count == 1)
     }
+
+    /// The hottest spot jumped between 65 and 100 from second to second on the owner's Mac.
+    @Test func theShownTemperatureIsCalmAndTheLadderSeesTheReadings() {
+        let bench = Bench()
+        var shown: [Double] = []
+        for second in 0..<20 {
+            bench.chip.set(second.isMultiple(of: 2) ? 65 : 95)
+            bench.pass()
+            shown.append(bench.service.chip?.cpuC ?? 0)
+        }
+        #expect(shown.dropFirst(6).allSatisfy { (74...86).contains($0) })
+        #expect(zip(shown.dropFirst(6), shown.dropFirst(7)).allSatisfy { abs($0 - $1) <= 7 })
+        #expect(bench.service.output == .level(5))
+        // Unreadable is told at once.
+        bench.chip.set(nil)
+        bench.pass()
+        #expect(bench.service.chip == nil)
+    }
 }
 
 private final class Counter: @unchecked Sendable {
