@@ -9,45 +9,102 @@ struct IslandView: View {
 
     var body: some View {
         let look = model.look
-        let outline = IslandOutline(width: look.size.width, height: look.size.height, radius: look.radius)
-        ZStack(alignment: .top) {
-            outline.fill(Ink.island)
-            ZStack(alignment: .top) { content }
-                .frame(width: look.size.width, height: look.size.height, alignment: .top)
+        IslandBody(width: look.size.width, height: look.size.height, radius: look.radius) { content }
+            .contextMenu { IslandMenu(model: model) }
+            .animation(isStill ? nil : reduceMotion ? .easeOut(duration: 0.12) : isUnfolding ? Motion.unfold : Motion.fold, value: model.stage)
+            .environment(\.colorScheme, .dark)
+            .environment(\.locale, L10n.locale)
+    }
+
+    private var isUnfolding: Bool {
+        switch model.stage {
+        case .hidden, .closed, .hint: false
+        case .news, .open: true
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .clipShape(outline)
-        .contentShape(outline)
-        .contextMenu { IslandMenu(model: model) }
-        .animation(isStill ? nil : reduceMotion ? .easeOut(duration: 0.12) : Motion.morph, value: model.stage)
-        .environment(\.colorScheme, .dark)
-        .environment(\.locale, L10n.locale)
     }
 
     @ViewBuilder
     private var content: some View {
+        let size = model.look.size
         switch model.stage {
         case .hidden:
             EmptyView()
         case .closed, .hint:
+            // As wide as the shape is right now: the logo and the number ride on its edges.
             ClosedBar(model: model)
                 .padding(.top, model.stage == .hint ? 3 : 0)
                 // The whole island, up to the edge of the screen, where a pointer lands by itself.
                 .frame(maxHeight: .infinity, alignment: .top)
                 .contentShape(Rectangle())
                 .onClick { model.open() }
-                .transition(change(0.9))
+                .transition(fade(in: .easeOut(duration: 0.18).delay(0.13), out: .easeOut(duration: 0.1)))
         case .news(let news):
-            NewsView(model: model, news: news).id(news.id).transition(change(0.86))
+            NewsView(model: model, news: news).id(news.id).modifier(GrowsWithIsland(size: size)).transition(fadesWithShape)
         case .open(let tab):
-            OpenView(model: model, tab: tab).transition(change(0.92))
+            OpenView(model: model, tab: tab).modifier(GrowsWithIsland(size: size)).transition(fadesWithShape)
         }
     }
 
-    private func change(_ scale: CGFloat) -> AnyTransition {
-        reduceMotion ? .opacity : .asymmetric(
-            insertion: .scale(scale: scale, anchor: .top).combined(with: .opacity).animation(Motion.morph.delay(0.05)),
-            removal: .opacity.animation(.easeOut(duration: 0.1)))
+    /// Seen while the shape still moves, on both ways.
+    private var fadesWithShape: AnyTransition { fade(in: .easeOut(duration: 0.2).delay(0.03), out: .easeIn(duration: 0.15)) }
+
+    private func fade(in coming: Animation, out leaving: Animation) -> AnyTransition {
+        reduceMotion ? .opacity : .asymmetric(insertion: .opacity.animation(coming), removal: .opacity.animation(leaving))
+    }
+}
+
+/// The island at this moment of its movement, with what is in it cut to its shape.
+private struct IslandBody<Content: View>: View, Animatable {
+    var width: CGFloat
+    var height: CGFloat
+    var radius: CGFloat
+    @ViewBuilder var content: Content
+
+    nonisolated var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(width, AnimatablePair(height, radius)) }
+        set { (width, height, radius) = (newValue.first, newValue.second.first, newValue.second.second) }
+    }
+
+    var body: some View {
+        let outline = IslandOutline(width: width, height: height, radius: radius)
+        ZStack(alignment: .top) {
+            outline.fill(Ink.island)
+            // Without a stack of its own, what leaves is gone at once.
+            ZStack(alignment: .top) { content }.environment(\.islandWidth, width)
+        }
+        .frame(width: max(0, width), height: max(0, height), alignment: .top)
+        .clipShape(outline)
+        .contentShape(outline)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// Laid out once at the size it has in the end, and drawn as large as the shape is meanwhile, so both move as one body.
+private struct GrowsWithIsland: ViewModifier, Animatable {
+    var size: CGSize
+    @Environment(\.islandWidth) private var width
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// From page to page the size moves on the same spring as the shape, so nothing is drawn larger or smaller there.
+    nonisolated var animatableData: CGSize.AnimatableData {
+        get { size.animatableData }
+        set { size.animatableData = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: size.width, height: size.height, alignment: .top)
+            .scaleEffect(reduceMotion ? 1 : (width ?? size.width) / max(1, size.width), anchor: .top)
+    }
+}
+
+private struct IslandWidthKey: EnvironmentKey { static let defaultValue: CGFloat? = nil }
+
+extension EnvironmentValues {
+    /// How wide the island is drawn right now.
+    fileprivate var islandWidth: CGFloat? {
+        get { self[IslandWidthKey.self] }
+        set { self[IslandWidthKey.self] = newValue }
     }
 }
 

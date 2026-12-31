@@ -49,6 +49,12 @@ changes size while the button is down, and not at all when only a number changes
 that goes on sideways moves before the page turns; only a page that fits closes with a swipe up. A page that ends above a pointer
 that did not move stays open. `IslandLiveTests` holds all of this with real events.
 
+**Opening and closing** is one movement (2026-12-31). The shape hangs from the edge of the screen in every frame; the page is laid out once at its
+full size and drawn as large as the shape is at that moment; the logo and the number ride on the shape's edges. Opening swings a little, closing never does:
+smaller than closed, the island would show the camera's edge. The window gets its room before the shape moves, and the island in it is as large as
+the screen, so a window that changes its size moves nothing. (Until 1.1.0 the island took part in that change and came down from the edge by 129 points.)
+With Reduce Motion it is a short fade. `IslandLiveTests` looks at the frames.
+
 **Talking and prompting:** click the mascot, type, send. It answers in a speech bubble, typed out letter by letter.
 - Questions about quota, battery and junk are answered by Awet itself, with live data and without using any AI quota.
 - Other prompts go to the tool the user picked, Claude Code or Codex, in the project folder the user picked. Awet starts the

@@ -234,7 +234,7 @@ struct LongRunTests {
     @Test func wakingUpItIsNotStillHovered() {
         let model = IslandModel(services: services(), notch: testNotch, models: .fakes(), isLive: false)
         let window = window(model)
-        (window.panel.contentView as? IslandHost)?.onHover()
+        window.host.onHover()
         #expect(model.stage == .hint)
         window.hide()
         #expect(model.stage == .closed)

@@ -121,7 +121,7 @@ struct IslandLiveTests {
         /// The pointer comes to rest here, as the tracking area would tell.
         func hover(_ x: CGFloat, _ y: CGFloat) {
             _ = place(x, y)
-            (window.panel.contentView as? IslandHost)?.onHover()
+            window.host.onHover()
         }
 
         /// Two fingers over the trackpad. With `dy` below zero they move up, to read further down.
@@ -395,6 +395,142 @@ struct IslandLiveTests {
             await stage.rest(0.05)
             #expect(stage.window.panel.frame.size == size)
         }
+    }
+
+    // MARK: motion
+
+    /// What `look` finds in each frame of a movement.
+    private func frames<Found>(of stage: Stage, for seconds: Double, _ change: () -> Void, look: @escaping (NSView) -> Found?) async throws -> [Found] {
+        let view = try #require(stage.window.panel.contentView)
+        var found: [Found] = []
+        let watch = FrameWatch { look(view).map { found.append($0) } }
+        let link = view.displayLink(target: watch, selector: #selector(FrameWatch.tick))
+        link.add(to: .main, forMode: .common)
+        change()
+        await stage.rest(seconds)
+        link.invalidate()
+        return found
+    }
+
+    private final class FrameWatch: NSObject {
+        private let look: () -> Void
+        init(look: @escaping () -> Void) { self.look = look }
+        @objc func tick() { look() }
+    }
+
+    /// Where the drawn island is in each frame, from the top left of the screen.
+    private func shapes(of stage: Stage, for seconds: Double, _ change: () -> Void) async throws -> [CGRect] {
+        let top = stage.model.notch.screen.maxY
+        return try await frames(of: stage, for: seconds, change) { view in
+            guard let window = view.window?.frame, let box = Self.drawn(view) else { return nil }
+            return CGRect(x: window.minX + box.minX, y: top - window.maxY + box.minY, width: box.width, height: box.height)
+        }
+    }
+
+    /// How many points of the island are lit at this moment of a fade. Other than `drawn`, this sees what Core Animation moves.
+    private static func light(_ view: NSView) -> Int? {
+        let (w, h) = (Int(view.bounds.width), Int(view.bounds.height))
+        guard let layer = view.layer?.presentation(), let context = CGContext(
+            data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        layer.render(in: context)
+        guard let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        // Every third point is enough. The page has large areas that are only a little lighter than the island.
+        return stride(from: 0, to: w * h * 4, by: 12).reduce(0) { $0 + (data[$1] > 12 ? 1 : 0) }
+    }
+
+    /// The box around everything that is not clear, in points from the top left.
+    private static func drawn(_ view: NSView) -> CGRect? {
+        let (w, h) = (Int(view.bounds.width), Int(view.bounds.height))
+        // A pixel a point: at the screen's own scale a busy Mac draws too few frames to tell.
+        guard let picture = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0), let data = picture.bitmapData
+        else { return nil }
+        picture.size = view.bounds.size
+        view.cacheDisplay(in: view.bounds, to: picture)
+        let row = picture.bytesPerRow
+        func isDrawn(_ x: Int, _ y: Int) -> Bool { data[y * row + x * 4 + 3] > 127 }
+        // It is one piece around the middle, square at its top.
+        guard let top = (0..<h).first(where: { isDrawn(w / 2, $0) }), let bottom = (0..<h).last(where: { isDrawn(w / 2, $0) }),
+              let left = (0..<w).first(where: { isDrawn($0, top) }), let right = (0..<w).last(where: { isDrawn($0, top) })
+        else { return nil }
+        return CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1)
+    }
+
+    /// A busy Mac draws too few frames of a movement to tell. Then it is made again; one wrong frame in any of them counts.
+    private static let tries = 12
+
+    /// It once left the edge when it opened, because its window grew in the middle of the movement.
+    @Test func itHangsFromTheEdgeInEveryFrame() async throws {
+        let stage = await Stage()
+        defer { stage.end() }
+        let middle = stage.model.notch.notch.midX
+        let moves: [(String, () -> Void)] = [
+            ("opens", { stage.model.open(.page(.agent)) }), ("to a higher page", { stage.model.show(.all) }),
+            ("to a lower page", { stage.model.show(.page(.cleaning)) }), ("closes", { stage.model.close() }),
+            ("news", { stage.model.announce([.timerDone(minutes: 5)]) }),
+        ]
+        var heights: [String: Set<CGFloat>] = [:]
+        for _ in 0..<Self.tries where !moves.allSatisfy({ heights[$0.0, default: []].count > 3 }) {
+            for (name, move) in moves {
+                let shapes = try await shapes(of: stage, for: 0.5, move)
+                heights[name, default: []].formUnion(shapes.map(\.height))
+                #expect(shapes.allSatisfy { $0.minY < 1 }, "\(name): \(shapes.map(\.minY).max() ?? 0) points under the edge")
+                #expect(shapes.allSatisfy { abs($0.midX - middle) < 1.5 }, "\(name) moves sideways")
+            }
+        }
+        #expect(moves.allSatisfy { heights[$0.0, default: []].count > 3 }, "too few frames to tell: \(heights.mapValues(\.count))")
+    }
+
+    /// Another screen, another size: the island hangs from the edge of that one.
+    @Test func onAnotherScreenItStillHangsFromTheEdge() async throws {
+        let stage = await Stage()
+        defer { stage.end() }
+        stage.window.screenChanged(NotchGeometry(
+            screen: CGRect(x: 0, y: 0, width: 1920, height: 1200), safeTop: 0, left: nil, right: nil, menuBar: 32))
+        await stage.rest(0.2)
+        let view = try #require(stage.window.panel.contentView), box = try #require(Self.drawn(view))
+        #expect(box.minY < 1 && abs(box.midX - view.bounds.midX) < 1)
+        #expect(stage.window.host.frame.size == CGSize(width: 1920, height: 1200) && stage.window.host.frame.maxY == view.bounds.maxY)
+    }
+
+    /// Smaller than the closed island for a moment, it shows the camera's edge and looks like a hiccup.
+    @Test func closingNeverPassesTheClosedShape() async throws {
+        let stage = await Stage()
+        defer { stage.end() }
+        var heights = Set<CGFloat>()
+        for _ in 0..<Self.tries where heights.count <= 3 {
+            stage.model.open(.page(.agent))
+            await stage.settled()
+            let shapes = try await shapes(of: stage, for: 0.7) { stage.model.close() }
+            let closed = stage.model.look.size
+            heights.formUnion(shapes.map(\.height))
+            #expect(shapes.allSatisfy { $0.width >= closed.width - 1 && $0.height >= closed.height - 1 }, "\(shapes.map(\.height).min() ?? 0) high")
+            // Only ever smaller: no swing on the way.
+            #expect(zip(shapes, shapes.dropFirst()).allSatisfy { $1.height <= $0.height + 0.6 })
+        }
+        #expect(heights.count > 3, "too few frames to tell")
+    }
+
+    /// What was on the page once went out at once and left a black shape to shrink by itself.
+    @Test func thePageLeavesWithTheShape() async throws {
+        let stage = await Stage()
+        defer { stage.end() }
+        var seen: [String] = [], isSeenLeaving = false
+        for _ in 0..<Self.tries where !isSeenLeaving {
+            stage.model.open(.page(.agent))
+            await stage.settled()
+            let whole = try #require(stage.window.panel.contentView.flatMap(Self.light)), height = stage.model.look.size.height
+            #expect(whole > 5000)
+            let frames = try await frames(of: stage, for: 0.4, { stage.model.close() }) { view in
+                Self.drawn(view).flatMap { box in Self.light(view).map { (height: box.height, light: $0) } }
+            }
+            isSeenLeaving = frames.contains { $0.height < height - 1 && $0.light > whole / 8 }
+            seen.append("\(whole) open, then \(frames.map { "\($0.height): \($0.light)" })")
+        }
+        #expect(isSeenLeaving, "\(seen)")
     }
 
     // MARK: swipes
