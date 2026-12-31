@@ -115,7 +115,7 @@ Screens looked at as snapshots, light and dark.
 | Updates | Exists | Sparkle replaces the app; the guard ends with the old Awet and the new one waits for it (milestone 1) |  |
 | Fails halfway | Must-have | Milestone 1, the off list | 2026-12-30: simulated cooler, real processes, SIGKILL and freeze: 0 W |
 | Who notices silence | Must-have | Milestone 1: guard restarts, then a notice | 2026-12-30: tests of the restarts and of the notice |
-| Permissions | Must-have | Bluetooth asked when the user first searches, Location when they choose the weather | |
+| Permissions | Must-have | Bluetooth asked when the user first searches, Location when they choose the weather | 2026-12-31: `bluetoothStartsOnlyWithAnOrderThatNeedsIt`, `unknownUntilWeatherIsNeeded`, `permissionIsAskedOrSettingsOpened` pass; both texts are in the app. macOS asked for Bluetooth at the first scan of the test program (2026-12-30), not yet inside Awet |
 | Privacy | Must-have | Milestone 1: rounded coordinates only; test on the request | 2026-12-29: the real headers read by a local listener; one request for Jakarta |
 | Uninstall | Must-have | Milestone 2 | 2026-12-30: tests of the order, the wait and the warning |
 | Backup of rules and places | Not needed | Few settings, quick to set again | |
