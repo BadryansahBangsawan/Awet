@@ -38,6 +38,15 @@ No humidity comes from it. It takes one connection: while Shark Arsenal is open 
   A higher level needs more room above the limit, 0.25° per watt: 3° for level 1, 10° for level 5. After the limit took a level back it climbs one
   level per 30 s, and for 10 minutes not to the level that was too much. A cooler that stands still within 2° of the limit stays off, because the fan
   only starts through level 1.
+- **After a stop level 1 comes back after 5 s** once the plate is 5° above the limit again, else after 30 s (2026-12-31). Measured on the owner's Mac
+  at a limit of 26°, chip 85 to 100°: with 30 s every time it cooled 5 s and idled 30, a fifth of the time, and the plate swung between 28 and 38°
+  although it was back above 33° within 3 s. In a simulation fitted to that recording it now cools half of the time and the plate stays between 28 and
+  35°; at 20° it cools without a stop. What stops it did not change. It starts about 6 times a minute instead of 1.6, with smaller swings: fewer and
+  smaller swings are what a Peltier lives longer with ([Ferrotec](https://thermal.ferrotec.com/technology/thermoelectric-reference-guide/thermalref10/)),
+  so in a room with AC the better answer for the device too is to say so.
+- **"Ini ruang AC"** stands beside the reason, on the page and on the island, while the weather's dew point holds the cooler back in a place whose air
+  nobody chose. Awet cannot measure humidity: only the user knows that the AC is on.
+- **The shown chip temperature is the mean of 5 s.** The sensors jumped between 65 and 100° from second to second. The ladder uses the readings.
 - **Level 1 has a gentler dew rule** (measured on the Mac with the owner, 2026-12-30, limit 20°). The plate drops up to 5° in the first second, then at
   most 2° a second, and on a warm Mac it settles at 21 to 22°. Looking 4.2 s ahead took that start for a fall that goes on and stopped level 1 after one
   second, every time. It now looks 1.6 s ahead, at the last two seconds and at no more than 2° a second, and stops at the limit itself. If two writes in a
