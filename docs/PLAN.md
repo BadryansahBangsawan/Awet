@@ -46,7 +46,7 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 - [x] Code review, security review of the helper, audits of deletion, battery, setups and storage; every finding fixed or written down
 - [x] First release: 1.1.0, 2026-12-31. The owner chose not to wait for the hardware test; the release text says so. 1.0.0 was only ever on the
   owner's Mac, without a feed, so it is replaced by hand once
-- [ ] The first update between two public versions, seen on the owner's Mac
+- [x] The first update between two public versions, seen on the owner's Mac: 1.1.0 to 1.1.1 inside the app, 2027-01-01, settings and cooler kept
 
 ## 5. Small bugs and gaps (2026-12-23)
 
@@ -125,4 +125,5 @@ Asked by the owner after a day with 1.1.0: the cooling does not feel solid, the 
 
 - [x] Level 1 comes back 5 s after a dew stop instead of 30 (`specs/alat.md`); "Ini ruang AC" beside the reason; a calm chip temperature
 - [x] The island hangs from the edge in every frame, its page grows and shrinks with it, closing never swings (`specs/island-maskot.md`)
-- [ ] Seen on the owner's Mac with the real cooler: share of the time it cools, plate dry
+- [x] 1.1.1 on the real cooler, Mac idle: it fluttered, six starts a minute. Level 1 now needs 8° of room to come back early (1.1.2)
+- [ ] 1.1.2 on the real cooler, idle and under load: share of the time it cools, plate dry
