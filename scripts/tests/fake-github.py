@@ -38,6 +38,17 @@ def api(state, path):
     fail("Not Found (HTTP 404)")
 
 
+def receive(files, assets):
+    """Like GitHub on a slow line: large files sent at the same time run out of time, and so does the first try of any."""
+    large = [f for f in files if pathlib.Path(f).stat().st_size > 1_000_000]
+    tried = assets / ".tried"
+    if len(large) > 1 or (large and not tried.exists()):
+        tried.touch()
+        fail("HTTP 408: Upload body timed out due to inactivity")
+    for file in files:
+        shutil.copy(file, assets)
+
+
 def gh(args):
     state = load()
     if args[0] == "api":
@@ -45,11 +56,12 @@ def gh(args):
     if args[0] != "release":
         fail(f"not in the stand-in: {args}")
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["create", "download", "edit"])
+    parser.add_argument("action", choices=["create", "upload", "download", "edit"])
     parser.add_argument("tag")
     parser.add_argument("files", nargs="*")
     parser.add_argument("--draft", nargs="?", const="true")
     parser.add_argument("--latest", action="store_true")
+    parser.add_argument("--clobber", action="store_true")
     for name in ["repo", "target", "title", "notes-file", "dir", "pattern"]:
         parser.add_argument("--" + name)
     a = parser.parse_args(args[1:])
@@ -58,13 +70,15 @@ def gh(args):
         if release or a.draft != "true" or not a.target:
             fail("create needs a new tag, --draft and --target")
         assets.mkdir(parents=True)
-        for file in a.files:
-            shutil.copy(file, assets)
         state["releases"].append({"tag_name": a.tag, "draft": True, "published_at": None})
+        STATE.write_text(json.dumps(state))
+        receive(a.files, assets)
     elif not release:
         fail("release not found")
+    elif a.action == "upload":
+        return receive(a.files, assets)
     elif a.action == "download":
-        files = [f for f in assets.iterdir() if a.pattern in (None, f.name)]
+        files = [f for f in assets.iterdir() if f.name != ".tried" and a.pattern in (None, f.name)]
         if not files:
             fail("no assets match")
         for file in files:

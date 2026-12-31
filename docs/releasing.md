@@ -25,6 +25,7 @@ A version that goes out without the public key could never be updated, so the sc
 2. `scripts/release.sh <version> --dry-run` runs every test, builds, signs and packs, and uploads nothing.
 3. `scripts/release.sh <version>` does the same, uploads everything as a draft, reads it back and compares it, and then publishes.
    Nobody sees a draft, so nobody is offered a half-uploaded version. GitHub makes the tag `v<version>`.
+   The large files go up one after another, each with up to four tries. It still stops? Delete the draft and run it again.
 4. Open an older Awet and let it update itself. 1.0.0 cannot: it was built without a feed and has to be replaced by hand.
 
 `sign_update` asks once for the key in the keychain: "Always Allow". Where nobody can click, or on a new Mac, take the key from the backup

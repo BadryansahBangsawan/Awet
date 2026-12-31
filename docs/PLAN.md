@@ -44,7 +44,9 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 - [ ] Hard cutoff tested on the owner's Mac (BatFi off, needs the owner), then the 72-hour log
 - [x] Legacy folder removed, README, CHANGELOG, LICENSE notices rewritten for Awet
 - [x] Code review, security review of the helper, audits of deletion, battery, setups and storage; every finding fixed or written down
-- [ ] First release, now 1.1.0. The owner chose on 2026-12-31 not to wait for the hardware test; the release text says so. 1.0.0 was only ever on the owner's Mac, without a feed, so it has to be replaced by hand once
+- [x] First release: 1.1.0, 2026-12-31. The owner chose not to wait for the hardware test; the release text says so. 1.0.0 was only ever on the
+  owner's Mac, without a feed, so it is replaced by hand once
+- [ ] The first update between two public versions, seen on the owner's Mac
 
 ## 5. Small bugs and gaps (2026-12-23)
 

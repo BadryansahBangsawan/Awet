@@ -197,8 +197,16 @@ if [ "$DRY" = 1 ]; then echo "dry run: nothing uploaded"; exit 0; fi
 # Nobody sees a draft, and publishing shows all of its files at once: no copy is ever offered half a release.
 STATE="$OUT/release-state"
 printf 'BUILD=%s\nHELPER_BUILD=%s\nHELPER_HASH=%s\n' "$BUILD" "$HELPER_BUILD" "$HELPER_HASH" >"$STATE"
-gh release create "$TAG" "$ZIP" "$DMG" "$APPCAST" "$STATE" --repo "$REPO" --draft --target "$HEAD_COMMIT" \
+gh release create "$TAG" "$APPCAST" "$STATE" --repo "$REPO" --draft --target "$HEAD_COMMIT" \
   --title "Awet $VERSION" --notes-file "$WORK/notes.md" >/dev/null || die "upload failed; nothing is public"
+# One after another: gh sends the files of one command at the same time, and on a slow line GitHub gives up on the large ones (HTTP 408).
+for file in "$ZIP" "$DMG"; do
+  for try in 1 2 3 4; do
+    gh release upload "$TAG" "$file" --repo "$REPO" --clobber && continue 2
+    sleep 3
+  done
+  die "upload of $(basename "$file") failed; nothing is public. Delete the draft and try again: gh release delete $TAG --repo $REPO"
+done
 mkdir "$WORK/draft"
 gh release download "$TAG" --repo "$REPO" --dir "$WORK/draft" || die "cannot read the draft back; nothing is public"
 for file in "$ZIP" "$DMG" "$APPCAST" "$STATE"; do
