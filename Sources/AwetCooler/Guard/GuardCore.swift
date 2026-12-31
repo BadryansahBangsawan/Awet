@@ -474,10 +474,11 @@ struct GuardCore {
         let present = toldLevel, since = now - levelChangedAt
         guard present > 0 else {
             guard since >= (room >= Self.gentleReturn ? Self.gentlePause : Self.climbPause) else { return (fan, [.dew]) }
-            return (.level(1), wanted > 1 ? [.dew] : [])
+            return (.level(1), [.dew])
         }
         let next = min(level, since >= Self.climbPause && present + 1 < max(dewDrop.level, 2) ? present + 1 : present)
-        return (.level(next), next < wanted ? [.dew] : [])
+        // Until it has stayed on for a while it may stop any moment: the reason does not come and go with it.
+        return (.level(next), next < wanted || since < Self.climbPause ? [.dew] : [])
     }
 
     /// 0 for fan only, off and not known.

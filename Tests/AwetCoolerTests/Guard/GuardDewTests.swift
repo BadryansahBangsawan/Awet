@@ -311,6 +311,20 @@ struct GuardDewTests {
         #expect(starts <= 70 && lowest >= air.limit)
     }
 
+    /// The reason and its button must not blink while level 1 comes and goes every few seconds. Once it holds, the reason goes.
+    @Test func theReasonStaysWhileLevelOneComesAndGoes() {
+        let rig = Rig(plate: 36)
+        rig.cooler.macSettlesAt = 38
+        rig.say(.level(1), limit: 26)
+        rig.run(60) { rig.report.holds == [.dew] }
+        let first = rig.reports.count
+        rig.run(120)
+        #expect(rig.reports.count > first + 100 && rig.reports.dropFirst(first).allSatisfy { $0.holds == [.dew] })
+        rig.say(.level(1), limit: 20)
+        rig.run(45)
+        #expect(rig.report.output == .level(1) && rig.report.holds.isEmpty)
+    }
+
     /// The plate itself, not only what was read, when two writes in a row are lost at any moment. Level 1 may dip a degree under the limit
     /// then, which is still a degree above the dew point. The higher levels never pass the limit.
     @Test(.serialized, arguments: [0.5, 1], 1...5) func twoLostWritesInARowAreStillDry(_ delay: TimeInterval, _ level: Int) {
