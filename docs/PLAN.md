@@ -118,3 +118,11 @@ Asked by the owner: the features Vorssaint's island has, in Awet's own look, and
 - [x] Music: shuffle, repeat, lyrics
 - [x] Accessories page
 - [ ] By hand on a real Mac: full-screen apps, two screens, Spotify and Music, Bluetooth devices, `footprint` before and after
+
+## 7. Cooling that holds, an island that flows (2026-12-31)
+
+Asked by the owner after a day with 1.1.0: the cooling does not feel solid, the island is stiff when it opens and closes.
+
+- [x] Level 1 comes back 5 s after a dew stop instead of 30 (`specs/alat.md`); "Ini ruang AC" beside the reason; a calm chip temperature
+- [x] The island hangs from the edge in every frame, its page grows and shrinks with it, closing never swings (`specs/island-maskot.md`)
+- [ ] Seen on the owner's Mac with the real cooler: share of the time it cools, plate dry

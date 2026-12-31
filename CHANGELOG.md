@@ -2,6 +2,14 @@
 
 What changed for the people who use Awet.
 
+## 1.1.1
+
+- **FunCooler:** cools much more of the time in humid air. After the dew guard stopped it, it waited half a minute every time; now it goes on as soon as
+  the plate is warm enough. The limit that keeps the Mac dry is the same.
+- **FunCooler:** when the weather outside holds it back, one press on "AC is on" tells Awet that you sit in a room with AC, where the plate may get colder.
+- **Chip temperature:** a calm mean of the last five seconds instead of a number that jumps.
+- **Island:** opens and closes in one movement. It no longer comes loose from the edge of the screen, and what is on it grows and shrinks with it.
+
 ## 1.1.0
 
 The first version on GitHub. It holds everything listed under 1.0.0 in `CHANGELOG.md`, and:
