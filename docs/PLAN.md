@@ -44,7 +44,7 @@ Tick a box only after the check was run by the lead. Specs: `docs/specs/`. Decis
 - [ ] Hard cutoff tested on the owner's Mac (BatFi off, needs the owner), then the 72-hour log
 - [x] Legacy folder removed, README, CHANGELOG, LICENSE notices rewritten for Awet
 - [x] Code review, security review of the helper, audits of deletion, battery, setups and storage; every finding fixed or written down
-- [ ] First release, now 1.1.0 (Sparkle key, the open proofs of the must-haves; after the hardware test). 1.0.0 was only ever on the owner's Mac, without a feed, so it has to be replaced by hand once
+- [ ] First release, now 1.1.0. The owner chose on 2026-12-31 not to wait for the hardware test; the release text says so. 1.0.0 was only ever on the owner's Mac, without a feed, so it has to be replaced by hand once
 
 ## 5. Small bugs and gaps (2026-12-23)
 
@@ -104,7 +104,7 @@ read-only audits. A box is ticked when the fix is merged with its test.
 
 **Known, not started**
 - [x] Update feed: GitHub Releases instead of a server of our own (2026-12-28)
-- [ ] Sparkle key (needs the owner)
+- [x] Sparkle key (2026-12-31, with the owner's yes; the backup signs what the public key accepts)
 
 ## 6. A fuller island (2026-12-27)
 
