@@ -193,3 +193,10 @@ public protocol CoolerService: AnyObject, Observable {
     func requestLocationPermission()
     func openBluetoothSettings()
 }
+
+extension CoolerService {
+    /// Held back by the air outside, in a place whose air nobody chose. With AC the plate may get colder, but only the user knows that.
+    public var mayBeInAC: Bool {
+        holds.first == .dew && air.source != .airConditioned && hasLocationPermission && currentPlace?.isChosen != true
+    }
+}

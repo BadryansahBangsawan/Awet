@@ -191,28 +191,42 @@ struct GuardDewTests {
         }
     }
 
-    /// Up again a level at a time, half a minute apart. Down at once.
+    /// Level 1 comes back after five seconds, the higher ones a level at a time, half a minute apart. Down at once.
     @Test func afterTheLimitItClimbsSlowly() {
         let rig = Rig.cooling(5, plate: 45)
         rig.run(30) { rig.report.output == .fanOnly }
         let stopped = rig.now
         #expect(rig.report.holds == [.dew])
-        rig.run(29)
-        #expect(rig.report.output == .fanOnly && rig.report.holds == [.dew] && (rig.report.reading?.plateC ?? 0) > 35)
+        // The limit is low from here on, so that there is room.
+        rig.say(.level(5), limit: 10)
+        rig.run(4)
+        #expect(rig.report.output == .fanOnly && rig.report.holds == [.dew])
         rig.run(3) { rig.report.output == .level(1) }
-        #expect(rig.report.output == .level(1) && rig.now - stopped >= 29.9)
+        #expect(rig.report.output == .level(1) && rig.now - stopped >= 4.7)
         rig.run(29)
         #expect(rig.report.output == .level(1))
         rig.run(3)
         #expect(rig.report.output == .level(2))
         rig.say(.level(5), limit: 40)
         #expect(rig.report.output == .fanOnly)
-        // Level 2 was too much there: only level 1 for ten minutes. (The limit is low again, so that there is room.)
+        // Level 2 was too much there: only level 1 for ten minutes.
         rig.say(.level(5), limit: 10)
-        rig.run(35)
+        rig.run(7)
         #expect(rig.report.output == .level(1))
         rig.run(35)
         #expect(rig.report.output != .level(2) && rig.report.holds == [.dew])
+    }
+
+    /// Where the plate stays within five degrees of the limit, level 1 waits the full half minute.
+    @Test func withLittleRoomLevelOneWaitsLonger() {
+        let rig = Rig.cooling(1, plate: 42, limit: 36)
+        rig.run(60) { rig.report.output == .fanOnly }
+        let stopped = rig.now
+        rig.run(28)
+        // The simulated plate goes no higher than 40.
+        #expect(rig.report.output == .fanOnly && rig.report.reading?.plateC == 40)
+        rig.run(4) { rig.report.output == .level(1) }
+        #expect(rig.report.output == .level(1) && rig.now - stopped >= 29.9)
     }
 
     /// A Mac at 45 degrees, "Maksimal", 5 to 15 minutes after the start, seen from the cooler: the plate settles between them.
@@ -274,6 +288,41 @@ struct GuardDewTests {
         #expect(use.startsAMinute <= 0.2 && use.lowest >= limit)
         // At 29 degrees level 2 would hold the plate a hair above the limit: too near.
         #expect(use.watts >= 0.45 * min(40, wattsPerDegree * (45 - limit)))
+    }
+
+    /// Ten minutes on a hot Mac, as the owner's was on 2026-12-31: 5 seconds of cooling and then half a minute of nothing, plate up to 38.
+    /// At 26 degrees (humid air) level 1 cannot stay on, at 20 (a room with AC) it can.
+    @Test(.serialized, arguments: [(26.0, 0.42), (20, 0.95)], [1, 5]) func itGoesOnCoolingNearTheLimit(_ air: (limit: Double, share: Double), _ level: Int) {
+        let rig = Rig(plate: 36)
+        rig.cooler.macSettlesAt = 38
+        rig.cooler.delay = 0.9
+        rig.say(.level(level), limit: air.limit)
+        rig.run(60)
+        var cooled = 0, starts = 0, wasCooling = rig.cooler.watts > 2, lowest = 99.0
+        for _ in 0..<3000 {
+            rig.run(0.2)
+            let isCooling = rig.cooler.watts > 2
+            cooled += isCooling ? 1 : 0
+            starts += isCooling && !wasCooling ? 1 : 0
+            wasCooling = isCooling
+            lowest = min(lowest, rig.cooler.plateC)
+        }
+        #expect(Double(cooled) / 3000 >= air.share, "cooled \(cooled / 30) percent of the time, \(starts) starts, lowest \(lowest)")
+        #expect(starts <= 70 && lowest >= air.limit)
+    }
+
+    /// The reason and its button must not blink while level 1 comes and goes every few seconds. Once it holds, the reason goes.
+    @Test func theReasonStaysWhileLevelOneComesAndGoes() {
+        let rig = Rig(plate: 36)
+        rig.cooler.macSettlesAt = 38
+        rig.say(.level(1), limit: 26)
+        rig.run(60) { rig.report.holds == [.dew] }
+        let first = rig.reports.count
+        rig.run(120)
+        #expect(rig.reports.count > first + 100 && rig.reports.dropFirst(first).allSatisfy { $0.holds == [.dew] })
+        rig.say(.level(1), limit: 20)
+        rig.run(45)
+        #expect(rig.report.output == .level(1) && rig.report.holds.isEmpty)
     }
 
     /// The plate itself, not only what was read, when two writes in a row are lost at any moment. Level 1 may dip a degree under the limit

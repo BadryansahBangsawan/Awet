@@ -78,6 +78,30 @@ struct CoolerFactsTests {
         #expect(CoolerFacts.note(holds: [], air: .careful, usesWeather: true, hasLocation: true) == nil)
     }
 
+    /// Held at the dew point of the street, a room with AC cools half of the time for nothing. One press mends that.
+    @Test func heldBackWhereNobodyChoseTheAirItAsksForAC() {
+        let cooler = DemoCooler()
+        cooler.holds = [.dew]
+        cooler.setAir(.weather, wifi: nil)
+        cooler.currentPlace = CoolerPlace(wifi: "Kafe", air: .weather)
+        cooler.air = CoolerAir(source: .weather, dewPointC: 24, lowestPlateC: 26)
+        #expect(cooler.mayBeInAC)
+        let note = CoolerFacts.note(holds: cooler.holds, air: cooler.air, usesWeather: true, hasLocation: true, mayBeInAC: cooler.mayBeInAC)
+        #expect(note?.text == "Ditahan biar nggak berembun" && note?.asksAC == true)
+        // Chosen by hand, without the permission, with another reason or in a room with AC there is nothing to ask.
+        cooler.currentPlace?.isChosen = true
+        #expect(!cooler.mayBeInAC)
+        cooler.currentPlace?.isChosen = false
+        cooler.hasLocationPermission = false
+        #expect(!cooler.mayBeInAC)
+        cooler.hasLocationPermission = true
+        cooler.holds = [.tooHot, .dew]
+        #expect(!cooler.mayBeInAC)
+        cooler.holds = [.dew]
+        cooler.air = .airConditionedRoom
+        #expect(!cooler.mayBeInAC)
+    }
+
     @Test func theWeatherIsUsedUnlessTheAirIsTakenAsAC() {
         let rumah = CoolerPlace(wifi: "Rumah", air: .airConditioned)
         #expect(!CoolerFacts.usesWeather(place: rumah, air: .careful))

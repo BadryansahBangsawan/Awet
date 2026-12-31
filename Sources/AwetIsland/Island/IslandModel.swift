@@ -22,6 +22,12 @@ final class IslandModel {
     /// A fixed choice of pages for pictures, instead of the user's own.
     private let only: Set<IslandPage>?
     private(set) var stage: IslandStage = .closed { didSet { followPage() } }
+    /// Called with the next shape while everything still shows the last one: the window needs its room before the movement starts.
+    @ObservationIgnored var beforeTurn: (IslandStage, IslandLook) -> Void = { _, _ in }
+    private func turn(to next: IslandStage) {
+        beforeTurn(next, look(of: next))
+        stage = next
+    }
     /// Nobody loses the page they write on to a swipe. Elsewhere only a list that scrolls keeps it.
     var keepsVerticalSwipe: Bool { stage == .open(.page(.notes)) }
     @ObservationIgnored private var livePage: IslandPage?
@@ -95,7 +101,8 @@ final class IslandModel {
         let offered = IslandPage.offered(coolerKnown: services.cooler.isKnown)
         return Self.built.filter { (only ?? services.preferences.islandPages).contains($0) && offered.contains($0) }
     }
-    var look: IslandLook { .of(stage, notch: notch.notch, isReal: notch.isReal, pages: pages) }
+    var look: IslandLook { look(of: stage) }
+    func look(of stage: IslandStage) -> IslandLook { .of(stage, notch: notch.notch, isReal: notch.isReal, pages: pages) }
 
     func show(sheet: SpriteSheet?) { self.sheet = sheet }
 
@@ -208,7 +215,7 @@ final class IslandModel {
         guard !isAway, !isCovered, !stage.isOpen else { return }
         if case .news(let shown) = stage, !shown.isGlance { return }
         dismissal?.cancel()
-        stage = .news(news)
+        turn(to: .news(news))
         dismiss(after: news.stay)
     }
 
@@ -223,7 +230,7 @@ final class IslandModel {
         // Something that stays until answered must not sit over a full-screen app.
         let news = isAway ? nil : queue.next(holding: facts) { !isCovered || $0.stay.isFinite }
         guard let news else { return settle() }
-        stage = .news(news)
+        turn(to: .news(news))
         if news.stay.isFinite { dismiss(after: news.stay) }
     }
 
@@ -278,7 +285,7 @@ final class IslandModel {
     func show(_ tab: IslandTab) {
         guard isAvailable(tab) else { return }
         lastTab = tab
-        stage = .open(tab)
+        turn(to: .open(tab))
     }
 
     func close() {
@@ -300,14 +307,14 @@ final class IslandModel {
     func stepAside() {
         guard stage.isOpen else { return }
         dismissal?.cancel()
-        stage = atRest
+        turn(to: atRest)
     }
 
     private func settle() {
         dismissal?.cancel()
         // Its page may have been switched off meanwhile.
-        if isPinned, !isCovered, !isAway, let tab = lastTab { return stage = .open(isAvailable(tab) ? tab : .all) }
-        stage = atRest
+        if isPinned, !isCovered, !isAway, let tab = lastTab { return turn(to: .open(isAvailable(tab) ? tab : .all)) }
+        turn(to: atRest)
     }
 
     /// The island with nothing open and nothing to tell.
@@ -320,7 +327,7 @@ final class IslandModel {
     /// The user chose another way of resting.
     private func restAgain() {
         switch stage {
-        case .closed, .hidden, .hint: if stage != atRest { stage = atRest }
+        case .closed, .hidden, .hint: if stage != atRest { turn(to: atRest) }
         case .news, .open: break
         }
     }
@@ -427,9 +434,9 @@ final class IslandModel {
     func hover(_ inside: Bool) {
         isHovering = inside
         switch stage {
-        case .closed where inside: stage = .hint
-        case .hidden where inside && !isCovered: stage = .hint
-        case .hint where !inside: stage = atRest
+        case .closed where inside: turn(to: .hint)
+        case .hidden where inside && !isCovered: turn(to: .hint)
+        case .hint where !inside: turn(to: atRest)
         default: break
         }
     }

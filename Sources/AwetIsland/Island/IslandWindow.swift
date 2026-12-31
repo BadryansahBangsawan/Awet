@@ -21,7 +21,8 @@ final class IslandWindow {
     let panel = CompanionPanel(
         level: NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3),
         behaviour: [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle])
-    private let host: IslandHost
+    let host: IslandHost
+    private let canvas: IslandCanvas
     private var settling: Task<Void, Never>?
     private var leaving: Task<Void, Never>?
     private var opening: Task<Void, Never>?
@@ -47,7 +48,8 @@ final class IslandWindow {
         self.hand = hand
         host = IslandHost(rootView: IslandView(model: model))
         host.sizingOptions = []
-        panel.contentView = host
+        canvas = IslandCanvas(host, size: model.notch.screen.size)
+        panel.contentView = canvas
         host.onHover = { [weak self] in self?.pointerMoved() }
         host.onFiles = { [weak self] in
             self?.model.files($0)
@@ -56,6 +58,7 @@ final class IslandWindow {
         }
         host.onSwipe = { [weak self] in self?.swiped($0) }
         panel.hearsPress = { [weak self] in self?.pressBegan() ?? true }
+        model.beforeTurn = { [weak self] in self?.prepare(for: $0, $1) }
     }
 
     /// What the bubble must stay clear of.
@@ -85,6 +88,7 @@ final class IslandWindow {
 
     func screenChanged(_ notch: NotchGeometry) {
         model.notch = notch
+        canvas.hang(notch.screen.size)
         if isShown { rest() }
     }
 
@@ -95,9 +99,11 @@ final class IslandWindow {
         panel.setFrame(goal, display: true)
     }
 
+    private var target: CGRect { target(model.look) }
+
     /// Never empty: a window without area cannot be shown.
-    private var target: CGRect {
-        let frame = model.notch.frame(model.look.size)
+    private func target(_ look: IslandLook) -> CGRect {
+        let frame = model.notch.frame(look.size)
         return frame.height >= 1 ? frame : CGRect(x: frame.minX, y: frame.maxY - 1, width: frame.width, height: 1)
     }
 
@@ -127,15 +133,14 @@ final class IslandWindow {
         goal = target
         reach = reach.union(goal)
         if model.stage.isOpen { stayUnderPointer() }
-        // An open island never waits: files that are dragged near open it with the button down.
-        let waits = hand.isPressing() && !model.stage.isOpen
-        if !waits { makeRoom() }
+        let waits = mustWait(model.stage)
+        if !waits { makeRoom(reach) }
         settling?.cancel()
         settling = Task { [weak self] in
             if waits {
                 await self?.release()
-                guard !Task.isCancelled else { return }
-                self?.makeRoom()
+                guard !Task.isCancelled, let self else { return }
+                self.makeRoom(self.reach)
             }
             try? await Task.sleep(for: .seconds(0.75))
             await self?.release()
@@ -148,8 +153,17 @@ final class IslandWindow {
         onFrame()
     }
 
+    /// The room is there before the shape moves, so none of its first frames is cut off.
+    private func prepare(for stage: IslandStage, _ look: IslandLook) {
+        guard isShown, !mustWait(stage), target(look) != goal else { return }
+        makeRoom(reach.union(target(look)))
+    }
+
+    /// An open island never waits: files that are dragged near open it with the button down.
+    private func mustWait(_ stage: IslandStage) -> Bool { hand.isPressing() && !stage.isOpen }
+
     /// Room for the spring to go a little past its goal.
-    private func makeRoom() {
+    private func makeRoom(_ reach: CGRect) {
         panel.setFrame(CGRect(x: reach.minX - 20, y: reach.minY - 24, width: reach.width + 40, height: reach.height + 24), display: true)
     }
 
@@ -301,6 +315,28 @@ final class IslandWindow {
         glance = nil
         panel.returnKeys()
         panel.takesKeys = false
+    }
+}
+
+/// Keeps the island as large as the screen, hung from the middle of the window's upper edge. The window changes its size around
+/// it: an island that took part in that would move along, because the change falls into its own movement.
+private final class IslandCanvas: NSView {
+    private let host: IslandHost
+
+    init(_ host: IslandHost, size: CGSize) {
+        self.host = host
+        super.init(frame: CGRect(origin: .zero, size: size))
+        host.autoresizingMask = []
+        addSubview(host)
+        hang(size)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) { hang(host.frame.size) }
+
+    func hang(_ size: CGSize) {
+        host.frame = CGRect(x: (bounds.width - size.width) / 2, y: bounds.height - size.height, width: size.width, height: size.height)
     }
 }
 

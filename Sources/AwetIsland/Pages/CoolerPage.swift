@@ -78,25 +78,33 @@ struct CoolerIslandPage: View {
                         Text(note.text).font(.awet(13, .medium)).foregroundStyle(Ink.text2).lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                         if note.asksUnplugged {
-                            Button { cooler.confirmUnplugged() } label: {
-                                Text(t("Udah dicabut")).font(.awet(13, .semibold)).foregroundStyle(Ink.onWater).lineLimit(1).fixedSize()
-                                    .padding(.horizontal, 12).frame(height: 30)
-                                    .background(Capsule().fill(Ink.water))
-                            }
-                            .buttonStyle(PressStyle())
+                            pill(t("Udah dicabut")) { cooler.confirmUnplugged() }
                         }
                     }
                     .frame(width: note.asksUnplugged ? 250 : 240, alignment: .leading)
                     .accessibilityElement(children: note.asksUnplugged ? .contain : .combine)
                 } else {
-                    HStack(spacing: 18) {
+                    HStack(spacing: cooler.mayBeInAC ? 12 : 18) {
                         value(.snowflake, Ink.water, t("Pelat"), CoolerIslandFacts.degrees(cooler.reading.map { Double($0.plateC) }))
                         value(.droplet, Ink.float, t("Titik embun"), CoolerIslandFacts.degrees(cooler.air.dewPointC))
+                        if cooler.mayBeInAC {
+                            pill(t("Ini ruang AC")) { cooler.setAir(.airConditioned, wifi: nil) }
+                                .help(t("Pelatnya boleh lebih dingin. Cuma kalau AC-nya nyala."))
+                        }
                     }
                 }
             }
         }
         .clipped()
+    }
+
+    private func pill(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.awet(13, .semibold)).foregroundStyle(Ink.onWater).lineLimit(1).fixedSize()
+                .padding(.horizontal, 12).frame(height: 30)
+                .background(Capsule().fill(Ink.water))
+        }
+        .buttonStyle(PressStyle())
     }
 
     private func value(_ icon: IconName, _ color: Color, _ label: String, _ value: String) -> some View {

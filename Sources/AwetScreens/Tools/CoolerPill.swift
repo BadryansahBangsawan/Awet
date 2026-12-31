@@ -12,6 +12,7 @@ struct CoolerPill: View {
         if note.asksLocation { return (t("Izinkan"), { cooler.requestLocationPermission() }) }
         if note.asksSearch { return (t("Cari lagi"), { cooler.search() }) }
         if note.asksUnplugged { return (t("Udah dicabut"), { cooler.confirmUnplugged() }) }
+        if note.asksAC { return (t("Ini ruang AC"), { cooler.setAir(.airConditioned, wifi: nil) }) }
         return nil
     }
 
@@ -26,6 +27,7 @@ struct CoolerPill: View {
                         .background(Color.onWater, in: Capsule(style: .circular))
                 }
                 .buttonStyle(AwetPress(radius: 11))
+                .help(note.asksAC ? t("Pelatnya boleh lebih dingin. Cuma kalau AC-nya nyala.") : "")
             }
         }
         .foregroundStyle(Color.onWater)

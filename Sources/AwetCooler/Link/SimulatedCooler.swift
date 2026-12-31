@@ -16,6 +16,10 @@ struct SimulatedCooler {
     var ignoresCommands = false
     /// Level 1 on a Mac as recorded on 2026-12-30: quick at first, then slower and slower towards this plate. nil: the steady fall.
     var levelOneSettlesAt: Double?
+    /// Under a working Mac as recorded on 2026-12-31 (chip 85 to 100 degrees): how warm its underside gets without a cooler. The plate
+    /// drops at once when level 1 starts and jumps back at once when it stops, the Mac behind it follows in some ten seconds.
+    var macSettlesAt: Double? { didSet { undersideC = plateC } }
+    private var undersideC = 0.0
     /// The most its power supply gives.
     var mostWatts = 40
     /// Everything that reached it.
@@ -56,6 +60,17 @@ struct SimulatedCooler {
         time = max(time, now)
         if let levelOneSettlesAt, watts == 8 {
             plateC = levelOneSettlesAt + (plateC - levelOneSettlesAt) * exp(-seconds / 4)
+            return
+        }
+        if let macSettlesAt {
+            var left = seconds
+            while left > 0 {
+                let step = min(left, 0.05)
+                let plate = 0.87 * (undersideC - plateC) - (watts > 2 ? 5.16 * Double(watts) / 8 : 0)
+                undersideC += step * (0.39 * (plateC - undersideC) + 0.3 * (macSettlesAt - undersideC))
+                plateC += step * plate
+                left -= step
+            }
             return
         }
         plateC = max(-30, plateC + seconds * (watts > 2 ? -Double(watts) / 20 : plateC < 40 ? 0.5 : 0))

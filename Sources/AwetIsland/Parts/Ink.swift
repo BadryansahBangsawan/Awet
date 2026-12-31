@@ -33,6 +33,9 @@ extension Color {
 /// Springs used everywhere here, so the island and its contents move as one body.
 enum Motion {
     static var morph: Animation { spring(0.46, 0.24) }
+    /// The island on its way out, and on its way back. Back it never swings: smaller than closed, it would show the camera.
+    static var unfold: Animation { spring(0.44, 0.2) }
+    static var fold: Animation { spring(0.36, 0) }
     static var settle: Animation { spring(0.34, 0.12) }
     static var water: Animation { spring(0.9, 0.18) }
     static var page: Animation { spring(0.32, 0.1) }

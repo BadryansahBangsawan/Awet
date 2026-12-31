@@ -9,6 +9,7 @@ public final class LiveCoolerService: CoolerService {
     public private(set) var link: CoolerLink = .idle
     public private(set) var isKnown = false
     public private(set) var mode: CoolerMode = .automatic
+    /// The mean of the last seconds. The hottest spot of the chip jumps by 30 degrees within a second, which nobody can read.
     public private(set) var chip: ChipTemperature?
     /// Replaced when a value changed; its date is that of the change.
     public private(set) var reading: CoolerReading?
@@ -30,6 +31,7 @@ public final class LiveCoolerService: CoolerService {
 
     static let sampleEvery: TimeInterval = 10
     static let remembered: TimeInterval = 3600
+    static let calm: TimeInterval = 5
     /// Weightiest first.
     private static let weight: [CoolerHold] = [
         .outOfReach, .tooHot, .dew, .noEffect, .chipUnreadable, .weakAdapter, .onBattery, .night, .drying,
@@ -60,6 +62,7 @@ public final class LiveCoolerService: CoolerService {
     @ObservationIgnored private var isReading = false
     @ObservationIgnored private var sleep = Sleep.awake
     @ObservationIgnored private var lastSample: TimeInterval?
+    @ObservationIgnored private var recent: [(at: TimeInterval, chip: ChipTemperature)] = []
 
     private enum Sleep { case awake, asleep, wakingInTheDark }
 
@@ -356,9 +359,21 @@ public final class LiveCoolerService: CoolerService {
     private func learn(_ temperature: ChipTemperature?) {
         isReading = false
         guard isTicking, sleep == .awake else { return }
-        set(\.chip, temperature)
+        set(\.chip, temperature.map(calmed))
+        // The ladder looks at the readings themselves.
         if let hottest = temperature?.hottestC { ladder.read(hottest, at: surroundings.moment) }
         step()
+    }
+
+    private func calmed(_ new: ChipTemperature) -> ChipTemperature {
+        let now = surroundings.moment
+        recent = recent.filter { now - $0.at < Self.calm } + [(now, new)]
+        func mean(_ part: (ChipTemperature) -> Double?) -> Double? {
+            guard part(new) != nil else { return nil }
+            let known = recent.compactMap { part($0.chip) }
+            return known.reduce(0, +) / Double(known.count)
+        }
+        return ChipTemperature(cpuC: mean(\.cpuC), gpuC: mean(\.gpuC))
     }
 
     private func remember() {
