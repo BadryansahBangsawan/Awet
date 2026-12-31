@@ -224,6 +224,8 @@ struct SetupNoticeTests {
         #expect(NoticeKind.diskFull.target(nil) == nil)
         #expect(CompanionTarget("mac:ssd").room == .mac)
         #expect(CompanionTarget("mac:ssd").page == "ssd")
+        #expect(CompanionTarget("settings.islandBehaviour").room == .settings)
+        #expect(CompanionTarget("settings.islandBehaviour").request == "settings.islandBehaviour")
     }
 
     @Test func memorySavedBeforeStillLoads() throws {

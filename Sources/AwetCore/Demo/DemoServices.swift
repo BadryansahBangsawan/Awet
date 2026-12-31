@@ -7,13 +7,13 @@ public enum Demo {
     public static func services(
         battery: DemoBattery? = nil, cleanup: DemoCleanup? = nil, apps: DemoApps? = nil, agents: DemoAgents? = nil,
         storage: (any StorageService)? = nil, setups: DemoSetups? = nil, saver: DemoSaver? = nil,
-        permissions: DemoPermissions? = nil
+        cooler: DemoCooler? = nil, permissions: DemoPermissions? = nil
     ) -> AppServices {
         AppServices(
             battery: battery ?? DemoBattery(), cleanup: cleanup ?? DemoCleanup(), duplicates: DemoDuplicates(),
             spaceMap: DemoSpaceMap(), apps: apps ?? DemoApps(), system: DemoSystem(), agents: agents ?? DemoAgents(), storage: storage ?? DemoStorage(),
-            updater: DemoUpdater(), setups: setups ?? DemoSetups(), saver: saver ?? DemoSaver(), permissions: permissions ?? DemoPermissions(),
-            preferences: Preferences(defaults: UserDefaults(suiteName: "awet.demo") ?? .standard))
+            updater: DemoUpdater(), setups: setups ?? DemoSetups(), saver: saver ?? DemoSaver(),
+            cooler: cooler ?? DemoCooler(), permissions: permissions ?? DemoPermissions(), preferences: Preferences(defaults: UserDefaults(suiteName: "awet.demo") ?? .standard))
     }
 
     /// Tuesday 22 December 2026, 13.36 local time.
@@ -286,7 +286,7 @@ public final class DemoApps: AppsService {
 
 @MainActor @Observable
 public final class DemoSystem: SystemService {
-    public var vitals: SystemVitals? = SystemVitals(cpu: 0.18, gpu: 0.09, memoryUsedBytes: Demo.bytes(15.2), memoryTotalBytes: 24 * Demo.gb, temperatureC: 48, systemWatts: 23)
+    public var vitals: SystemVitals? = SystemVitals(cpu: 0.18, gpu: 0.09, memoryUsedBytes: Demo.bytes(15.2), memoryTotalBytes: 24 * Demo.gb, temperatureC: 31, systemWatts: 23, chip: ChipTemperature(cpuC: 62, gpuC: 55))
     public var topProcesses = [
         ProcessUse(name: "Brave", bundleID: "com.brave.Browser", memoryBytes: Demo.bytes(4.1), cpu: 0.08), ProcessUse(name: "Claude", bundleID: "com.anthropic.claudefordesktop", memoryBytes: Demo.bytes(2.6), cpu: 0.05),
         ProcessUse(name: "Discord", bundleID: "com.hnc.Discord", memoryBytes: Demo.bytes(1.3), cpu: 0.02), ProcessUse(name: "Spotify", bundleID: "com.spotify.client", memoryBytes: Demo.bytes(0.6), cpu: 0.01)]

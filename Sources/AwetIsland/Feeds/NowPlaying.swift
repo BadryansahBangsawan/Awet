@@ -19,9 +19,28 @@ struct Track: Equatable, Sendable {
     var position: TimeInterval
     var length: TimeInterval
     var readAt: Date
+    /// nil when the player does not say.
+    var isShuffled: Bool?
+    var repeats: SongRepeat?
+
+    /// The same song, wherever it stands.
+    func isSame(_ other: Track?) -> Bool { other.map { $0.app == app && $0.title == title && $0.artist == artist } ?? false }
 
     func position(at date: Date) -> TimeInterval {
         min(length, position + (isPlaying ? max(0, date.timeIntervalSince(readAt)) : 0))
+    }
+}
+
+/// Spotify knows only off and all.
+enum SongRepeat: String, Equatable, Sendable {
+    case off, one, all
+
+    func next(in app: MusicApp) -> SongRepeat {
+        switch self {
+        case .off: .all
+        case .all: app == .music ? .one : .off
+        case .one: .off
+        }
     }
 }
 
@@ -40,6 +59,8 @@ enum MusicState: Equatable, Sendable {
 enum MusicCommand: Equatable, Sendable {
     case playPause, next, previous
     case seek(TimeInterval)
+    case shuffle(Bool)
+    case repeats(SongRepeat)
 }
 
 /// The players on this Mac. Every call may wait for the other app, so none runs on the main actor.

@@ -26,6 +26,8 @@ struct PageModels {
     var shelf = ShelfModel()
     var tools = ToolsModel()
     var watch = WatchModel()
+    var accessories = AccessoryModel()
+    var lyrics = LyricsModel()
 
     func feed(_ page: IslandPage) -> (any PageFeed)? {
         switch page {
@@ -37,15 +39,18 @@ struct PageModels {
         case .camera: camera
         case .capture: capture
         case .files: shelf
+        case .accessories: accessories
         default: nil
         }
     }
 
-    /// Readers that go on while the island is closed, for as long as their page is switched on.
+    /// Readers that can go on while the island is closed. `IslandModel` says when; a page that is switched off reads nothing.
     func background(_ page: IslandPage) -> (any PageFeed)? {
         switch page {
         case .clipboard: clipboard
         case .watch: watch
+        case .music: music
+        case .sound: sound
         default: nil
         }
     }
@@ -60,5 +65,17 @@ final class VitalsFeed: PageFeed {
 
     init(system: any SystemService) { self.system = system }
     func start() { token = token ?? system.startVitals() }
+    func stop() { token = nil }
+}
+
+/// Holds the cooler's token: the chip is read while the page is on screen, also with the cooler off.
+@MainActor
+final class CoolerFeed: PageFeed {
+    private let cooler: any CoolerService
+    private var token: AnyObject?
+    var isListening: Bool { token != nil }
+
+    init(cooler: any CoolerService) { self.cooler = cooler }
+    func start() { token = token ?? cooler.watch() }
     func stop() { token = nil }
 }

@@ -112,6 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         notices = watcher
         watcher.start()
         Composition.followStorage(services, sender: sender) { [weak self] in self?.companion?.tell($0) == true }
+        Composition.followCooler(services, sender: sender) { [weak self] in self?.companion?.tell($0) == true }
     }
 
     private func openNotice(_ kind: NoticeKind, subject: String?) {
@@ -146,6 +147,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         self.companion = companion
         companion.start()
+        SetupHotKeys.shared?.onIsland = { [weak companion] in companion?.toggleIsland() }
+        followIslandShortcut()
+    }
+
+    /// Registered only while it is switched on.
+    private func followIslandShortcut() {
+        let isOn = withObservationTracking {
+            services.preferences.islandShortcut
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.followIslandShortcut() }
+        }
+        SetupHotKeys.shared?.setIsland(isOn)
     }
 
     private func reloadLanguage() {
@@ -205,7 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 }
 
 /// What the island, the mascot and a shortcut ask for: a room's raw value, "mascot" for the picker in Settings,
-/// "mac:ssd" for the SSD page, or "setup:" and what the Setup room should do.
+/// "settings.islandBehaviour" for one setting, "mac:ssd" for the SSD page, or "setup:" and what the Setup room should do.
 struct CompanionTarget: Equatable {
     var room: Room?
     var page: String?
@@ -222,6 +235,10 @@ struct CompanionTarget: Equatable {
             (room, request) = (.setup, String(name.dropFirst(6)))
             return
         }
+        if name.hasPrefix("settings.") {
+            (room, request) = (.settings, name)
+            return
+        }
         if name == "mac:ssd" {
             (room, page) = (.mac, "ssd")
             return
@@ -235,6 +252,7 @@ struct CompanionTarget: Equatable {
             case .cleanup?: "clean"
             case .apps?: "installed"
             case .mac?: "performance"
+            case .tools?: "cooler"
             case .settings?: "main"
             case .summary?, .setup?, nil: nil
             }

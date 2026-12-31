@@ -222,7 +222,8 @@ private final class RandomLife {
         check()
         let end = mac.uptime + hours * 3600
         while mac.uptime < end, fault == nil {
-            let booked = bench.takeBookedWake().map { max(1, $0.timeIntervalSince1970 + 2 - mac.uptime) } ?? .infinity
+            // Only looked at: a Mac that wakes earlier for another reason still carries out the wake that was booked.
+            let booked = bench.bookedWake.map { max(1, $0.timeIntervalSince1970 + 2 - mac.uptime) } ?? .infinity
             mac.advance(min(Double(number(300...7200)), end - mac.uptime, booked))
             check()
             guard mac.uptime < end else { break }

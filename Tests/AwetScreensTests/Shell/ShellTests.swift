@@ -38,10 +38,17 @@ struct ShellTests {
         #expect(!state.hasSand && state.detail(for: .cleanup) == "Udah bersih")
     }
 
+    @Test func theRoomForTheCoolerSitsBeforeTheSettings() {
+        #expect(Room.allCases.suffix(3) == [.mac, .tools, .settings])
+        #expect(RoomRegistry.standard.pages[.tools]?.map(\.id) == ["cooler"])
+        #expect(SearchCatalog.pages.contains { $0.room == .tools && $0.page == "cooler" })
+    }
+
+    /// Eight stops, 62 points apart as drawn.
     @Test func railStopsFitTheSmallestWindow() {
         let height = Metrics.windowSize.height - 16
         let stops = Room.allCases.map { Rail.y(of: $0, height: height) }
-        #expect(stops == stops.sorted() && zip(stops, stops.dropFirst()).allSatisfy { $1 - $0 >= 70 })
+        #expect(stops == stops.sorted() && zip(stops, stops.dropFirst()).allSatisfy { $1 - $0 >= 62 })
         #expect((stops.last ?? 0) + 60 <= height)
     }
 

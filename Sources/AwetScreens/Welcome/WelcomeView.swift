@@ -35,8 +35,6 @@ struct WelcomeView: View {
             // Escape steps back; it never skips the first run.
             Button("", action: back).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
         }
-        .transition(isStill ? .identity : .welcomeDrain)
-        .zIndex(1)
     }
 
     @ViewBuilder private func page(_ size: CGSize) -> some View {
@@ -107,7 +105,7 @@ struct WelcomeView: View {
         }
     }
 
-    /// The same water, but Ringkas is behind it when it sinks.
+    /// The same water, but Ringkas is behind it when it sinks (`WelcomeDrain`).
     private func leave() {
         guard !isStill else {
             navigator.open(.summary)
@@ -118,7 +116,7 @@ struct WelcomeView: View {
             flood = 1
         } completion: {
             navigator.open(.summary)
-            withAnimation(WelcomeMotion.drain) { model.finish() }
+            model.finish()
         }
     }
 }

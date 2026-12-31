@@ -25,11 +25,21 @@ public final class SetupHotKeys {
     @ObservationIgnored private var wanted: [(UUID, SetupShortcut)] = []
     @ObservationIgnored private var isPaused = false
     @ObservationIgnored public var onPress: (UUID) -> Void = { _ in }
+    /// Opens and closes the island. One registrar for all: a second one would swallow the presses of the first.
+    public static let islandShortcut = SetupShortcut(
+        keyCode: 34, modifiers: NSEvent.ModifierFlags([.control, .option, .command]).rawValue, label: "⌃⌥⌘I")
+    private static let islandNumber: UInt32 = 1_000_000
+    /// macOS refused it, mostly because a setup has the same one.
+    public private(set) var isIslandRefused = false
+    @ObservationIgnored private var hasIsland = false
+    @ObservationIgnored public var onIsland: () -> Void = {}
 
     public init(registrar: any HotKeyRegistrar) {
         self.registrar = registrar
         registrar.onPress = { [weak self] number in
-            guard let self, let id = self.ids[number] else { return }
+            guard let self else { return }
+            if number == Self.islandNumber { return self.onIsland() }
+            guard let id = self.ids[number] else { return }
             self.onPress(id)
         }
     }
@@ -40,6 +50,12 @@ public final class SetupHotKeys {
         let new = setups.compactMap { setup in setup.shortcut.map { (setup.id, $0) } }
         guard !new.elementsEqual(wanted, by: ==) else { return }
         wanted = new
+        if !isPaused { registerAll() }
+    }
+
+    public func setIsland(_ on: Bool) {
+        guard on != hasIsland else { return }
+        hasIsland = on
         if !isPaused { registerAll() }
     }
 
@@ -63,6 +79,8 @@ public final class SetupHotKeys {
             if registrar.register(shortcut, id: number) { ids[number] = id } else { bad.insert(id) }
         }
         refused = bad
+        // The setups come first: the user chose those keys.
+        isIslandRefused = hasIsland && !registrar.register(Self.islandShortcut, id: Self.islandNumber)
     }
 
     /// Shortcuts macOS itself uses, such as Spotlight.

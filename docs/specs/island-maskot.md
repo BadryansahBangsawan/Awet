@@ -27,6 +27,23 @@ ngecas (cable), bersih-bersih (broom). No mascot may look like Vorssaint's (a co
 until the first click inside. Closed with Escape or a swipe, it stays closed until the pointer comes back. The camera never starts
 by hover, and news is only held, not opened.
 
+**Always on, and the other ways to rest** (asked by the owner, 2026-12-27; Setelan > Halaman island > Cara tampil, and a right click on
+the island). Automatic: gone while an app fills the screen, as before. Always on: also over full-screen apps. Hidden: only the pointer or
+news brings it out. The pin keeps an open island open: a pointer that leaves and a click elsewhere do nothing, and it comes back after
+a locked screen or a full-screen app. Escape, a swipe up or the pin itself end it. Opening on hover can be switched off, and
+⌃⌥⌘I can open and close it from any app (off at first). A closed copy can stand on every other screen (off at first); a click brings
+the island over.
+
+**What the closed island shows** is a choice: the AI quota (default) or what goes on now: timer, song, a Mac kept awake.
+
+**Glances.** A new song and a changed volume can be told for a moment (off at first). They follow events, never a poll. They make no
+sound, wait in no line, are not kept in Notifikasi and never cover other news.
+
+**Lyrics** come from lrclib.net and send the title, artist and length of the song, so they are off until the user switches them on, and
+the switch says so.
+
+**Accessories** reads macOS's own Bluetooth report (`system_profiler SPBluetoothDataType`) once when its page opens.
+
 **Clicks and swipes:** the whole island answers a click, up to the edge of the screen and between two rows or tabs. Its window never
 changes size while the button is down, and not at all when only a number changes. A list scrolls from anywhere on its page; a row
 that goes on sideways moves before the page turns; only a page that fits closes with a swipe up. A page that ends above a pointer
@@ -70,8 +87,9 @@ read the notifications of others. Brightness has no control for the same reason:
 | 2 | music (lyrics, equalizer), notifications, calendar, timer, downloads, volume and brightness, keep awake |
 | 3 | clipboard, captures, files, scratchpad, mixer, camera, controls, tools, watch, lock screen, gestures, accessories |
 
-The whole list is in scope. The order only says what is built first. **Not built in 1.0.0:** lyrics, equalizer, mixer per app, lock
-screen, accessories, and gestures other than swiping between pages. Awet has 19 pages, its own ones included.
+The whole list is in scope. The order only says what is built first. **Not built yet:** equalizer and mixer per app (both need the
+permission to record sound), lock screen (needs a private interface of macOS), brightness and keyboard light (no supported way), and
+gestures other than swiping between pages. Awet has 20 pages, its own ones included.
 
 ## Rules
 

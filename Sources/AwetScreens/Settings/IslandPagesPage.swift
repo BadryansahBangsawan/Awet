@@ -6,10 +6,11 @@ import SwiftUI
 struct IslandPagesPage: View {
     @Environment(\.services) private var services: AppServices
     @Environment(\.roomSize) private var roomSize: CGSize
+    @Environment(Navigator.self) private var navigator: Navigator
 
     /// The order of the design.
-    static func shown(_ available: Set<IslandPage>) -> [IslandPage] {
-        IslandPage.allCases.filter(available.contains)
+    static func shown(_ available: Set<IslandPage>, coolerKnown: Bool) -> [IslandPage] {
+        IslandPage.offered(coolerKnown: coolerKnown).filter(available.contains)
     }
 
     static func look(_ page: IslandPage) -> (name: String, kind: VesselKind) {
@@ -33,17 +34,24 @@ struct IslandPagesPage: View {
         case .tools: (t("Alat"), .wrench)
         case .watch: (t("Pantau"), .eye)
         case .setups: (t("Setup"), .appWindow)
+        case .accessories: (t("Aksesori"), .keyboard)
+        case .cooler: (t("Pendingin"), .thermometer)
         }
     }
 
     var body: some View {
-        let pages = Self.shown(IslandPage.available)
+        let pages = Self.shown(IslandPage.available, coolerKnown: services.cooler.isKnown)
         let columns = Array(repeating: GridItem(.fixed(104), spacing: 12), count: min(7, max(1, pages.count)))
         LazyVGrid(columns: columns, spacing: 12) {
             ForEach(pages) { page in tile(page) }
         }
         .frame(width: roomSize.width, height: roomSize.height)
-        .roomHeader { BackHeader(title: t("Halaman island")) }
+        .roomHeader {
+            HStack(spacing: 12) {
+                BackHeader(title: t("Halaman island"))
+                PillButton(t("Cara tampil"), icon: .slidersHorizontal, look: .card, height: 36) { navigator.open(.settings, page: "behaviour") }
+            }
+        }
     }
 
     private func tile(_ page: IslandPage) -> some View {

@@ -35,6 +35,7 @@ struct MusicPage: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(track.title).font(.awet(18, .semibold)).foregroundStyle(Ink.text)
                     Text(track.artist).font(.awet(13, .medium)).foregroundStyle(Ink.text2)
+                    if model.services.preferences.lyrics { words(track) }
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -48,12 +49,62 @@ struct MusicPage: View {
             }
             .padding(.top, 8)
             HStack(spacing: 14) {
+                if let on = track.isShuffled {
+                    choice(.shuffle, on ? t("Matiin acak") : t("Acak lagunya"), isOn: on) { music.send(.shuffle(!on)) }
+                }
                 IconButton(icon: .skipBack, tip: t("Lagu sebelumnya"), size: 36) { music.send(.previous) }
                 IconButton(icon: track.isPlaying ? .pause : .play, tip: track.isPlaying ? t("Jeda") : t("Putar"), size: 44) {
                     music.send(.playPause)
                 }
                 IconButton(icon: .skipForward, tip: t("Lagu berikutnya"), size: 36) { music.send(.next) }
+                if let how = track.repeats {
+                    choice(how == .one ? .repeat1 : .repeat, tip(how), isOn: how != .off) { music.send(.repeats(how.next(in: track.app))) }
+                }
             }
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .trailing) { lyricsSwitch }
+        }
+        .onAppear { follow(track) }
+        .onChange(of: "\(track.title)\n\(track.artist)") { follow(track) }
+        .onChange(of: model.services.preferences.lyrics) { follow(track) }
+    }
+
+    private func follow(_ track: Track) { model.models.lyrics.follow(model.services.preferences.lyrics ? track : nil) }
+
+    /// The line that is sung now, or why there is none.
+    private func words(_ track: Track) -> some View {
+        Group {
+            switch model.models.lyrics.state {
+            case .ready(let lyrics): Ticking(model: model, every: 0.5) { Text(lyrics.line(at: track.position(at: $0))) }
+            case .looking: Text(t("Lagi nyari liriknya..."))
+            case .missing: Text(t("Liriknya nggak ada"))
+            case .failed: Text(t("Liriknya nggak kebaca"))
+            case .off: Text(verbatim: "")
+            }
+        }
+        .font(.awet(13, .semibold)).foregroundStyle(Ink.water).minimumScaleFactor(0.8)
+    }
+
+    /// Says before the first click where the title goes.
+    private var lyricsSwitch: some View {
+        let preferences = model.services.preferences
+        return choice(
+            .fileText, preferences.lyrics ? t("Matiin lirik") : t("Lirik: judul, artis, dan durasi lagunya dikirim ke lrclib.net"), isOn: preferences.lyrics
+        ) { preferences.lyrics.toggle() }
+    }
+
+    private func choice(_ icon: IconName, _ tip: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        IconButton(icon: icon, tip: tip, size: 32, action: action)
+            .opacity(isOn ? 1 : 0.45)
+            .overlay(alignment: .bottom) { if isOn { Circle().fill(Ink.water).frame(width: 4, height: 4) } }
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func tip(_ how: SongRepeat) -> String {
+        switch how {
+        case .off: t("Ulangi semua")
+        case .all: t("Ulang semua lagi nyala")
+        case .one: t("Ulang satu lagu lagi nyala")
         }
     }
 }

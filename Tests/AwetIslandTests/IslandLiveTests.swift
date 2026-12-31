@@ -55,6 +55,18 @@ struct IslandLiveTests {
         func rest(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
         func end() { window.hide() }
 
+        /// Waits for a state of the island, however busy the Mac is. The limit only ends a test that would hang.
+        func reached(_ what: String, _ done: () -> Bool) async {
+            let limit = ContinuousClock.now + .seconds(30)
+            while !done() {
+                guard ContinuousClock.now < limit else {
+                    Issue.record("Waited 30 s and it never happened: \(what)")
+                    return
+                }
+                await rest(0.01)
+            }
+        }
+
         /// The shape has arrived and the window is as large as the island again.
         func settled() async {
             for _ in 0..<100 where window.panel.frame != model.notch.frame(model.look.size) { await rest(0.05) }
@@ -63,6 +75,10 @@ struct IslandLiveTests {
 
         func opened() async {
             for _ in 0..<200 where !model.stage.isOpen { await rest(0.01) }
+        }
+
+        func closed() async {
+            for _ in 0..<200 where model.stage.isOpen { await rest(0.02) }
         }
 
         /// What the numbers of an agent at work do.
@@ -173,6 +189,53 @@ struct IslandLiveTests {
         #expect(!stage.model.stage.isOpen)
     }
 
+    @Test func aPinnedOneStaysWhenThePointerLeaves() async {
+        let stage = await Stage()
+        defer { stage.end() }
+        stage.hover(60, 16)
+        await stage.opened()
+        stage.model.setPinned(true)
+        await stage.settled()
+        stage.hover(-200, 16)
+        await stage.rest(0.7)
+        #expect(stage.model.stage.isOpen)
+        // Let go of, it leaves with the pointer again.
+        stage.model.setPinned(false)
+        stage.hover(60, 16)
+        stage.hover(-200, 16)
+        await stage.closed()
+        #expect(!stage.model.stage.isOpen)
+    }
+
+    @Test func withoutHoverOnlyAClickOpensIt() async {
+        let stage = await Stage()
+        defer { stage.end() }
+        stage.model.services.preferences.islandOpensOnHover = false
+        stage.hover(60, 16)
+        await stage.rest(0.5)
+        #expect(!stage.model.stage.isOpen)
+        await stage.click(60, 16)
+        await stage.opened()
+        #expect(stage.model.stage.isOpen)
+    }
+
+    /// Hidden, it is as small as the camera, and the pointer that finds it brings it out.
+    @Test func aHiddenOneComesOutForThePointer() async {
+        let stage = await Stage()
+        defer { stage.end() }
+        stage.model.services.preferences.islandPresence = .hover
+        stage.model.update(stage.model.facts, mood: .relaxed, news: [])
+        await stage.settled()
+        #expect(stage.model.stage == .hidden)
+        stage.hover(90, 16)
+        await stage.opened()
+        #expect(stage.model.stage.isOpen)
+        await stage.settled()
+        stage.hover(-200, 16)
+        await stage.rest(0.7)
+        #expect(stage.model.stage == .hidden)
+    }
+
     /// Escape or a swipe up closes it for good, although the pointer is still on it.
     @Test func closedUnderThePointerItWaitsUntilThePointerComesBack() async {
         let stage = await Stage()
@@ -248,15 +311,19 @@ struct IslandLiveTests {
         }
     }
 
-    /// Closed under the pointer, it grows again as soon as it has come to rest.
-    @Test(arguments: [0.8, 0.85, 0.9]) func aClickOpensItAgainAfterItClosed(wait: Double) async {
+    /// Closed under the pointer, it grows again as soon as it has come to rest. Hover does not open it here, so only the
+    /// click can.
+    @Test func aClickOpensItAgainAfterItClosed() async {
         let stage = await Stage()
         defer { stage.end() }
+        stage.model.services.preferences.islandOpensOnHover = false
         await stage.click(60, 16)
+        await stage.reached("the first click opens it") { stage.model.stage.isOpen }
         stage.model.close()
-        await stage.rest(wait)
+        await stage.reached("it grows under the pointer") { stage.model.stage == .hint }
+        await stage.reached("the window rests around it") { stage.window.panel.frame == stage.model.notch.frame(stage.model.look.size) }
         await stage.click(60, 16)
-        #expect(stage.model.stage.isOpen)
+        await stage.reached("the second click opens it") { stage.model.stage.isOpen }
     }
 
     @Test func aClickAtTheEdgeOfTheScreenOpensIt() async {
@@ -284,6 +351,7 @@ struct IslandLiveTests {
         defer { stage.end() }
         stage.model.open(.page(.agent))
         await stage.settled()
+        stage.window.panel.returnKeys()
         #expect(!stage.window.panel.isKeyWindow)
         // A session opens its app and the island goes.
         await stage.click(480, y, slip: 9)

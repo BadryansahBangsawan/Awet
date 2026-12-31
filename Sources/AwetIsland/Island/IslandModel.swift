@@ -7,12 +7,16 @@ import Observation
 @Observable
 final class IslandModel {
     /// Pages that exist. A page that is not built is absent everywhere instead of being an empty page.
-    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard, .notes, .camera, .capture, .files, .tools, .watch, .setups]
+    static let built: [IslandPage] = [.agent, .monitor, .battery, .cleaning, .music, .notifications, .calendar, .timer, .downloads, .sound, .controls, .clipboard, .notes, .camera, .capture, .files, .tools, .watch, .setups, .accessories, .cooler]
 
     let services: AppServices
     let models: PageModels
     let keys = PageKeys()
     private let vitals: VitalsFeed
+    private let coolerFeed: CoolerFeed
+    /// The whole degree of the chip while the cooler cools. Its own, so that the closed island is not drawn again for a
+    /// change nobody would see.
+    private(set) var coolingDegrees: Int?
     /// Pictures and tests show a page without starting its reader.
     private let isLive: Bool
     /// A fixed choice of pages for pictures, instead of the user's own.
@@ -51,6 +55,9 @@ final class IslandModel {
     @ObservationIgnored private var dismissal: Task<Void, Never>?
     @ObservationIgnored private var lastTab: IslandTab?
     @ObservationIgnored private var isHovering = false
+    /// Stays open whatever the pointer does, until the user lets go of it or closes it. It comes back after a locked screen, a
+    /// full-screen app or a picture of the screen.
+    private(set) var isPinned = false
 
     init(services: AppServices, notch: NotchGeometry, models: PageModels? = nil, isLive: Bool = true, only: Set<IslandPage>? = nil) {
         self.services = services
@@ -59,17 +66,35 @@ final class IslandModel {
         self.only = only
         self.isLive = isLive
         vitals = VitalsFeed(system: services.system)
+        coolerFeed = CoolerFeed(cooler: services.cooler)
         facts = CompanionFacts(services)
         deliver = { [weak self] in self?.announce($0) }
         self.models.watch.onNews = { [weak self] in self?.deliver([.watched($0)]) }
         timer.onDone = { [weak self] in self?.deliver([.timerDone(minutes: $0)]) }
+        self.models.music.onSong = { [weak self] in if self?.services.preferences.islandTellsSongs == true { self?.glance(.song($0)) } }
+        self.models.sound.onVolume = { [weak self] in if self?.services.preferences.islandTellsVolume == true { self?.glance(.volume($0)) } }
+        followCooler()
+    }
+
+    private func followCooler() {
+        let degrees = withObservationTracking {
+            let cooler = services.cooler
+            guard cooler.link == .connected, case .level = cooler.output else { return Int?.none }
+            return cooler.chip?.hottestC.map { Int($0.rounded()) }
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.followCooler() }
+        }
+        if coolingDegrees != degrees { coolingDegrees = degrees }
     }
 
     var timer: TimerModel { models.timer }
     var music: MusicModel { models.music }
     var log: NewsLog { models.log }
 
-    var pages: [IslandPage] { Self.built.filter((only ?? services.preferences.islandPages).contains) }
+    var pages: [IslandPage] {
+        let offered = IslandPage.offered(coolerKnown: services.cooler.isKnown)
+        return Self.built.filter { (only ?? services.preferences.islandPages).contains($0) && offered.contains($0) }
+    }
     var look: IslandLook { .of(stage, notch: notch.notch, isReal: notch.isReal, pages: pages) }
 
     func show(sheet: SpriteSheet?) { self.sheet = sheet }
@@ -82,6 +107,7 @@ final class IslandModel {
         announce(news)
         unload()
         followBackground()
+        restAgain()
         if case .open(.page(let page)) = stage, !pages.contains(page) { show(pages.first.map(IslandTab.page) ?? .all) }
     }
 
@@ -92,8 +118,10 @@ final class IslandModel {
         var page: IslandPage?
         if case .open(.page(let shown)) = stage { page = shown }
         guard page != livePage else { return }
-        livePage.flatMap(feed)?.stop()
+        let before = livePage
         livePage = page
+        // What is wanted behind the closed island goes on.
+        if let before, !isWantedBehind(before) { feed(before)?.stop() }
         keys.reset()
         if isLive { page.flatMap(feed)?.start() }
         // What a page shows and no reader brings.
@@ -110,12 +138,40 @@ final class IslandModel {
     private func followBackground() {
         for page in Self.built {
             guard let feed = models.background(page) else { continue }
-            let wanted = isLive && isRunning && !isAway && pages.contains(page)
+            // A page on screen has its reader anyway.
+            let wanted = isWantedBehind(page) || isLive && page == livePage && self.feed(page) != nil
             if wanted != feed.isListening { wanted ? feed.start() : feed.stop() }
         }
     }
 
-    func feed(_ page: IslandPage) -> (any PageFeed)? { page == .monitor ? vitals : models.feed(page) }
+    /// Whether the reader of a page goes on while the page is not on screen.
+    private func isWantedBehind(_ page: IslandPage) -> Bool {
+        guard isLive, isRunning, !isAway, pages.contains(page) else { return false }
+        let preferences = services.preferences
+        return switch page {
+        case .clipboard, .watch: true
+        case .music: preferences.islandRest == .live || preferences.islandTellsSongs
+        case .sound: preferences.islandTellsVolume
+        default: false
+        }
+    }
+
+    /// What stands beside the camera instead of the AI tool. The shortest-lived first.
+    var activity: LiveActivity? {
+        guard services.preferences.islandRest == .live else { return nil }
+        if timer.isActive { return .timer }
+        if pages.contains(.music), let song = music.playing { return .song(song) }
+        if pages.contains(.cooler), let coolingDegrees { return .cooling(coolingDegrees) }
+        return models.control.awake == nil ? nil : .awake
+    }
+
+    func feed(_ page: IslandPage) -> (any PageFeed)? {
+        switch page {
+        case .monitor: vitals
+        case .cooler: coolerFeed
+        default: models.feed(page)
+        }
+    }
 
     /// Ends what a page may leave running in the background once the page is switched off.
     private func unload() {
@@ -142,9 +198,18 @@ final class IslandModel {
         if case .news(let shown) = stage {
             guard let first = queue.items.first, first.rank < shown.rank else { return }
             // Interrupted, so it gets another turn.
-            queue.add([shown])
+            if !shown.isGlance { queue.add([shown]) }
         }
         nextNews()
+    }
+
+    /// Something small that is only worth a look right now: it never waits, never makes a sound and is not kept in the list.
+    func glance(_ news: News) {
+        guard !isAway, !isCovered, !stage.isOpen else { return }
+        if case .news(let shown) = stage, !shown.isGlance { return }
+        dismissal?.cancel()
+        stage = .news(news)
+        dismiss(after: news.stay)
     }
 
     /// Takes offers off the island, for when the mascot says them instead.
@@ -176,12 +241,13 @@ final class IslandModel {
     /// Puts the news on screen back in line: nobody can see it.
     private func hold() {
         guard case .news(let shown) = stage else { return }
-        queue.add([shown])
+        if !shown.isGlance { queue.add([shown]) }
         settle()
     }
 
     private func resume() {
         if case .news = stage { return }
+        if isPinned, !stage.isOpen { settle() }
         if !stage.isOpen, !queue.items.isEmpty { nextNews() }
     }
 
@@ -217,18 +283,46 @@ final class IslandModel {
 
     func close() {
         guard stage.isOpen else { return }
+        isPinned = false
         settle()
         resume()
     }
 
-    /// Closes without the news that waits: the island must be out of the way.
-    private func stepAside() {
-        if stage.isOpen { settle() }
+    /// Open from a key anywhere, closed by the same one.
+    func toggle() { stage.isOpen ? close() : open() }
+
+    func setPinned(_ on: Bool) {
+        if on, !stage.isOpen { open() }
+        isPinned = on
+    }
+
+    /// Closes without the news that waits: the island must be out of the way, or nobody can see it. A pin holds.
+    func stepAside() {
+        guard stage.isOpen else { return }
+        dismissal?.cancel()
+        stage = atRest
     }
 
     private func settle() {
         dismissal?.cancel()
-        stage = isCovered ? .hidden : isHovering ? .hint : .closed
+        // Its page may have been switched off meanwhile.
+        if isPinned, !isCovered, !isAway, let tab = lastTab { return stage = .open(isAvailable(tab) ? tab : .all) }
+        stage = atRest
+    }
+
+    /// The island with nothing open and nothing to tell.
+    private var atRest: IslandStage {
+        isCovered ? .hidden : isHovering ? .hint : services.preferences.islandPresence == .hover ? .hidden : .closed
+    }
+    /// It waits for the pointer, also where it cannot be seen.
+    var isWaiting: Bool { stage == .closed || stage == .hidden && !isCovered }
+
+    /// The user chose another way of resting.
+    private func restAgain() {
+        switch stage {
+        case .closed, .hidden, .hint: if stage != atRest { stage = atRest }
+        case .news, .open: break
+        }
     }
 
     private func isAvailable(_ tab: IslandTab) -> Bool {
@@ -258,8 +352,9 @@ final class IslandModel {
         let page: IslandPage
         switch news {
         case .ssd, .ejected: return leave(for: "mac:ssd")
+        case .cooler: return leave(for: "tools")
         case .offer(let offer, _): return leave(for: offer.request)
-        case .needsYou, .finished, .quotaLow, .cutoffFailed, .tapClosed, .timerDone, .watched: page = news.page ?? .agent
+        case .needsYou, .finished, .quotaLow, .cutoffFailed, .tapClosed, .timerDone, .watched, .song, .volume: page = news.page ?? .agent
         }
         open(pages.contains(page) ? .page(page) : nil)
     }
@@ -275,7 +370,7 @@ final class IslandModel {
         switch news {
         case .needsYou(let session), .finished(let session, _):
             openAgent(session)
-        case .quotaLow, .cutoffFailed, .tapClosed, .timerDone, .watched, .ssd, .ejected, .offer: follow(news)
+        case .quotaLow, .cutoffFailed, .tapClosed, .timerDone, .watched, .ssd, .ejected, .offer, .song, .volume, .cooler: follow(news)
         }
     }
 
@@ -333,7 +428,8 @@ final class IslandModel {
         isHovering = inside
         switch stage {
         case .closed where inside: stage = .hint
-        case .hint where !inside: stage = .closed
+        case .hidden where inside && !isCovered: stage = .hint
+        case .hint where !inside: stage = atRest
         default: break
         }
     }

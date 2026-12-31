@@ -1,3 +1,4 @@
+import AwetCore
 import Darwin
 import Foundation
 import IOKit
@@ -71,13 +72,18 @@ struct HardwareProbe {
     var memory: () -> (used: Int64, total: Int64)
     var gpu: () -> Double?
     var smc: () -> (temperature: Double?, watts: Double?)
+    /// Blocks, so the service calls it on a queue of its own.
+    var chip: @Sendable () -> ChipTemperature? = { nil }
 
     static let live = HardwareProbe(
         cpuCounters: { readCPUCounters() },
         memory: { readMemory() },
         gpu: { GPUUsage.live() },
-        smc: { SMCHardware.read() }
+        smc: { SMCHardware.read() },
+        chip: { thermometer.read() }
     )
+
+    private static let thermometer = LiveChipThermometer()
 
     private static func readCPUCounters() -> CPUCounters? {
         var info = host_cpu_load_info()

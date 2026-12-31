@@ -10,6 +10,7 @@ let package = Package(
     products: [
         .executable(name: "Awet", targets: ["AwetApp"]),
         .executable(name: "awet-helper", targets: ["AwetHelper"]),
+        .executable(name: "awet-cooler", targets: ["AwetCoolerGuard"]),
     ],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
@@ -27,6 +28,10 @@ let package = Package(
         .target(name: "AwetMonitor", dependencies: ["AwetCore"]),
         // SSD health, bytes written per disk and app, safe eject.
         .target(name: "AwetStorage", dependencies: ["AwetCore"]),
+        // The FunCooler: its commands, the guard's rules, dew, places, the service.
+        .target(name: "AwetCooler", dependencies: ["AwetCore"]),
+        // Holds the connection to the cooler and turns it off when Awet is gone.
+        .executableTarget(name: "AwetCoolerGuard", dependencies: ["AwetCooler"]),
         // Work setups: opening, closing, window places, triggers.
         .target(name: "AwetSetups", dependencies: ["AwetCore"]),
         // Claude Code and Codex: quota, sessions, prompts.
@@ -42,7 +47,7 @@ let package = Package(
             name: "AwetApp",
             dependencies: [
                 "AwetCore", "AwetBattery", "AwetEngine", "AwetMonitor", "AwetAgents",
-                "AwetStorage", "AwetSetups",
+                "AwetStorage", "AwetSetups", "AwetCooler",
                 "AwetUI", "AwetScreens", "AwetIsland",
                 .product(name: "Sparkle", package: "Sparkle"),
             ]
@@ -52,6 +57,7 @@ let package = Package(
         .testTarget(name: "AwetEngineTests", dependencies: ["AwetEngine"]),
         .testTarget(name: "AwetMonitorTests", dependencies: ["AwetMonitor"]),
         .testTarget(name: "AwetStorageTests", dependencies: ["AwetStorage"]),
+        .testTarget(name: "AwetCoolerTests", dependencies: ["AwetCooler"]),
         .testTarget(name: "AwetSetupsTests", dependencies: ["AwetSetups"]),
         .testTarget(name: "AwetAgentsTests", dependencies: ["AwetAgents"]),
         .testTarget(name: "AwetUITests", dependencies: ["AwetUI"]),

@@ -1,4 +1,4 @@
-# Quick checks after every push. Linux, because its minutes cost a tenth of the Mac's.
+# Quick checks after every push, on Linux.
 name: Checks
 on:
   push:
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  texts-and-server:
+  texts-and-scripts:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -23,12 +23,4 @@ jobs:
       - name: Every text has an English one
         run: python3 scripts/strings.py
       - name: Shell scripts parse
-        run: for file in scripts/*.sh; do bash -n "$file"; done
-      - name: Install Bun
-        run: npm install --global bun@1.4.2
-      - name: Update server
-        working-directory: server
-        run: |
-          bun install --frozen-lockfile
-          bun run typecheck
-          bun test
+        run: for file in scripts/*.sh scripts/tests/*.sh; do bash -n "$file"; done

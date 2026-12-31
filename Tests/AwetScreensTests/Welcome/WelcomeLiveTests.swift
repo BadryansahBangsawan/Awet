@@ -113,7 +113,7 @@ struct WelcomeLiveTests {
         // Water is the only thing on the left edge that is light blue; the display's own profile shifts it a little.
         func isWater(_ color: [Int]) -> Bool { color.count == 3 && color[1] > 200 && color[2] > 200 && color[1] - color[0] > 30 }
         var wasFull = false
-        var steps: [Int] = []
+        var steps: [Int] = [], seen: [String] = []
         let began = Date()
         for i in 0..<60 {
             let picture = run.stage.picture(width: Self.folder == nil ? 8 : Metrics.windowSize.width)
@@ -122,12 +122,13 @@ struct WelcomeLiveTests {
                 // Down the left edge, beside the rail, where Ringkas has only canvas.
                 let first = stride(from: 4, through: 596, by: 8).first { isWater(picture.color(3, CGFloat($0))) }
                 if first == 4 { wasFull = true }
+                seen.append("\(first ?? -1) \(picture.color(3, 4))@\(Int(Date().timeIntervalSince(began) * 1000))")
                 if wasFull, let first, first > 20, first < 580 { steps.append(first) }
             }
             await run.stage.rest(0.02)
         }
         #expect(wasFull, "the water covers the window")
-        #expect(steps.count >= 3 && steps == steps.sorted(), "the water line on its way down: \(steps)")
+        #expect(steps.count >= 3 && steps == steps.sorted(), "the water line on its way down: \(steps) of \(seen)")
         #expect(run.services.preferences.onboardingDone)
         run.stage.window.close()
     }

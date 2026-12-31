@@ -7,7 +7,8 @@ import Foundation
 enum SnapshotData {
     static func models(_ name: String) -> PageModels {
         let song = Track(
-            app: .spotify, title: "Hujan di Serui", artist: "Contoh artis", isPlaying: true, position: 100, length: 228, readAt: Demo.now)
+            app: .spotify, title: "Hujan di Serui", artist: "Contoh artis", isPlaying: true, position: 100, length: 228, readAt: Demo.now,
+            isShuffled: true, repeats: .off)
         var models = PageModels()
         models.music = MusicModel(fixed: .playing(song))
         if name == "notifications" { fill(models.log) }
@@ -22,6 +23,7 @@ enum SnapshotData {
         models.shelf = shelf(name)
         models.tools = ToolsModel(fixed: tools(name))
         models.watch = watch(name)
+        models.accessories = AccessoryModel(fixed: accessories(name))
         return models
     }
 
@@ -172,6 +174,15 @@ enum SnapshotData {
         ]
         }
         return WatchModel(saved: SavedFile(nil), fixed: items)
+    }
+
+    private static func accessories(_ name: String) -> AccessoryModel.State {
+        name == "accessories-empty" ? .ready([]) : .ready([
+            Accessory(id: "1", name: "Keyboard meja", kind: .keyboard, level: 0.14),
+            Accessory(id: "2", name: "Mouse", kind: .mouse, level: 0.71),
+            Accessory(id: "3", name: "TWS buat rapat panjang dan dengerin lagu di jalan pulang", kind: .headphones, level: 0.52, left: 0.52, right: 0.58, box: 0.9),
+            Accessory(id: "4", name: "Stik game", kind: .other),
+        ])
     }
 
     private static func fill(_ log: NewsLog) {

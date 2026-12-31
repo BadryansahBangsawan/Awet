@@ -1,5 +1,21 @@
 import AwetCore
+import AwetUI
 import Foundation
+
+/// News of the cooler, worded by whoever tells it.
+public struct CoolerNews: Equatable, Sendable {
+    public var id: String
+    public var title: String
+    public var detail: String?
+    public var icon: IconName
+    /// The cooler may still be cold.
+    public var isTrouble: Bool
+    public init(id: String, title: String, detail: String? = nil, icon: IconName, isTrouble: Bool = false) {
+        (self.id, self.title, self.detail, self.icon, self.isTrouble) = (id, title, detail, icon, isTrouble)
+    }
+    /// Both lines in one, for a macOS notification.
+    public var body: String { detail.map { "\(title). \($0)" } ?? title }
+}
 
 /// The only things that make the closed island grow.
 enum News: Equatable, Identifiable {
@@ -15,6 +31,11 @@ enum News: Equatable, Identifiable {
     case ssd(StorageNotice)
     case ejected(disk: String, name: String)
     case offer(SetupOffer, symbol: String)
+    case cooler(CoolerNews)
+    /// Another song began.
+    case song(Track)
+    /// What the ears get now, 0...1.
+    case volume(Double)
 
     var id: String {
         switch self {
@@ -28,6 +49,9 @@ enum News: Equatable, Identifiable {
         case .ssd(let notice): "\(notice.kind.rawValue)-\(notice.subject)"
         case .ejected(let disk, _): "ejected-\(disk)"
         case .offer(let offer, _): "offer-\(offer.id)"
+        case .cooler(let news): "cooler-\(news.id)"
+        case .song: "song"
+        case .volume: "volume"
         }
     }
 
@@ -39,9 +63,12 @@ enum News: Equatable, Identifiable {
         case .quotaLow: 8
         case .watched, .ssd: 10
         case .ejected: 8
+        case .cooler(let news): news.isTrouble ? 14 : 10
         case .timerDone: 20
         // Until it is answered, expires or gives way to other news.
         case .offer: .infinity
+        case .song: 4
+        case .volume: 1.6
         }
     }
 
@@ -50,17 +77,27 @@ enum News: Equatable, Identifiable {
         case .needsYou: 0
         case .cutoffFailed: 1
         case .timerDone, .ejected, .tapClosed: 2
+        case .cooler(let news): news.isTrouble ? 1 : 3
         case .ssd, .watched: 3
         case .finished: 4
         case .quotaLow: 5
         case .offer: 6
+        case .song, .volume: 7
         }
     }
 
     /// A bubble with buttons that leaves by itself: nothing waits for the answer.
     var isPassing: Bool {
         switch self {
-        case .ssd, .ejected: true
+        case .ssd, .ejected, .cooler: true
+        default: false
+        }
+    }
+
+    /// Only for the eye that is there: see `IslandModel.glance`.
+    var isGlance: Bool {
+        switch self {
+        case .song, .volume: true
         default: false
         }
     }
@@ -72,7 +109,9 @@ enum News: Equatable, Identifiable {
         case .cutoffFailed, .tapClosed: .battery
         case .timerDone: .timer
         case .watched: .watch
-        case .ssd, .ejected, .offer: nil
+        case .song: .music
+        case .volume: .sound
+        case .ssd, .ejected, .offer, .cooler: nil
         }
     }
 

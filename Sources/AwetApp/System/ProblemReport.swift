@@ -1,4 +1,5 @@
 import AppKit
+import AwetCooler
 import AwetCore
 import Foundation
 
@@ -16,7 +17,7 @@ struct ProblemReport {
         let crashes = await withCheckedContinuation { done in
             DispatchQueue.global(qos: .userInitiated).async { done.resume(returning: CrashFile.latest(in: folder)) }
         }
-        var parts = [app(), cleaning(), apps(), setups(), companion(), storage(), crashes.isEmpty ? ["crashes: none"] : crashes]
+        var parts = [app(), cleaning(), apps(), setups(), companion(), storage(), cooler(), crashes.isEmpty ? ["crashes: none"] : crashes]
             .map { $0.joined(separator: "\n") }
         parts.append(await services.battery.diagnosticReport())
         return PrivateWords.ofThisMac().cover(parts.joined(separator: "\n\n"))
@@ -76,6 +77,29 @@ struct ProblemReport {
             "\(disk.isInternal ? "internal" : "external") \(Self.megabytes(disk.totalBytes)) trim \(disk.trim?.rawValue ?? "-")"
         }
         return ["ssd care: \(storage.isOn), \(disks.isEmpty ? "no reading" : disks.joined(separator: ", "))"]
+    }
+
+    /// States and numbers only: no Wi-Fi name, place or identifier.
+    private func cooler() -> [String] {
+        let cooler = services.cooler
+        let reading = cooler.reading.map { "plate \($0.plateC), hot \($0.hotC), \($0.rpm) rpm, \($0.watts) W" }
+        let output = switch cooler.output {
+        case .off: "off"
+        case .fanOnly: "fan only"
+        case .level(let level): "level \(level)"
+        }
+        let source = switch cooler.air.source {
+        case .airConditioned: "air conditioned"
+        case .weather: "weather"
+        case .unknown: "unknown"
+        }
+        return [
+            "cooler: \(cooler.isKnown ? "known" : "not known"), link \(cooler.link.rawValue), mode \(cooler.mode.rawValue), "
+                + "guard failed \(cooler.link == .guardFailed)",
+            "cooler reading: \(reading ?? "none"), output \(output), holds \(cooler.holds.isEmpty ? "none" : cooler.holds.map(\.rawValue).joined(separator: ", "))",
+            "cooler may run: \((cooler as? LiveCoolerService)?.mayRun ?? cooler.holds.contains(.outOfReach))",
+            "cooler air: \(source), lowest plate \(Int(cooler.air.lowestPlateC.rounded()))",
+        ]
     }
 
     private static func date(_ date: Date?) -> String { date?.formatted(.iso8601) ?? "never" }

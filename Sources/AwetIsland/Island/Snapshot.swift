@@ -16,8 +16,9 @@ extension CompanionController {
         "capture", "capture-empty", "capture-ask", "capture-denied", "capture-failed",
         "files", "files-empty", "files-drop",
         "tools", "tools-color", "tools-plain", "tools-code", "tools-nothing",
-        "watch", "watch-calm", "watch-empty", "watch-news", "all", "all-pages", "mascot-bubble",
+        "watch", "watch-calm", "watch-empty", "watch-news", "accessories", "accessories-empty", "all", "all-pages", "mascot-bubble",
         "setups", "setups-many", "setups-empty", "mascot-setups", "mascot-offer",
+        "cooler", "cooler-off", "cooler-away", "cooler-unreached", "cooler-unreadable", "closed-cooler", "news-cooler-dew", "news-cooler-guard",
         "news-offer", "news-offer-close", "news-ssd", "news-ssd-trouble", "news-ejected", "mascot-ssd",
     ]
 
@@ -82,13 +83,26 @@ private struct SnapshotScene: View {
             (cleanup.hasDiskAccess, cleanup.lastScan, cleanup.groups) = (false, nil, [])
         }
         services.cleanup = cleanup
+        let cooler = DemoCooler()
+        switch name {
+        case "cooler-off": (cooler.mode, cooler.link, cooler.reading, cooler.output) = (.off, .idle, nil, .off)
+        case "cooler-away": (cooler.link, cooler.reading, cooler.output) = (.notFound, nil, .off)
+        case "cooler-unreached": (cooler.link, cooler.reading, cooler.output, cooler.holds) = (.reconnecting, nil, .off, [.outOfReach])
+        case "cooler-unreadable": (cooler.chip, cooler.holds, cooler.output) = (nil, [.chipUnreadable], .fanOnly)
+        case "closed-cooler":
+            // Its own, so the demo's choice stays as it was.
+            services.preferences = Preferences(defaults: UserDefaults(suiteName: "awet.demo.cooler") ?? .standard)
+            services.preferences.islandRest = .live
+        default: break
+        }
+        services.cooler = cooler
         let desk = CGRect(origin: .zero, size: Self.size)
         let side = (desk.width - 179) / 2
         let notch = NotchGeometry(
             screen: desk, safeTop: 32, left: CGRect(x: 0, y: 408, width: side, height: 32),
             right: CGRect(x: side + 179, y: 408, width: side, height: 32), menuBar: 32)
         model = IslandModel(services: services, notch: notch, models: SnapshotData.models(name), isLive: false,
-            only: name == "all" || Self.isFirst(name) ? IslandPage.initial : Set(IslandPage.allCases))
+            only: name == "closed-cooler" ? [.cooler] : name == "all" || Self.isFirst(name) ? IslandPage.initial : Set(IslandPage.allCases))
         model.now = { Demo.now }
         model.show(sheet: sheet)
         chat = ChatModel(services: services)
@@ -107,6 +121,11 @@ private struct SnapshotScene: View {
         case "watch-news": model.announce([.watched(WatchNews(id: UUID(), kind: .down, name: "toko.example.com"))])
         case "all", "all-pages": model.open(.all)
         case "news-offer", "news-offer-close": model.announce(offer.map { [.offer($0, symbol: setups.setups[0].symbol)] } ?? [])
+        case "news-cooler-dew": model.announce([.cooler(CoolerNews(id: "dew", title: t("Udara lembap, dinginnya saya tahan"), icon: .droplets))])
+        case "news-cooler-guard":
+            model.announce([.cooler(CoolerNews(
+                id: "guardFailed", title: t("Pendingin nggak bisa saya atur"), detail: t("Cabut dayanya kalau masih dingin."),
+                icon: .triangleAlert, isTrouble: true))])
         case "news-ssd": model.announce([.ssd(unusual)])
         case "news-ssd-trouble": model.announce([.ssd(low)])
         case "news-ejected": model.announce([.ejected(disk: "demo-external", name: "SSD Kerja")])

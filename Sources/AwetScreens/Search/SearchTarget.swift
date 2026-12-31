@@ -129,6 +129,13 @@ enum SearchCatalog {
             page(.mac, "protection", t("Pengaman"), .shieldCheck, 90, aliases: ["Protection", "Security", "Keamanan", "Firewall", "FileVault", "Update macOS"]),
             page(.mac, "apple", t("Fitur Apple"), .sparkles, 60, aliases: ["Apple features", "Apple Intelligence", "Siri", "Analitik", "Iklan"]),
             page(.setup, nil, t("Setup"), .appWindow, 62, aliases: ["Work setup", "Template", "Setup kerja", "Mode kerja"]),
+            page(.tools, "cooler", t("Pendingin"), .thermometer, 50, aliases: ["Alat", "Tools", "Cooler", "Cooling", "Kipas", "Fan", "Suhu", "Temperature", "FunCooler"]),
+            SearchTarget(
+                id: "page.tools.cooler.rules", title: t("Aturan pendingin"), look: .solid(.slidersHorizontal), room: .tools, page: "cooler",
+                request: CoolerPage.rulesRequest, aliases: ["Aturan", "Cooler rules", "Tingkat", "Senyap malam", "Lampu pendingin"]),
+            SearchTarget(
+                id: "page.tools.cooler.places", title: t("Tempat pendingin"), look: .solid(.thermometer), room: .tools, page: "cooler",
+                request: CoolerPage.placesRequest, aliases: ["Tempat", "Places", "Wi-Fi", "Embun", "Ruang AC", "Ikut cuaca"]),
             page(.settings, "main", t("Setelan"), .slidersHorizontal, 60, aliases: ["Settings", "Preferences", "Pengaturan"]),
         ]
     }
@@ -146,6 +153,9 @@ enum SearchCatalog {
         return [
             setting("mascot", t("Maskot"), .circle, ["Mascot", "Oyen", "Peliharaan", "Pet"]),
             setting("island", t("Halaman island"), .appWindow, ["Island pages", "Notch"]),
+            setting("islandBehaviour", t("Cara island tampil"), .slidersHorizontal, [
+                "Always on", "Selalu tampil", "Selalu nyala", "Island behaviour", "Pin", "Sematkan", "Full screen", "Layar penuh", "Lyrics", "Lirik",
+            ]),
             setting("launch", t("Nyala otomatis"), .power, ["Launch at login", "Start at login", "Buka pas login"]),
             setting("cleanSchedule", t("Jadwal kuras"), .calendarDays, ["Clean schedule", "Automatic cleaning", "Kuras otomatis"]),
             setting("notifications", t("Notifikasi"), .bell, ["Notifications", "Pemberitahuan"]),

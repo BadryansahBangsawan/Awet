@@ -1,9 +1,0 @@
-{
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "awet-updates",
-  "main": "src/index.ts",
-  "compatibility_date": "2026-12-01",
-  "observability": { "enabled": true },
-  // Private bucket: only the Worker reads it. scripts/release.sh writes to it.
-  "r2_buckets": [{ "binding": "RELEASES", "bucket_name": "awet-releases" }]
-}

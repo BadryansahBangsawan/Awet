@@ -31,12 +31,13 @@ struct NewsView: View {
         .contentShape(Rectangle())
         .onClick { model.follow(news) }
         .accessibilityElement(children: .contain)
-        .onAppear { Announcer.say(news.title) }
+        // The Mac and the player speak for themselves.
+        .onAppear { if !news.isGlance { Announcer.say(news.title) } }
     }
 
     private var detailLines: Int {
         switch news {
-        case .ssd, .offer: 2
+        case .ssd, .offer, .cooler: 2
         default: 1
         }
     }
@@ -52,6 +53,10 @@ struct NewsView: View {
         case .ejected: IslandVessel(.hardDrive, size: 54, level: 0)
         case .offer(_, let symbol):
             Circle().fill(Ink.tank).frame(width: 54, height: 54).overlay { SetupGlyph(symbol: symbol, color: Ink.text) }
+        case .song: IslandVessel(.music, size: 54, level: 0.6)
+        case .cooler(let news):
+            Icon(news.icon, size: 30).foregroundStyle(news.isTrouble ? Ink.float : Ink.water)
+        case .volume(let share): IslandVessel(.volume2, size: 54, level: share)
         case .needsYou: SpriteView(sheet: model.sheet, state: .butuh, quota: model.facts.lowestQuota)
         case .finished: SpriteView(sheet: model.sheet, state: .selesai, quota: model.facts.lowestQuota)
         case .quotaLow: SpriteView(sheet: model.sheet, state: .tipis, quota: model.facts.lowestQuota)
@@ -84,10 +89,19 @@ struct NewsView: View {
                 Text(news.name).truncationMode(.middle)
             case .ssd(let notice):
                 Text(notice.body)
+            case .cooler(let news):
+                if let detail = news.detail { Text(detail) }
             case .ejected:
                 EmptyView()
             case .offer(let offer, _):
                 Text(offer.text)
+            case .song(let track):
+                Text(track.artist)
+            case .volume(let share):
+                Capsule().fill(Ink.empty).frame(width: 220, height: 8)
+                    .overlay(alignment: .leading) { Capsule().fill(Ink.water).frame(width: 220 * share) }
+                    .motion(Motion.settle, value: share)
+                    .padding(.top, 4)
             }
         }
     }
@@ -116,8 +130,12 @@ struct NewsView: View {
             }
         case .quotaLow, .timerDone, .watched:
             IconButton(icon: .x, tip: t("Tutup"), prominent: true) { model.dismissNews() }
+        case .song: IconButton(icon: .skipForward, tip: t("Lagu berikutnya"), prominent: true) { model.music.send(.next) }
+        case .volume: EmptyView()
         case .ssd, .ejected:
             IconButton(icon: .arrowUpRight, tip: t("Buka SSD"), prominent: true) { model.follow(news) }
+        case .cooler:
+            IconButton(icon: .arrowUpRight, tip: t("Buka Alat"), prominent: true) { model.follow(news) }
         case .offer(let offer, _):
             let closes = offer.closesOthers
             HStack(spacing: 6) {
@@ -149,6 +167,9 @@ extension News {
         case .ssd(let notice): notice.title
         case .ejected(_, let name): t("%@ aman dicabut", name)
         case .offer(let offer, _): offer.name
+        case .song(let track): track.title
+        case .cooler(let news): news.title
+        case .volume(let share): share > 0 ? Words.percent(share) : t("Senyap")
         case .watched(let news):
             switch news.kind {
             case .changed: t("Foldernya berubah")

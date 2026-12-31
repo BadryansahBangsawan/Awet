@@ -9,6 +9,8 @@ public struct ShellView: View {
     private let isSnapshot: Bool
     private let reduceMotion: Bool?
     @State private var navigator: Navigator
+    /// Nothing of the first run is left on the window.
+    @State private var hasDrained: Bool
 
     @MainActor
     public init(
@@ -20,15 +22,18 @@ public struct ShellView: View {
         self.isSnapshot = isSnapshot
         self.reduceMotion = reduceMotion
         _navigator = State(initialValue: navigator ?? Navigator())
+        _hasDrained = State(initialValue: services.preferences.onboardingDone)
     }
 
     public var body: some View {
         AwetRoot(reduceMotion: reduceMotion) {
-            GeometryReader { proxy in
-                if let welcome = registry.welcome, !isSnapshot, !services.preferences.onboardingDone {
-                    welcome()
-                } else {
-                    window(proxy.size)
+            let isDone = services.preferences.onboardingDone
+            let welcome = isSnapshot ? nil : registry.welcome
+            ZStack {
+                if isDone || welcome == nil { GeometryReader { window($0.size) } }
+                // Stays a little longer than it is needed, to sink over the window.
+                if let welcome, !isDone || !hasDrained {
+                    WelcomeDrain(content: welcome(), isDone: isDone) { hasDrained = true }
                 }
             }
             .background(Color.canvas)

@@ -6,7 +6,7 @@ Scope (owner, 2026-12-22): three things, all solid: cleaning, battery cutoff (`c
 Replaces the standalone battery app: `app-baterai.md` stays the source for the battery features (its table still applies).
 
 **Decision (owner, 2026-12-22):** the owner's earlier cleaning app and the battery limiter become one app. The code lives in the private
-repository `Awet` (folder `awet/`), started from the cleaning app's code with a fresh history. The old look and navigation are replaced; the scanning and removal engines are kept.
+repository `Awet` (public since 2026-12-27; folder `awet/`), started from the cleaning app's code with a fresh history. The old look and navigation are replaced; the scanning and removal engines are kept.
 
 **User and job.** A MacBook owner who wants the battery held at a safe level and the disk kept roomy, without
 watching either. Done = the limit holds, free space is known, and every removal is explained before it happens.
@@ -123,18 +123,18 @@ because Pairdraw refuses links above 10,000 nodes in a file).
 
 ## Completeness
 
-| Part | Verdict | Where, proof |
-|---|---|---|
-| Updates: check, download, install, take back | Must-have | `scripts/tests/update-e2e.sh`: 1.0.0 updates itself to 1.0.1, a changed byte is refused, a rollback works |
-| Update of the root helper | Must-have | offered on the battery page, panel, permission page and as a notification; `offersANewerHelper`, `anOldHelperIsToldOnceUntilItIsReplaced` |
-| Failure of the limit is told | Must-have | "Masih ngecas" on every surface and as a notification; helper tests with a battery that ignores the stop |
-| Restore after a mistake | Must-have | everything but caches goes to the Trash, "Balikin" for cleaning and uninstalling |
-| Removal of Awet itself | Must-have | "Copot Awet", `RemovalTests`, `Packaging/UNINSTALL.md` |
-| Data format changes | Must-have | new fields are optional; a file that cannot be read is kept aside |
-| Reports of faults | Must-have | a report of the whole app to copy: Setelan > Versi, the Help menu or search ("Salin laporan masalah"). States, counts and the last crashes, no names or paths (`ProblemReportTests`). A battery fault offers the battery part alone. Nothing is sent by itself |
-| A battery that stays empty by mistake is told | Must-have | "Keran baterai ketutup" on Ringkas; on the island, else as a notification, when the charger comes back or two hours after the tap was closed; `aClosedTapIsToldWhenTheChargerComesBack` |
-| Backup of work setups | Must-have | export and import of a setup as a file |
-| Release and rollback from the docs | Must-have | `docs/releasing.md` |
-| Licences | Must-have | `THIRD-PARTY-NOTICES.md`, Setelan > Lisensi |
-| Accounts, server data, roles | Not needed | the server only hands out files |
-| Usage statistics, crash upload | Not needed | nothing leaves the Mac |
+| Part | Verdict | Where | Proven |
+|---|---|---|---|
+| Updates: check, download, install, take back | Must-have | `scripts/tests/update-e2e.sh`: 1.0.0 updates itself to 1.0.1, a changed byte is refused, a rollback works | 2026-12-31, `45846de`, clean Mac at GitHub (run 52925737347): `update-e2e: PASS`, a real Sparkle update, a changed byte refused, a rollback |
+| Update of the root helper | Must-have | offered on the battery page, panel, permission page and as a notification; `offersANewerHelper`, `anOldHelperIsToldOnceUntilItIsReplaced` | 2026-12-31: both tests pass; the button seen in a snapshot of the release build. Not yet replaced on a real Mac: the helper is the same as in 1.0.0 |
+| Failure of the limit is told | Must-have | "Masih ngecas" on every surface and as a notification; helper tests with a battery that ignores the stop | 2026-12-31: `saysStillChargingWhenNothingWorks`, `cutoffFailureIsSaidOnceAndOnlyWhenItStays` pass; "Masih ngecas" seen in a snapshot. Simulated battery only |
+| Restore after a mistake | Must-have | everything but caches goes to the Trash, "Balikin" for cleaning and uninstalling | 2026-12-31: `puttingBackRestoresTheFileTheHistoryAndNeverOverwrites`, `putBackRestoresFromTrashAndNeverOverwrites` pass on real files in test folders |
+| Removal of Awet itself | Must-have | "Copot Awet", `RemovalTests`, `Packaging/UNINSTALL.md` | 2026-12-31: `removesInTheWrittenOrderAndLeavesOtherAppsAlone`, `removalRestoresChargingBeforeDeletingAnything` pass. Not run on a real installation |
+| Data format changes | Must-have | new fields are optional; a file that cannot be read is kept aside | 2026-12-31: no stored type or setting of 1.0.0 was renamed or dropped (`git diff fondasi..alat`); the tests of damaged, older and newer files pass |
+| Reports of faults | Must-have | a report of the whole app to copy: Setelan > Versi, the Help menu or search ("Salin laporan masalah"). States, counts and the last crashes, no names or paths (`ProblemReportTests`). A battery fault offers the battery part alone. Nothing is sent by itself | 2026-12-31: `ProblemReportTests` pass. Read on the owner's Mac on 2026-12-23: no name, path or disk name in it |
+| A battery that stays empty by mistake is told | Must-have | "Keran baterai ketutup" on Ringkas; on the island, else as a notification, when the charger comes back or two hours after the tap was closed; `aClosedTapIsToldWhenTheChargerComesBack` | 2026-12-31: the test passes; "Keran baterai ketutup" seen in a snapshot of the release build |
+| Backup of work setups | Must-have | export and import of a setup as a file | 2026-12-31: `a setup goes through a file ...` exports one and reads it back; damaged and foreign files are refused |
+| Release and rollback from the docs | Must-have | `docs/releasing.md` | 2026-12-31: `release.sh 1.1.0 --dry-run` with the real certificate and key, exit 0; rollback in `update-e2e.sh` |
+| Licences | Must-have | `THIRD-PARTY-NOTICES.md`, Setelan > Lisensi | 2026-12-31: the page seen in a snapshot of the release build, the files are in the app; Sparkle is the only package |
+| Accounts, server data, roles | Not needed | the server only hands out files | |
+| Usage statistics, crash upload | Not needed | nothing leaves the Mac | |

@@ -15,6 +15,10 @@ public final class CompanionController {
     private let talk: TalkWindows
     private(set) var window: IslandWindow?
     private(set) var mascot: MascotDriver?
+    /// Copies of the closed island on the other screens.
+    private(set) var copies: [CGDirectDisplayID: IslandCopy] = [:]
+    /// The screen the island was asked to come to. nil: the one with the camera.
+    private var chosenScreen: CGDirectDisplayID?
     private var facts: CompanionFacts?
     private var finishedUntil = Date.distantPast
     private var calmDown: Task<Void, Never>?
@@ -70,6 +74,13 @@ public final class CompanionController {
         return true
     }
 
+    /// Says news of the cooler. False when nothing is there to say it.
+    public func tell(_ news: CoolerNews) -> Bool {
+        guard isAttended else { return false }
+        deliver([.cooler(news)])
+        return true
+    }
+
     /// Says that the battery gets nothing although the Mac is plugged in. False when nothing is there to say it.
     public func tellTapClosed(percent: Int) -> Bool {
         guard isAttended else { return false }
@@ -106,8 +117,16 @@ public final class CompanionController {
         island.close()
         window?.hide()
         window = nil
+        copies.values.forEach { $0.close() }
+        copies = [:]
         mascot?.name()
         apply()
+    }
+
+    /// For the global shortcut. Does nothing without an island.
+    public func toggleIsland() {
+        guard isStarted, window != nil, !watch.isAway else { return }
+        island.toggle()
     }
 
     // MARK: following the services
@@ -115,9 +134,10 @@ public final class CompanionController {
     private func observe() {
         withObservationTracking {
             _ = CompanionFacts(services)
-            _ = (services.setups.offers, services.setups.setups, services.storage.ejection)
+            _ = (services.setups.offers, services.setups.setups, services.storage.ejection, services.cooler.isKnown)
             let p = services.preferences
             _ = (p.placement, p.islandPages, p.mascotID, p.mascotSize)
+            _ = (p.islandPresence, p.islandRest, p.islandOnAllScreens, p.islandTellsSongs, p.islandTellsVolume)
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.isStarted else { return }
@@ -129,6 +149,7 @@ public final class CompanionController {
 
     private func apply() {
         let preferences = services.preferences
+        if services.cooler.isKnown { preferences.coolerFound() }
         let placement = preferences.placement
         setAgents(placement != .off && preferences.islandPages.contains(.agent))
         if placement == .both || placement == .island { openIsland() } else {
@@ -221,6 +242,8 @@ public final class CompanionController {
         island.close()
         window.hide()
         self.window = nil
+        chosenScreen = nil
+        placeCopies()
     }
 
     private func openMascot() {
@@ -264,20 +287,65 @@ public final class CompanionController {
     }
 
     private func presenceChanged() {
-        island.isCovered = watch.isFullScreen
+        island.isCovered = watch.isFullScreen && services.preferences.islandPresence != .always
         island.isAway = watch.isAway
-        if watch.isAway { island.close() }
+        if watch.isAway { island.stepAside() }
         watch.isAway ? window?.hide() : window?.show()
+        placeCopies()
         mascot?.setPaused(watch.isAway || watch.isFullScreen)
         chat.sayNext()
         if watch.isAway || watch.isFullScreen { talk.close() } else { placeTalk() }
     }
 
     private func screensChanged() {
-        guard let screen = NotchGeometry.home else { return }
+        guard let screen = islandScreen else { return }
         window?.screenChanged(NotchGeometry(screen))
+        placeCopies()
         mascot?.screensChanged()
         placeTalk()
+    }
+
+    // MARK: other screens
+
+    /// Where the island is. A screen that was unplugged sends it home.
+    private var islandScreen: NSScreen? {
+        NSScreen.screens.first { $0.displayID != nil && $0.displayID == chosenScreen } ?? NotchGeometry.home
+    }
+
+    private func placeCopies() {
+        let preferences = services.preferences
+        let isWanted = window != nil && preferences.islandOnAllScreens && preferences.islandPresence != .hover && !watch.isAway && !island.isCovered
+        if !preferences.islandOnAllScreens, chosenScreen != nil {
+            chosenScreen = nil
+            if let screen = islandScreen { window?.screenChanged(NotchGeometry(screen)) }
+        }
+        let here = islandScreen?.displayID
+        let others = isWanted ? NSScreen.screens.filter { $0.displayID != nil && $0.displayID != here } : []
+        for (id, copy) in copies where !others.contains(where: { $0.displayID == id }) {
+            copy.close()
+            copies[id] = nil
+        }
+        for screen in others {
+            guard let id = screen.displayID else { continue }
+            let place = NotchGeometry(screen)
+            if copies[id]?.place == place { continue }
+            copies[id]?.close()
+            let made = IslandCopy(model: island, place: place) { [weak self] in self?.moveIsland(to: id) }
+            dress(made.panel)
+            made.show()
+            copies[id] = made
+        }
+    }
+
+    /// A click on a copy brings the island itself there, open.
+    private func moveIsland(to id: CGDirectDisplayID) {
+        guard let window else { return }
+        island.close()
+        chosenScreen = id
+        guard let screen = islandScreen else { return }
+        window.screenChanged(NotchGeometry(screen))
+        placeCopies()
+        island.open()
     }
 
     // MARK: talking

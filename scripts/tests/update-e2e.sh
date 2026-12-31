@@ -1,12 +1,13 @@
 #!/bin/bash
-# The whole release path on this Mac, with throwaway keys: two releases through scripts/release.sh into a
-# local `wrangler dev`, then a real Sparkle update from 1.0.0 to 1.0.1, a tampered download, and a rollback.
-# Needs a clean working tree and `bun install` in server/. Leaves nothing behind.
+# The whole release path on this Mac, with throwaway keys: two releases through scripts/release.sh into a stand-in for
+# GitHub (fake-github.py), then a real Sparkle update from 1.0.0 to 1.0.1, a tampered download, and a rollback.
+# Needs a clean working tree. Leaves nothing behind.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/awet-e2e.XXXXXX")"
 PORT="${AWET_E2E_PORT:-8791}"
-BASE="http://127.0.0.1:$PORT"
+GITHUB="$WORK/github"
+BASE="http://127.0.0.1:$PORT/test/awet/releases"
 BUNDLE_ID="com.awet.e2e$$"
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
@@ -15,8 +16,7 @@ export AWET_KEYCHAIN="$WORK/signing.keychain-db"
 export AWET_SECRETS_KEYCHAIN="$WORK/secrets.keychain-db"
 export AWET_BACKUP_P12="$WORK/backup.p12"
 export AWET_BUNDLE_ID="$BUNDLE_ID"
-export AWET_FEED_URL="$BASE/appcast.xml"
-export AWET_R2_LOCAL="$WORK/r2"
+export AWET_FEED_URL="$BASE/latest/download/appcast.xml"
 export AWET_SIGN_ID="$AWET_CERT_NAME"
 export AWET_ED_KEY_FILE="$WORK/ed.key"
 export AWET_VERSION_FILE="$WORK/VERSION"
@@ -27,7 +27,6 @@ source "$ROOT/scripts/signing.sh"
 SERVER=""
 stop_server() {
   [ -n "$SERVER" ] || return 0
-  pkill -P "$SERVER" 2>/dev/null || true
   kill "$SERVER" 2>/dev/null || true
   wait "$SERVER" 2>/dev/null || true
   SERVER=""
@@ -61,21 +60,25 @@ SWIFT
 AWET_ED_PUBLIC_KEY="$(swift "$WORK/public.swift" "$AWET_ED_KEY_FILE")"
 export AWET_ED_PUBLIC_KEY
 
-(cd "$ROOT/server" && exec bunx wrangler dev --local --persist-to "$AWET_R2_LOCAL" --ip 127.0.0.1 --port "$PORT") \
-  >"$WORK/server.log" 2>&1 &
+mkdir -p "$GITHUB" "$WORK/bin"
+FAKE="$ROOT/scripts/tests/fake-github.py"
+printf '#!/bin/bash\nexec python3 -I "%s" gh "%s" "$@"\n' "$FAKE" "$GITHUB" >"$WORK/bin/gh"
+chmod +x "$WORK/bin/gh"
+export PATH="$WORK/bin:$PATH"
+[ "$(command -v gh)" = "$WORK/bin/gh" ] || fail "the real gh would be used"
+python3 -I "$FAKE" serve "$GITHUB" "$PORT" >"$WORK/server.log" 2>&1 &
 SERVER=$!
-for _ in $(seq 60); do curl -fs "$BASE/health" >/dev/null 2>&1 && break; sleep 1; done
-curl -fsS "$BASE/health" || { cat "$WORK/server.log"; fail "server did not start"; }
-echo
+for _ in $(seq 60); do [ "$(curl -s -o /dev/null -w '%{http_code}' "$AWET_FEED_URL")" = 404 ] && break; sleep 1; done
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$AWET_FEED_URL")" = 404 ] || { cat "$WORK/server.log"; fail "server did not start"; }
 
 version() { printf 'MARKETING_VERSION=%s\nBUILD_NUMBER=%s\n' "$1" "$2" >"$AWET_VERSION_FILE"; }
 release() { "$ROOT/scripts/release.sh" "$@" >"$WORK/release.log" 2>&1; }
 show() { grep -E '^(Awet |  |build-app|release|uploaded|checked|released|dry run|rolled)' "$WORK/release.log" || true; }
-status() { curl -s -o /dev/null -w '%{http_code}' "$1"; }
+status() { curl -sL -o /dev/null -w '%{http_code}' "$1"; }
 
 version 1.0.0 1
 release 1.0.0 --dry-run || { tail -30 "$WORK/release.log"; fail "dry run"; }
-[ "$(status "$AWET_FEED_URL")" = 404 ] || fail "a dry run uploaded something"
+[ ! -e "$GITHUB/state.json" ] || fail "a dry run uploaded something"
 ok "dry run uploads nothing"
 release 1.0.0 || { tail -30 "$WORK/release.log"; fail "release 1.0.0"; }
 show
@@ -91,24 +94,33 @@ version 1.0.2 2
 if release 1.0.2; then fail "a release with an old build number was accepted"; fi
 ok "a published version and a build number that does not grow are refused"
 
-# What a client sees, served by the real Workers runtime.
-curl -fsS -D "$WORK/h" "$AWET_FEED_URL" -o "$WORK/appcast.xml"
-grep -iE '^(content-type|cache-control|etag|x-content-type)' "$WORK/h"
-etag="$(sed -n 's/^[Ee][Tt]ag: *//p' "$WORK/h" | tr -d '\r')"
-[ "$(curl -s -o /dev/null -w '%{http_code}' -H "If-None-Match: $etag" "$AWET_FEED_URL")" = 304 ] || fail "no 304"
+# What a client sees.
+curl -fsSL "$AWET_FEED_URL" -o "$WORK/appcast.xml"
 url="$(xmllint --xpath 'string(//enclosure/@url)' "$WORK/appcast.xml")"
 signature="$(xmllint --xpath 'string(//enclosure/@*[local-name()="edSignature"])' "$WORK/appcast.xml")"
 length="$(xmllint --xpath 'string(//enclosure/@length)' "$WORK/appcast.xml")"
 [ "$(xmllint --xpath 'string(//*[local-name()="version"])' "$WORK/appcast.xml")" = 2 ] || fail "feed build number"
-[ "$url" = "$BASE/download/1.0.1/Awet-1.0.1.zip" ] || fail "feed url $url"
-curl -fsS -D "$WORK/h" "$url" -o "$WORK/downloaded.zip"
-grep -iE '^(content-type|content-length|content-disposition|cache-control)' "$WORK/h"
+[ "$url" = "$BASE/download/v1.0.1/Awet-1.0.1.zip" ] || fail "feed url $url"
+curl -fsSL "$url" -o "$WORK/downloaded.zip"
 [ "$(stat -f%z "$WORK/downloaded.zip")" = "$length" ] || fail "length"
-[ "$(curl -s -r 0-99 -o "$WORK/part" -w '%{http_code}' "$url")" = 206 ] || fail "no range"
-[ "$(stat -f%z "$WORK/part")" = 100 ] || fail "range length"
-curl -sI "$url" | grep -iqx "content-length: $length"$'\r' || fail "HEAD length"
-[ "$(status "$BASE/download/1.0.1/latest")" = 404 ] || fail "unexpected path served"
-ok "feed and download headers, 304, range, HEAD"
+[ "$(status "$BASE/download/v1.0.0/Awet-1.0.0.dmg")" = 200 ] || fail "the disk image of 1.0.0 is gone"
+ok "the feed of the latest release names the zip that belongs to it"
+
+# A draft that a broken run left behind is seen by nobody and stops the next run.
+version 1.0.2 3
+: >"$WORK/empty"
+gh release create v1.0.2 "$WORK/empty" --repo test/awet --draft --target HEAD
+[ "$(status "$BASE/download/v1.0.2/empty")" = 404 ] || fail "a draft can be downloaded"
+if release 1.0.2; then fail "a draft of the same version was overlooked"; fi
+grep -q "unpublished draft" "$WORK/release.log" || { cat "$WORK/release.log"; fail "refused for another reason"; }
+python3 -I - "$GITHUB/state.json" <<'PY'
+import json, sys
+state = json.load(open(sys.argv[1]))
+state["releases"] = [r for r in state["releases"] if not r["draft"]]
+json.dump(state, open(sys.argv[1], "w"))
+PY
+rm -r "$GITHUB/assets/v1.0.2"
+ok "a draft is not public, and the next run stops at it"
 
 SIGN_UPDATE="$(find "$SCRATCH" -path '*/artifacts/sparkle/Sparkle/bin/sign_update' -type f | head -1)"
 "$SIGN_UPDATE" --verify --ed-key-file "$AWET_ED_KEY_FILE" "$WORK/downloaded.zip" "$signature" || fail "sign_update --verify"
@@ -145,10 +157,7 @@ echo "$probe"
 [[ "$probe" == *"current=1.0.0 available=1.0.1 lastChecked=set"* ]] || fail "LiveUpdater did not see 1.0.1"
 ok "LiveUpdater reports the new version"
 
-put_zip() {
-  (cd "$ROOT/server" && bunx wrangler r2 object put awet-releases/releases/1.0.1/Awet-1.0.1.zip --file "$1" \
-    --local --persist-to "$AWET_R2_LOCAL" >/dev/null 2>&1) || fail "upload"
-}
+put_zip() { cp "$1" "$GITHUB/assets/v1.0.1/Awet-1.0.1.zip"; }
 put_zip "$WORK/bad.zip"
 code=0
 "$APP/Contents/MacOS/Awet" install -AppleLanguages '(id)' >"$WORK/bad.log" 2>&1 || code=$?
@@ -175,18 +184,14 @@ ok "the installed update stayed closed"
 
 "$ROOT/scripts/release.sh" rollback 1.0.0 >"$WORK/release.log" 2>&1 || { cat "$WORK/release.log"; fail "rollback"; }
 show
-[ "$(curl -fsS "$AWET_FEED_URL" | xmllint --xpath 'string(//*[local-name()="version"])' -)" = 1 ] || fail "feed not rolled back"
-curl -sI "$BASE/download/latest" | grep -i '^location: /download/1.0.0/Awet-1.0.0.dmg' || fail "latest not rolled back"
-curl -fsSL "$BASE/download/latest" -o "$WORK/latest.dmg"
+[ "$(curl -fsSL "$AWET_FEED_URL" | xmllint --xpath 'string(//*[local-name()="version"])' -)" = 1 ] || fail "feed not rolled back"
+cp "$GITHUB/assets/v1.0.0/Awet-1.0.0.dmg" "$WORK/latest.dmg"
 ok "rollback offers 1.0.0 again"
 
 version 1.0.2 2
 if release 1.0.2; then fail "a build that broken copies already have was accepted after the rollback"; fi
 grep -q "which some copies already have" "$WORK/release.log" || { cat "$WORK/release.log"; fail "refused for another reason"; }
-state() { (cd "$ROOT/server" && bunx wrangler r2 object "$1" awet-releases/release-state --file "$WORK/state" --local --persist-to "$AWET_R2_LOCAL" >/dev/null 2>&1); }
-state get || fail "no release-state"
-sed -i '' 's/^HELPER_HASH=.*/HELPER_HASH=other/' "$WORK/state"
-state put || fail "release-state upload"
+sed -i '' 's/^HELPER_HASH=.*/HELPER_HASH=other/' "$GITHUB/assets/v1.0.1/release-state"
 version 1.0.2 3
 if release 1.0.2; then fail "a changed helper with the same HelperInfo.build was accepted"; fi
 grep -q "raise HelperInfo.build" "$WORK/release.log" || { cat "$WORK/release.log"; fail "refused for another reason"; }

@@ -18,6 +18,7 @@ struct IslandView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .clipShape(outline)
         .contentShape(outline)
+        .contextMenu { IslandMenu(model: model) }
         .animation(isStill ? nil : reduceMotion ? .easeOut(duration: 0.12) : Motion.morph, value: model.stage)
         .environment(\.colorScheme, .dark)
         .environment(\.locale, L10n.locale)
@@ -47,6 +48,23 @@ struct IslandView: View {
         reduceMotion ? .opacity : .asymmetric(
             insertion: .scale(scale: scale, anchor: .top).combined(with: .opacity).animation(Motion.morph.delay(0.05)),
             removal: .opacity.animation(.easeOut(duration: 0.1)))
+    }
+}
+
+/// The same few things under a right click, whatever the island shows.
+struct IslandMenu: View {
+    let model: IslandModel
+
+    var body: some View {
+        let preferences = model.services.preferences
+        Button(model.isPinned ? t("Lepas sematan") : t("Sematkan biar tetap kebuka")) { model.setPinned(!model.isPinned) }
+        Toggle(
+            t("Selalu tampil"),
+            isOn: Binding(
+                get: { preferences.islandPresence == .always }, set: { preferences.islandPresence = $0 ? .always : .auto }))
+        if model.stage.isOpen { Button(t("Tutup")) { model.close() } }
+        Divider()
+        Button(t("Setelan island")) { model.leave(for: "settings.islandBehaviour") }
     }
 }
 
@@ -92,31 +110,75 @@ struct UsageRow: View {
     }
 }
 
-/// The usage of the AI tool in use. Without any AI tool: the mascot, and the timer or the battery.
+/// The usage of the AI tool in use, or what goes on right now when the user prefers that. Without any AI tool: the mascot, and
+/// the timer or the battery.
 struct ClosedBar: View {
     let model: IslandModel
+    /// Of another screen, for the copy that stands there.
+    var place: NotchGeometry?
+    /// What a click does there.
+    var press: (() -> Void)?
+    private var camera: CGRect { (place ?? model.notch).notch }
 
     var body: some View {
-        let tool = model.facts.usedTool
+        let activity = model.activity
+        let tool = activity == nil ? model.facts.usedTool : nil
+        let fact: String? = activity.map(words) ?? tool.map { UsageRow.words(model.facts, $0) }
         Group {
-            if let tool { UsageRow(facts: model.facts, tool: tool, gap: model.notch.notch.width) } else { withoutAgents }
+            if let activity { going(activity) } else if let tool { UsageRow(facts: model.facts, tool: tool, gap: camera.width) } else { withoutAgents }
         }
         .font(.awet(13, .semibold))
         .foregroundStyle(Ink.text)
         .padding(.horizontal, 14)
-        .frame(height: model.notch.notch.height)
+        .frame(height: camera.height)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(([t("Awet"), model.mood.words] + (tool.map { [UsageRow.words(model.facts, $0)] } ?? [])).joined(separator: ", "))
+        .accessibilityLabel([t("Awet"), model.mood.words, fact].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { model.open() }
-        .help(tool.map { UsageRow.words(model.facts, $0) } ?? "")
+        .accessibilityAction { if let press { press() } else { model.open() } }
+        .help(fact ?? "")
     }
+
+    private func words(_ activity: LiveActivity) -> String {
+        switch activity {
+        case .timer: t("Timer jalan")
+        case .song(let track): "\(track.title), \(track.artist)"
+        case .awake: t("Mac tetap melek")
+        case .cooling(let degrees): t("Pendingin jalan, chip %@", "\(degrees)°")
+        }
+    }
+
+    /// One object left of the camera, one short fact right of it.
+    private func going(_ activity: LiveActivity) -> some View {
+        HStack(spacing: 0) {
+            switch activity {
+            case .timer: IslandVessel(.timer, size: 18, level: 0.6)
+            case .song(let track):
+                if track.app == .spotify { BrandMark.spotify.view(18) } else { Icon(.music, size: 17) }
+            case .awake: IslandVessel(.laptop, size: 18, level: 1)
+            case .cooling: Icon(.fan, size: 17).foregroundStyle(Ink.water)
+            }
+            Spacer(minLength: camera.width)
+            switch activity {
+            case .timer: Ticking(model: model, every: 15) { Text(Self.minutes(model.timer.left(at: $0))) }
+            case .song: SongBars()
+            case .cooling(let degrees): Text(verbatim: "\(degrees)°").contentTransition(.numericText())
+            case .awake:
+                let control = model.models.control
+                if control.ends == nil { Icon(.infinity, size: 17) } else {
+                    Ticking(model: model, every: 15) { Text(Self.minutes(control.left(at: $0))) }
+                }
+            }
+        }
+    }
+
+    /// "12m". Up to three hours of timer still fit beside the camera.
+    static func minutes(_ seconds: TimeInterval) -> String { "\(Int((seconds / 60).rounded(.up)))m" }
 
     private var withoutAgents: some View {
         HStack(spacing: 7) {
             SpriteView(sheet: model.sheet, state: model.mood.sprite, quota: nil, pixel: 0.5, headOnly: true)
-            Spacer(minLength: model.notch.notch.width)
+            Spacer(minLength: camera.width)
             if model.timer.isRunning {
                 HStack(spacing: 6) {
                     VesselGlyph(kind: .timer)
@@ -129,6 +191,16 @@ struct ClosedBar: View {
                 }
             }
         }
+    }
+}
+
+/// A song plays. The bars stand still: they would move all day long.
+private struct SongBars: View {
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 2.5) {
+            ForEach([7, 13, 9, 15] as [CGFloat], id: \.self) { Capsule().fill(Ink.water).frame(width: 3, height: $0) }
+        }
+        .frame(height: 16, alignment: .bottom)
     }
 }
 

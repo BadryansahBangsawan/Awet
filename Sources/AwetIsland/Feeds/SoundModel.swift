@@ -31,10 +31,14 @@ protocol SoundSource: Sendable {
 @Observable
 final class SoundModel: PageFeed {
     private(set) var state: SoundState?
+    /// The volume changed somewhere else, such as on the keys of the Mac: what the ears get now, 0...1.
+    @ObservationIgnored var onVolume: (Double) -> Void = { _ in }
     @ObservationIgnored private let source: any SoundSource
     @ObservationIgnored private var token: AnyObject?
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var sending = false
+    /// The first reading tells how it is, not that something changed.
+    @ObservationIgnored private var isFirst = true
     /// While the hand moves only the newest volume matters.
     @ObservationIgnored private var nextVolume: Double?
 
@@ -49,6 +53,7 @@ final class SoundModel: PageFeed {
 
     func start() {
         guard token == nil else { return }
+        isFirst = true
         token = source.watch { [weak self] in Task { @MainActor in self?.refresh() } }
         refresh()
     }
@@ -64,8 +69,17 @@ final class SoundModel: PageFeed {
         reading = Task { [weak self, source] in
             let state = await source.read()
             guard !Task.isCancelled, let self, !self.sending else { return }
+            let before = self.isFirst ? nil : self.state
+            self.isFirst = false
             self.state = state
+            if self.isListening, Self.isLouderOrSofter(before, state) { self.onVolume(self.heard) }
         }
+    }
+
+    /// Another device has its own volume; moving to it is not a change of volume.
+    static func isLouderOrSofter(_ before: SoundState?, _ now: SoundState) -> Bool {
+        guard let before, before.current == now.current, now.volume != nil || before.isMuted != now.isMuted else { return false }
+        return before.isMuted != now.isMuted || abs((before.volume ?? 0) - (now.volume ?? 0)) > 0.004
     }
 
     func set(volume: Double) {

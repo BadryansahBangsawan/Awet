@@ -19,6 +19,7 @@ struct SettingsRoute: Equatable {
         tile = Tile(rawValue: name)
         switch name {
         case "mascot", "island", "language", "excluded", "history", "uninstall": page = name
+        case "islandBehaviour": page = "behaviour"
         case "cleanSchedule": page = "schedule"
         case "batteryAccess": page = "battery"
         case "permissions", "diskAccess": page = "permissions"
