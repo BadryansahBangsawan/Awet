@@ -2,7 +2,7 @@
 
 What changed for the people who use Awet.
 
-## Not released yet
+## 1.1.0
 
 - **Tools:** a new room for the Black Shark FunCooler 6 Max. It follows the temperature of the chip, stays above the dew point so the Mac does not get
   wet, and is turned off when Awet quits, crashes or the Mac sleeps. Your own steps, quiet nights, and a place per Wi-Fi: a room with AC, or the
