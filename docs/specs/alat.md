@@ -38,12 +38,13 @@ No humidity comes from it. It takes one connection: while Shark Arsenal is open 
   A higher level needs more room above the limit, 0.25° per watt: 3° for level 1, 10° for level 5. After the limit took a level back it climbs one
   level per 30 s, and for 10 minutes not to the level that was too much. A cooler that stands still within 2° of the limit stays off, because the fan
   only starts through level 1.
-- **After a stop level 1 comes back after 5 s** once the plate is 5° above the limit again, else after 30 s (2026-12-31). Measured on the owner's Mac
-  at a limit of 26°, chip 85 to 100°: with 30 s every time it cooled 5 s and idled 30, a fifth of the time, and the plate swung between 28 and 38°
-  although it was back above 33° within 3 s. In a simulation fitted to that recording it now cools half of the time and the plate stays between 28 and
-  35°; at 20° it cools without a stop. What stops it did not change. It starts about 6 times a minute instead of 1.6, with smaller swings: fewer and
-  smaller swings are what a Peltier lives longer with ([Ferrotec](https://thermal.ferrotec.com/technology/thermoelectric-reference-guide/thermalref10/)),
-  so in a room with AC the better answer for the device too is to say so.
+- **After a stop level 1 comes back after 5 s** once the plate is 8° above the limit again, else after 30 s. Measured on the owner's Mac at a limit of
+  26°, chip 85 to 100° (2026-12-31): with 30 s every time it cooled 5 s and idled 30, a fifth of the time, and the plate swung between 28 and 38°. In a
+  simulation fitted to that recording it now cools half of the time, plate 28 to 35°. What stops it did not change.
+  1.1.1 asked for 5° only. Measured with it at 20°, chip 42°, "Maksimal" (2027-01-01): six starts a minute, most of them one second long, because the
+  first second of level 1 takes up to 6°, and once the plate read 19°, one under the limit and one above the dew point. With 8° an idle Mac gets two starts
+  a minute. Under a hot chip it is about five instead of 1.6, with smaller swings: fewer and smaller swings are what a Peltier lives longer with
+  ([Ferrotec](https://thermal.ferrotec.com/technology/thermoelectric-reference-guide/thermalref10/)).
 - **"Ini ruang AC"** stands beside the reason, on the page and on the island, while the weather's dew point holds the cooler back in a place whose air
   nobody chose. Awet cannot measure humidity: only the user knows that the AC is on.
 - **The shown chip temperature is the mean of 5 s.** The sensors jumped between 65 and 100° from second to second. The ladder uses the readings.
